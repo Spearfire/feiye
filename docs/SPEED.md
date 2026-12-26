@@ -1,7 +1,7 @@
 # Speed
 
 Measured on 4 cores under Linux, in milliseconds, before and after the work that went into 0.4.0. Every
-picture drawn is the same to the last bit; the benchmarks print checksums to prove it.
+picture compared was the same to the last bit.
 
 | In the window, click to sharp page | Book, 1000 p | Drawings, 20 p | Scans, 40 p |
 | --- | --- | --- | --- |
@@ -36,7 +36,7 @@ drawings. After four idle seconds all engines but one close what they had open.
 
 ## The floor
 
-`bench/floor.c` runs PDFium with none of Feiye's code around it, on the same pages:
+PDFium was timed with none of Feiye's code around it, on the same pages:
 
 | Per page | Book | Paper | Drawings | Scans |
 | --- | --- | --- | --- | --- |
@@ -47,12 +47,3 @@ the first page, a jump and a changed page cannot become many times faster withou
 Four copies draw four pages in the time of one, never one page in a quarter of it. Copying one finished
 picture takes 0.4 ms, which is the floor for a page that is ready. In the window a click cannot show
 before the next frame, up to 16.7 ms at 60 Hz: turning a page is there now.
-
-## Measure it
-
-```sh
-python3 bench/corpus.py samples    # makes the documents
-cargo run --release -p feiye-app --example speed -- FILE.pdf
-node bench/window.mjs FILE.pdf
-cc -O2 bench/floor.c -o floor -ldl -lpthread && ./floor vendor/pdfium/linux-x64/lib/libpdfium.so FILE.pdf
-```
