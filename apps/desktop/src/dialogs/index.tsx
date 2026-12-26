@@ -1,6 +1,6 @@
 import type { ComponentType } from "react"
 import { useStore, type AskState, type DialogState } from "@/lib/store"
-import { AboutDialog, ConfirmDialog, GotoDialog, PaletteDialog, PasswordDialog, RecoverDialog, SettingsDialog, ShortcutsDialog, UnsavedDialog, UpdateDialog } from "./app-dialogs"
+import { AboutDialog, ConfirmDialog, GotoDialog, PaletteDialog, PasswordDialog, RecoverDialog, RedactionsDialog, SettingsDialog, ShortcutsDialog, UnsavedDialog, UpdateDialog } from "./app-dialogs"
 import { DecorDialog, LabelsDialog, LinkDialog } from "./content-dialogs"
 import { ExportDialog, ExtractDialog, InsertDialog, MergeDialog, OcrDialog, OptimizeDialog, PropertiesDialog } from "./document-dialogs"
 import { CropDialog, ReplaceDialog, ResizeDialog, ZoomDialog } from "./page-dialogs"
@@ -19,7 +19,7 @@ const APP: Partial<Record<Kind, ComponentType<any>>> = {
   settings: SettingsDialog, shortcuts: ShortcutsDialog, about: AboutDialog, palette: PaletteDialog, merge: MergeDialog, "sign-pad": SignPadDialog,
   update: UpdateDialog,
 }
-const ASK: Record<AskState["kind"], ComponentType<any>> = { password: PasswordDialog, unsaved: UnsavedDialog, confirm: ConfirmDialog, recover: RecoverDialog }
+const ASK: Record<AskState["kind"], ComponentType<any>> = { password: PasswordDialog, unsaved: UnsavedDialog, confirm: ConfirmDialog, recover: RecoverDialog, redactions: RedactionsDialog }
 export function Dialogs() {
   const ask = useStore((s) => s.ask)
   const Ask = ask && ASK[ask.kind]

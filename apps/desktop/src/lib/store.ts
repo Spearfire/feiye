@@ -162,11 +162,17 @@ export type AskState =
   | { kind: "password"; path: string; wrong: boolean; resolve: (pw: string | null) => void }
   | { kind: "unsaved"; names: string[]; resolve: (r: "save" | "discard" | "cancel") => void }
   | { kind: "confirm"; title: string; body: string; action: string; danger?: boolean; resolve: (ok: boolean) => void }
+  | { kind: "redactions"; name: string; count: number; resolve: (r: "apply" | "keep" | "cancel") => void }
   | { kind: "recover"; names: string[]; resolve: (ok: boolean) => void }
 
 interface State {
   tabs: Tab[]
   active: number | null
+  /**
+   * Split view: the pane that is not in use. The pane in use is always the active tab, so
+   * commands, panels and tools need not know about splitting. Clicking a pane swaps the two.
+   */
+  split: { id: number; view: View; side: "left" | "right" } | null
   tool: Tool
   /** Keep the tool after one use. */
   sticky: boolean
@@ -189,6 +195,7 @@ interface State {
 export const useStore = create<State>(() => ({
   tabs: [],
   active: null,
+  split: null,
   tool: "select",
   sticky: false,
   prefs: defaultPrefs,
@@ -221,6 +228,28 @@ export function patchTab(id: number, patch: Partial<Tab> | ((t: Tab) => Partial<
 }
 export function patchView(patch: Partial<View>, id = get().active) {
   if (id != null) patchTab(id, (t) => ({ view: { ...t.view, ...patch } }))
+}
+/** Makes the other pane of the split view the one in use. */
+export function swapPanes() {
+  set((s) => {
+    const [mine, other] = [s.tabs.find((t) => t.id === s.active), s.split]
+    if (!mine || !other) return {}
+    return {
+      active: other.id,
+      split: { id: mine.id, view: mine.view, side: other.side === "left" ? "right" : "left" },
+      tabs: s.tabs.map((t) => (t.id === other.id ? { ...t, view: other.view } : t)),
+      editing: null,
+    }
+  })
+}
+/** Shows a document beside the active one, or stops doing so. */
+export function splitWith(id: number | null) {
+  set((s) => {
+    const t = s.tabs.find((t) => t.id === id)
+    // Pages and Compare fill the middle by themselves.
+    const right = s.prefs.right === "pages" || s.prefs.right === "compare" ? null : s.prefs.right
+    return t ? { split: { id: t.id, view: { ...t.view }, side: s.split?.side ?? "right" }, prefs: { ...s.prefs, right } } : { split: null }
+  })
 }
 export const emptySearch: Search = {
   text: "", match_case: false, whole_word: false, regex: false, hits: [], current: -1, running: false, done: 0,

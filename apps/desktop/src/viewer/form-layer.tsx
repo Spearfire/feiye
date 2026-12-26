@@ -107,7 +107,7 @@ function TextControl({ f, t, common, box }: { f: Field; t: PageTransform; common
     className: cn(common.className, "px-[2px] text-black", focused ? "bg-white" : "text-transparent"),
     style: { ...common.style, fontSize: size, fontFamily: "Arial, Helvetica, sans-serif", textAlign: f.align, lineHeight: 1.15 },
   }
-  if (f.multiline) return <textarea {...props} className={cn(props.className, "resize-none")} />
+  if (f.multiline) return <textarea dir="auto" {...props} className={cn(props.className, "resize-none")} />
   return (
     <>
       <input {...props} type={f.password ? "password" : "text"} list={f.kind === "combo" ? `opts-${f.id}` : undefined} />

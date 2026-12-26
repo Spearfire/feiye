@@ -38,7 +38,11 @@ fn text_formats_keep_the_words() {
     }
     let docx = export(&pdf, &dir.join("a.docx"), Format::Docx).unwrap();
     let bytes = std::fs::read(&docx[0]).unwrap();
+    let pictures = |bytes: &[u8]| bytes.windows(17).filter(|w| *w == b"word/media/image0"[..].as_ref()).count();
     assert!(bytes.starts_with(b"PK") && bytes.windows(17).any(|w| w == b"word/document.xml"));
+    assert!(pictures(&bytes) > 0, "the bar chart is drawn with shapes and must come along");
+    let form = export(&fixture("form.pdf"), &dir.join("f.docx"), Format::Docx).unwrap();
+    assert_eq!(pictures(&std::fs::read(&form[0]).unwrap()), 0, "blanks to fill in are no chart");
     assert_eq!(export(&pdf, &dir.join("a.svg"), Format::Svg).unwrap().len(), 6);
 }
 

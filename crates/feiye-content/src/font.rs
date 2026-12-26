@@ -97,7 +97,7 @@ impl Font {
             .iter()
             .map(|s| match s {
                 Segment::Standard(b) => b.iter().map(|&c| self.widths()[c.max(32) as usize - 32] as f64).sum::<f64>(),
-                Segment::Fallback(f, gids) => gids.iter().map(|&(g, _)| f.advance(g)).sum(),
+                Segment::Fallback(_, glyphs) => glyphs.iter().map(|g| g.advance).sum(),
             })
             .sum::<f64>()
             * size
@@ -151,32 +151,115 @@ pub(crate) fn win_ansi(c: char) -> Option<u8> {
 
 pub(crate) enum Segment {
     Standard(Vec<u8>),
-    Fallback(Arc<Face>, Vec<(u16, char)>),
+    Fallback(Arc<Face>, Vec<Glyph>),
 }
 
+/// One glyph of a fallback font, in the order it is drawn. Distances in 1/1000 em.
+#[derive(Debug, Clone)]
+pub(crate) struct Glyph {
+    pub id: u16,
+    /// What it stands for, for searching and copying. Empty for the later parts of a cluster.
+    pub text: String,
+    pub advance: f64,
+    pub offset: [f64; 2],
+}
+
+/// Characters that are only instructions for joining and direction.
+fn is_joiner(c: char) -> bool {
+    matches!(c, '\u{200C}' | '\u{200D}')
+}
+fn is_control(c: char) -> bool {
+    matches!(c, '\n' | '\r' | '\u{200B}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FE0F}')
+}
+
+/// Text as it is drawn, from left to right.
 pub(crate) fn segments(_font: Font, text: &str) -> Vec<Segment> {
-    let mut out: Vec<Segment> = vec![];
-    for c in text.chars().filter(|c| !matches!(c, '\n' | '\r' | '\u{200B}' | '\u{FE0F}')) {
-        if let Some(b) = win_ansi(c) {
-            match out.last_mut() {
-                Some(Segment::Standard(v)) => v.push(b),
-                _ => out.push(Segment::Standard(vec![b])),
-            }
-            continue;
-        }
-        let Some((face, gid)) = fallback_for(c) else {
-            match out.last_mut() {
-                Some(Segment::Standard(v)) => v.push(b'?'),
-                _ => out.push(Segment::Standard(vec![b'?'])),
-            }
-            continue;
-        };
-        match out.last_mut() {
-            Some(Segment::Fallback(f, v)) if Arc::ptr_eq(f, &face) => v.push((gid, c)),
-            _ => out.push(Segment::Fallback(face, vec![(gid, c)])),
+    // Nothing below Hebrew runs backwards.
+    if text.chars().all(|c| c < '\u{0590}') {
+        return run(text, false);
+    }
+    let bidi = unicode_bidi::BidiInfo::new(text, None);
+    let mut out = vec![];
+    for p in &bidi.paragraphs {
+        let (levels, runs) = bidi.visual_runs(p, p.range.clone());
+        for r in runs {
+            out.extend(run(&text[r.clone()], levels[r.start].is_rtl()));
         }
     }
     out
+}
+
+/// Text of one direction.
+fn run(text: &str, rtl: bool) -> Vec<Segment> {
+    enum Part {
+        Standard(Vec<u8>),
+        Fallback(Arc<Face>, String),
+    }
+    let mut parts: Vec<Part> = vec![];
+    for c in text.chars().filter(|c| !is_control(*c)) {
+        let c = if rtl { mirrored(c) } else { c };
+        // Marks and joiners belong to the letter before them, if its font has them.
+        if let Some(Part::Fallback(f, s)) = parts.last_mut() {
+            if is_joiner(c) || (win_ansi(c).is_none() && f.parse().glyph_index(c).is_some_and(|g| g.0 != 0)) {
+                s.push(c);
+                continue;
+            }
+        }
+        if is_joiner(c) {
+            continue;
+        }
+        let byte = match win_ansi(c) {
+            Some(b) => b,
+            None => match fallback_for(c) {
+                Some((face, _)) => {
+                    parts.push(Part::Fallback(face, c.into()));
+                    continue;
+                }
+                None => b'?',
+            },
+        };
+        match parts.last_mut() {
+            Some(Part::Standard(v)) => v.push(byte),
+            _ => parts.push(Part::Standard(vec![byte])),
+        }
+    }
+    if rtl {
+        parts.reverse();
+    }
+    parts
+        .into_iter()
+        .map(|p| match p {
+            Part::Standard(mut v) => {
+                if rtl {
+                    v.reverse();
+                }
+                Segment::Standard(v)
+            }
+            Part::Fallback(f, s) => {
+                let glyphs = f.shape(&s, rtl);
+                Segment::Fallback(f, glyphs)
+            }
+        })
+        .collect()
+}
+
+/// Brackets open towards the text they contain.
+fn mirrored(c: char) -> char {
+    match c {
+        '(' => ')',
+        ')' => '(',
+        '[' => ']',
+        ']' => '[',
+        '{' => '}',
+        '}' => '{',
+        '<' => '>',
+        '>' => '<',
+        '«' => '»',
+        '»' => '«',
+        '‹' => '›',
+        '›' => '‹',
+        _ => c,
+    }
 }
 
 // ---- system font fallback -------------------------------------------------
@@ -192,9 +275,50 @@ impl Face {
         ttf_parser::Face::parse(&self.data, self.index).expect("validated on load")
     }
     /// Advance in 1/1000 em.
-    fn advance(&self, gid: u16) -> f64 {
+    pub(crate) fn advance(&self, gid: u16) -> f64 {
         let f = self.parse();
         f.glyph_hor_advance(ttf_parser::GlyphId(gid)).unwrap_or(0) as f64 * 1000.0 / f.units_per_em() as f64
+    }
+
+    /// Picks and places the glyphs of a run: joined letters, ligatures, stacked marks.
+    fn shape(&self, text: &str, rtl: bool) -> Vec<Glyph> {
+        let one_by_one = || {
+            let glyph = |c: char| {
+                let id = self.parse().glyph_index(c)?.0;
+                Some(Glyph { id, text: c.into(), advance: self.advance(id), offset: [0.0; 2] })
+            };
+            let v: Vec<Glyph> = text.chars().filter_map(glyph).collect();
+            if rtl { v.into_iter().rev().collect() } else { v }
+        };
+        let Some(face) = rustybuzz::Face::from_slice(&self.data, self.index) else { return one_by_one() };
+        let k = 1000.0 / face.units_per_em() as f64;
+        let mut b = rustybuzz::UnicodeBuffer::new();
+        b.push_str(text);
+        b.guess_segment_properties();
+        b.set_direction(if rtl { rustybuzz::Direction::RightToLeft } else { rustybuzz::Direction::LeftToRight });
+        let shaped = rustybuzz::shape(&face, &[], b);
+        let clusters: Vec<usize> = shaped.glyph_infos().iter().map(|g| g.cluster as usize).collect();
+        let mut starts = clusters.clone();
+        starts.sort_unstable();
+        starts.dedup();
+        let mut told = std::collections::BTreeSet::new();
+        shaped
+            .glyph_infos()
+            .iter()
+            .zip(shaped.glyph_positions())
+            .filter(|(g, _)| g.glyph_id != 0)
+            .map(|(g, p)| {
+                let from = g.cluster as usize;
+                let to = starts.iter().copied().find(|s| *s > from).unwrap_or(text.len());
+                let text = if told.insert(from) { text[from..to].to_string() } else { String::new() };
+                Glyph {
+                    id: g.glyph_id as u16,
+                    text,
+                    advance: p.x_advance as f64 * k,
+                    offset: [p.x_offset as f64 * k, p.y_offset as f64 * k],
+                }
+            })
+            .collect()
     }
 }
 
@@ -272,9 +396,9 @@ fn load_face(path: &std::path::Path) -> Option<Face> {
 }
 
 /// Writes a Type0 font holding just `glyphs`. Returns the font and the glyph renumbering.
-pub(crate) fn embed(tx: &mut Tx, face: &Face, glyphs: &BTreeMap<u16, char>) -> Option<(ObjectId, subsetter::GlyphRemapper)> {
+pub(crate) fn embed(tx: &mut Tx, face: &Face, glyphs: &BTreeMap<u16, String>) -> Option<(ObjectId, subsetter::GlyphRemapper)> {
     let mut map = subsetter::GlyphRemapper::new();
-    let ids: Vec<(u16, u16, char)> = glyphs.iter().map(|(&g, &c)| (map.remap(g), g, c)).collect();
+    let ids: Vec<(u16, u16, &str)> = glyphs.iter().map(|(&g, t)| (map.remap(g), g, t.as_str())).collect();
     let data = subsetter::subset(&face.data, face.index, &map).ok()?;
     let f = face.parse();
     let k = 1000.0 / f.units_per_em() as f64;
@@ -320,10 +444,11 @@ pub(crate) fn embed(tx: &mut Tx, face: &Face, glyphs: &BTreeMap<u16, char>) -> O
         "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Feiye def /CMapType 2 def\n\
          1 begincodespacerange <0000> <FFFF> endcodespacerange\n",
     );
-    for chunk in ids.chunks(100) {
+    let named: Vec<_> = ids.iter().filter(|i| !i.2.is_empty()).collect();
+    for chunk in named.chunks(100) {
         cmap += &format!("{} beginbfchar\n", chunk.len());
-        for (new, _, c) in chunk {
-            let hex: String = c.encode_utf16(&mut [0; 2]).iter().map(|u| format!("{u:04X}")).collect();
+        for (new, _, t) in chunk {
+            let hex: String = t.encode_utf16().map(|u| format!("{u:04X}")).collect();
             cmap += &format!("<{new:04X}> <{hex}>\n");
         }
         cmap += "endbfchar\n";

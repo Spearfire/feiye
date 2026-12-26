@@ -8,6 +8,7 @@ mod color;
 pub mod compare;
 pub mod create;
 mod docmodel;
+mod drawings;
 pub mod export;
 mod extract;
 mod files;

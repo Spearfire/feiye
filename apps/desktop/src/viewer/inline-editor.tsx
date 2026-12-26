@@ -64,6 +64,7 @@ export function InlineEditor({ tab, t, editing }: { tab: Tab; t: PageTransform; 
   return (
     <textarea
       ref={area}
+      dir="auto"
       data-interactive
       data-testid="inline-editor"
       aria-label="Text"

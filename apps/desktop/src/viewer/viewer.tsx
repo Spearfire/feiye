@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { FileText, X } from "lucide-react"
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { Choice, IconButton } from "@/components/parts"
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable"
 import { boundsOf } from "@/lib/geometry"
-import { activeTab, get, patchTab, patchView, useStore, useTab, type Tab, type Tool } from "@/lib/store"
+import { activeTab, get, patchTab, patchView, set, swapPanes, useStore, useTab, type Tab, type Tool, type View } from "@/lib/store"
 import type { Rect } from "@/lib/types"
 import { clamp, cn } from "@/lib/utils"
-import { endEditing, setViewer, turnPage, zoomTo } from "./api"
+import { endEditing, setViewer, turnPage, type Side } from "./api"
 import { computeLayout, firstVisible, GAP } from "./layout"
 import { PageMenu } from "./page-menu"
 import { PageView } from "./page-view"
@@ -24,14 +27,67 @@ interface Anchor {
 }
 
 /** Where each open document was left, to the point rather than the page. */
-const places = new Map<number, Anchor>()
+const places = new Map<string, Anchor>()
 
 export function Viewer() {
   const tab = useTab()
-  return tab ? <ViewerFor key={tab.id} tab={tab} /> : null
+  const split = useStore((s) => s.split)
+  const beside = useStore((s) => s.tabs.find((t) => t.id === s.split?.id))
+  const other = useMemo(() => (split && beside ? { ...beside, view: split.view } : null), [split, beside])
+  if (!tab) return null
+  if (!other || !split) return <ViewerFor key={tab.id} tab={tab} focused side="left" />
+  const panes = split.side === "right" ? [tab, other] : [other, tab]
+  return (
+    <ResizablePanelGroup orientation="horizontal">
+      {panes.map((t, i) => (
+        <Fragment key={i}>
+          {i > 0 && <ResizableHandle />}
+          <ResizablePanel defaultSize="50%" minSize="20%">
+            <Pane tab={t} focused={t === tab} right={i > 0} />
+          </ResizablePanel>
+        </Fragment>
+      ))}
+    </ResizablePanelGroup>
+  )
 }
 
-function ViewerFor({ tab }: { tab: Tab }) {
+/** Half of the split view: which document, and a way out. */
+function Pane({ tab, focused, right }: { tab: Tab; focused: boolean; right: boolean }) {
+  const tabs = useStore((s) => s.tabs)
+  // Before the page itself reacts, so that a click lands in the pane it was meant for.
+  const use = () => {
+    // Two events in a row may both come before the next render.
+    if (get().split?.side !== (right ? "right" : "left")) return
+    endEditing()
+    swapPanes()
+  }
+  return (
+    <section aria-label={right ? "Right pane" : "Left pane"} data-focused={focused} className="flex h-full flex-col" onPointerDownCapture={use} onFocusCapture={use}>
+      <header className="bg-sidebar grid h-9 shrink-0 grid-cols-[1.75rem_1fr_1.75rem] items-center gap-2 border-b px-2">
+        <FileText className={cn("size-3.5 justify-self-center", !focused && "text-muted-foreground")} aria-hidden />
+        <Choice label="Document in this pane" className={cn("mx-auto w-fit max-w-full border-transparent bg-transparent!", !focused && "text-muted-foreground")} value={tab.id} onChange={(id) => set({ active: id })} options={tabs.map((t) => [t.id, t.doc.name] as const)} />
+        <IconButton icon={X} label="Close this pane" onClick={() => {
+          const s = get()
+          // The other document stays, at the place it was.
+          if (s.split) swapPanes()
+          set({ split: null })
+        }} />
+      </header>
+      <div className="min-h-0 flex-1"><ViewerFor key={tab.id} tab={tab} focused={focused} side={right ? "right" : "left"} /></div>
+    </section>
+  )
+}
+
+function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: Side }) {
+  const place = `${tab.id} ${side}`
+  const inUse = useRef(focused)
+  inUse.current = focused
+  // The pane not in use keeps its own page and zoom.
+  const patch = useCallback((view: Partial<View>) => {
+    const { active, split } = get()
+    if (inUse.current && active === tab.id) patchView(view, tab.id)
+    else if (split?.id === tab.id) set({ split: { ...split, view: { ...split.view, ...view } } })
+  }, [tab.id])
   const box = useRef<HTMLDivElement>(null)
   const anchor = useRef<Anchor | null>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -75,8 +131,8 @@ function ViewerFor({ tab }: { tab: Tab }) {
       if (y >= q.y - GAP && x >= q.x - GAP) p = q
     if (sx == null && (view.mode === "single" || view.mode === "double")) p = layout.pages[0]
     anchor.current = { page: p.page, fx: (x - p.x) / p.t.width, fy: (y - p.y) / p.t.height, sx: px, sy: py }
-    places.set(tab.id, anchor.current)
-  }, [tab.id])
+    places.set(place, anchor.current)
+  }, [place])
 
   const scrollTo = useCallback(
     (page: number, y?: number | null) => {
@@ -101,9 +157,10 @@ function ViewerFor({ tab }: { tab: Tab }) {
     if (!size.width) return
     if (!placed.current) {
       placed.current = true
-      const known = places.get(tab.id)
-      // A page chosen while another document was in front wins over the old place.
-      if (known?.page !== view.page && !(known && Math.abs(known.page - view.page) < 2 && !paged)) return scrollTo(view.page)
+      // Splitting and joining the view moves a document between panes. A page chosen while
+      // another document was in front wins over the old place.
+      const known = [place, `${tab.id} left`, `${tab.id} right`].map((p) => places.get(p)).find((k) => k && Math.abs(k.page - view.page) < (paged ? 1 : 2))
+      if (!known) return scrollTo(view.page)
       anchor.current = known
     }
     const a = anchor.current
@@ -116,7 +173,7 @@ function ViewerFor({ tab }: { tab: Tab }) {
   }, [layout])
 
   useEffect(() => {
-    setViewer({
+    setViewer(side, {
       scrollTo,
       reveal(page: number, rect: Rect) {
         const el = box.current
@@ -133,7 +190,7 @@ function ViewerFor({ tab }: { tab: Tab }) {
         const el = box.current!
         const r = el.getBoundingClientRect()
         capture(at ? at.x - r.left : r.width / 2, at ? at.y - r.top : r.height / 2)
-        patchView({ zoom, fit: "none" })
+        patch({ zoom, fit: "none" })
       },
       zoomToRect(page, rect) {
         const el = box.current!
@@ -144,7 +201,7 @@ function ViewerFor({ tab }: { tab: Tab }) {
         anchor.current = {
           page, fx: (b.left + b.width / 2) / p.t.width, fy: (b.top + b.height / 2) / p.t.height, sx: el.clientWidth / 2, sy: el.clientHeight / 2,
         }
-        patchView({ zoom: clamp(live.current.layout.zoom * k, 0.05, 64), fit: "none" })
+        patch({ zoom: clamp(live.current.layout.zoom * k, 0.05, 64), fit: "none" })
       },
       zoom: () => live.current.layout.zoom,
       locate(x, y) {
@@ -163,8 +220,8 @@ function ViewerFor({ tab }: { tab: Tab }) {
       focus: () => box.current?.focus({ preventScroll: true }),
       size: () => ({ width: box.current?.clientWidth ?? 0, height: box.current?.clientHeight ?? 0 }),
     })
-    return () => setViewer(null)
-  }, [scrollTo, capture])
+    return () => setViewer(side, null)
+  }, [scrollTo, capture, patch, side])
 
   const frame = useRef(0)
   const onScroll = () => {
@@ -183,7 +240,7 @@ function ViewerFor({ tab }: { tab: Tab }) {
         for (const p of layout.pages.slice(layout.pages.indexOf(current), layout.pages.indexOf(current) + 4)) if (p.y <= mid && p.y > current.y) current = p
       // Both pages of a spread are "current": keep whichever is set.
       const sameRow = layout.pages.find((p) => p.page === view.page)?.y === current.y
-      if (current.page !== view.page && !sameRow) patchView({ page: current.page }, tab.id)
+      if (current.page !== view.page && !sameRow) patch({ page: current.page })
     })
   }
 
@@ -193,7 +250,9 @@ function ViewerFor({ tab }: { tab: Tab }) {
     const wheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault()
-        zoomTo(live.current.layout.zoom * Math.exp(-clamp(e.deltaY, -120, 120) / (Math.abs(e.deltaY) < 40 ? 100 : 500)), { x: e.clientX, y: e.clientY })
+        const r = el.getBoundingClientRect()
+        capture(e.clientX - r.left, e.clientY - r.top)
+        patch({ zoom: clamp(live.current.layout.zoom * Math.exp(-clamp(e.deltaY, -120, 120) / (Math.abs(e.deltaY) < 40 ? 100 : 500)), 0.05, 64), fit: "none" })
         return
       }
       if (!live.current.paged || e.shiftKey) return
@@ -204,12 +263,13 @@ function ViewerFor({ tab }: { tab: Tab }) {
         const now = performance.now()
         if (now - lastTurn.current < 180) return
         lastTurn.current = now
+        if (!inUse.current) swapPanes()
         turnPage(e.deltaY > 0 ? 1 : -1, true)
       }
     }
     el.addEventListener("wheel", wheel, { passive: false })
     return () => el.removeEventListener("wheel", wheel)
-  }, [])
+  }, [capture, patch])
   const lastTurn = useRef(0)
 
   // Hand tool, middle button and space-drag all pan.
@@ -284,6 +344,7 @@ function ViewerFor({ tab }: { tab: Tab }) {
               priority={on ? 0 : Math.abs(p.y + p.t.height / 2 - mid) / size.height}
               selectionBounds={selectedAnnots.some((a) => a.page === p.page) ? selectionBounds : null}
               smooth={smooth}
+              focused={focused}
             />
           )
         })}

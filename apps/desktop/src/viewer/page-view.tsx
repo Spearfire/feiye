@@ -22,9 +22,11 @@ interface Props {
   priority: number
   selectionBounds: Rect | null
   smooth: boolean
+  /** Belongs to the pane in use. */
+  focused: boolean
 }
 
-export const PageView = memo(function PageView({ tab, page, t, x, y, visible, priority, smooth }: Props) {
+export const PageView = memo(function PageView({ tab, page, t, x, y, visible, priority, smooth, focused }: Props) {
   const text = usePageText(tab.id, tab.doc.revision, page, !!visible)
   const tool = useStore((s) => s.tool)
   const hide = useStore((s) => s.prefs.hide_annots)
@@ -48,12 +50,12 @@ export const PageView = memo(function PageView({ tab, page, t, x, y, visible, pr
         visible={visible}
       />
       <TextHighlights tab={tab} page={page} t={t} text={text} />
-      <ToolLayer tab={tab} page={page} t={t} text={text} />
+      <ToolLayer tab={tab} page={page} t={t} text={text} focused={focused} />
       {["select", "hand", "link"].includes(tool) && <LinkLayer tab={tab} page={page} t={t} active={!!visible} editing={tool === "link"} />}
       {tab.fields?.length || designing ? <FormLayer tab={tab} page={page} t={t} designing={designing} /> : null}
       {!hide && <AnnotLayer tab={tab} page={page} t={t} interactive={tool === "select"} />}
       {tool === "edit-content" && <ContentLayer tab={tab} page={page} t={t} />}
-      {editing?.page === page && <InlineEditor tab={tab} t={t} editing={editing} />}
+      {focused && editing?.page === page && <InlineEditor tab={tab} t={t} editing={editing} />}
     </section>
   )
 })

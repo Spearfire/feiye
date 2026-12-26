@@ -26,14 +26,16 @@ export interface ViewerHandle {
   focus(): void
   size(): { width: number; height: number }
 }
-let handle: ViewerHandle | null = null
-export const setViewer = (h: ViewerHandle | null) => void (handle = h)
-export const viewer = () => handle
+export type Side = "left" | "right"
+const handles = new Map<Side, ViewerHandle>()
+export const setViewer = (side: Side, h: ViewerHandle | null) => void (h ? handles.set(side, h) : handles.delete(side))
+/** The viewer in use. Asked for each time, because one click can move from one pane to the other. */
+export const viewer = () => handles.get(get().split?.side === "left" ? "right" : "left") ?? null
 
 export const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8, 12, 16, 32, 64]
-export const zoomTo = (z: number, at?: { x: number; y: number }) => handle?.zoomTo(clamp(z, 0.05, 64), at)
+export const zoomTo = (z: number, at?: { x: number; y: number }) => viewer()?.zoomTo(clamp(z, 0.05, 64), at)
 export function zoomStep(dir: 1 | -1) {
-  const z = handle?.zoom() ?? 1
+  const z = viewer()?.zoom() ?? 1
   const next = dir > 0 ? ZOOMS.find((v) => v > z * 1.001) : ZOOMS.findLast((v) => v < z * 0.999)
   if (next) zoomTo(next)
 }
@@ -46,14 +48,14 @@ export function goTo(page: number, y?: number | null, remember = true) {
     patchTab(t.id, { history: { back: [...t.history.back.slice(-50), t.view.page], forward: [] } })
   patchView({ page: p })
   // After React has laid out a paged view on the new page.
-  requestAnimationFrame(() => handle?.scrollTo(p, y))
+  requestAnimationFrame(() => viewer()?.scrollTo(p, y))
 }
 export function reveal(page: number, rect: Rect) {
   const t = activeTab()
   if (!t) return
   const far = t.view.page !== page
   if (far) patchView({ page })
-  requestAnimationFrame(() => handle?.reveal(page, rect))
+  requestAnimationFrame(() => viewer()?.reveal(page, rect))
 }
 /** `reading` arrives at the foot of the previous page, where reading backwards goes on. */
 export function turnPage(dir: 1 | -1, reading = false) {
@@ -64,7 +66,7 @@ export function turnPage(dir: 1 | -1, reading = false) {
   const next = all[clamp(i + dir, 0, all.length - 1)]
   if (!next || next === all[i]) return
   goTo(next[0], null, false)
-  if (reading && dir < 0) requestAnimationFrame(() => handle?.toEnd())
+  if (reading && dir < 0) requestAnimationFrame(() => viewer()?.toEnd())
 }
 export function travel(dir: "back" | "forward") {
   const t = activeTab()

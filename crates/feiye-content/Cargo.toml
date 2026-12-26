@@ -12,3 +12,6 @@ serde.workspace = true
 lopdf.workspace = true
 ttf-parser = "0.25"
 subsetter = "0.2"
+# Joined and stacked scripts (Arabic, Indic, Thai...), and right-to-left text.
+rustybuzz = "0.20"
+unicode-bidi = "0.3"

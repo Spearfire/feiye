@@ -8,7 +8,7 @@ import { adopt, change, checkForUpdate, closeTabs, confirm, openFiles, save, set
 import { call, host } from "./host"
 import { addBookmark, deletePages, duplicatePages, rotatePages } from "./pages"
 import { startSearch, stepHit } from "./search"
-import { activeTab, get, patchTab, patchView, set, type DialogState, type LeftPanel, type PageMode, type RightPanel, type Tool } from "./store"
+import { activeTab, get, patchTab, patchView, set, splitWith, swapPanes, type DialogState, type LeftPanel, type PageMode, type RightPanel, type Tool } from "./store"
 import type { DocState } from "./types"
 
 export interface Action {
@@ -38,7 +38,8 @@ export const toggleLeft = (p: LeftPanel) => setPrefs({ left: get().prefs.left ==
 export function toggleRight(p: RightPanel) {
   const right = get().prefs.right === p ? null : p
   setPrefs({ right })
-  set({ tool: "select", pending: null, editing: null })
+  // These two fill the middle by themselves.
+  set({ tool: "select", pending: null, editing: null, ...((right === "pages" || right === "compare") && { split: null }) })
 }
 export const pickTool = (tool: Tool) => set((s) => ({ tool: s.tool === tool && tool !== "select" ? "select" : tool, editing: null }))
 
@@ -142,6 +143,8 @@ export const actions: Action[] = [
   { id: "view.rotate_ccw", label: "Rotate view counterclockwise", group: "View", keys: ["Ctrl+Shift+-"], run: () => patchView({ turns: (activeTab()!.view.turns + 3) % 4 }) },
   { id: "view.read", label: "Read mode", group: "View", keys: ["Ctrl+H"], checked: () => get().reading, run: () => set((s) => ({ reading: !s.reading })) },
   { id: "view.fullscreen", label: "Full screen", group: "View", keys: ["F11", "Ctrl+L"], checked: () => get().fullscreen, run: () => setFullscreen(!get().fullscreen) },
+  { id: "view.split", label: "Split view", group: "View", keys: ["Ctrl+\\"], words: "side by side two panes window compare", checked: () => !!get().split, run: () => splitWith(get().split ? null : get().active) },
+  { id: "view.other_pane", label: "Go to the other pane", group: "View", keys: ["F6"], enabled: () => !!get().split, run: () => (endEditing(), swapPanes(), requestAnimationFrame(() => viewer()?.focus())) },
   { id: "view.annots", label: "Hide comments and fields", group: "View", checked: () => get().prefs.hide_annots, run: () => setPrefs({ hide_annots: !get().prefs.hide_annots }) },
   { id: "view.side", label: "Side panel", group: "View", keys: ["F4"], checked: () => !!get().prefs.left, run: () => toggleLeft(get().prefs.left ?? "pages") },
   left("pages", "Page thumbnails"),

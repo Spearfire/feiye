@@ -29,7 +29,7 @@ const CLICK_SIZE: Partial<Record<Tool, [number, number]>> = {
   "signature-field": [180, 60], "add-image": [200, 150],
 }
 
-export function ToolLayer({ tab, page, t, text }: { tab: Tab; page: number; t: PageTransform; text: PageText | null }) {
+export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; tab: Tab; page: number; t: PageTransform; text: PageText | null }) {
   const tool = useStore((s) => s.tool)
   const prefs = useStore((s) => s.prefs)
   const layer = useRef<HTMLDivElement>(null)
@@ -66,7 +66,8 @@ export function ToolLayer({ tab, page, t, text }: { tab: Tab; page: number; t: P
   /** Which page a drag has reached, for selections across pages. */
   const charUnder = (clientX: number, clientY: number): [number, number] | null => {
     const el = document.elementsFromPoint(clientX, clientY).find((n) => n.closest?.("[data-page]"))?.closest<HTMLElement>("[data-page]")
-    const p = el ? Number(el.dataset.page) : page
+    const mine = el?.closest("[data-testid=viewer]") === layer.current?.closest("[data-testid=viewer]")
+    const p = el && mine ? Number(el.dataset.page) : page
     if (p !== page) {
       const hook = pageHooks.get(p)
       return hook ? hook(clientX, clientY) : null
@@ -84,7 +85,7 @@ export function ToolLayer({ tab, page, t, text }: { tab: Tab; page: number; t: P
     const [x] = at({ clientX, clientY })
     return [page, c.index + (x > b.left + b.width / 2 ? 1 : 0)]
   }
-  pageHooks.set(page, here)
+  if (focused) pageHooks.set(page, here)
 
   /** Drawing stops at the edge of the page, where it would be lost. */
   const inside = ([x, y]: Point): Point => [clamp(x, 0, t.width), clamp(y, 0, t.height)]
@@ -359,7 +360,7 @@ export function ToolLayer({ tab, page, t, text }: { tab: Tab; page: number; t: P
       onDoubleClick={() => POLYS.includes(tool) && void finishPoly()}
     >
       <Preview tool={tool} draft={draft} hover={hover} style={style} scale={t.scale} />
-      {tool === "select" && <SelectionMenu tab={tab} page={page} t={t} text={text} />}
+      {tool === "select" && focused && <SelectionMenu tab={tab} page={page} t={t} text={text} />}
     </div>
   )
 }

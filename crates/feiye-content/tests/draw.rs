@@ -1,6 +1,6 @@
 use feiye_content::*;
 use feiye_core::{Color, Rect};
-use feiye_doc::{structure as st, WorkingDoc};
+use feiye_doc::{structure as st, SaveStyle, WorkingDoc};
 
 fn fixture(name: &str) -> Vec<u8> {
     std::fs::read(format!("{}/../../tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
@@ -39,4 +39,37 @@ fn draws_unicode_on_rotated_pages_and_reopens() {
     if let Ok(p) = std::env::var("FEIYE_KEEP") {
         std::fs::write(p, &*w.bytes()).unwrap();
     }
+}
+
+#[test]
+fn joined_and_backward_scripts() {
+    feiye_content::set_font_dirs(vec!["/usr/share/fonts".into(), "C:/Windows/Fonts".into()]);
+    // Letters inside a word join, so the word is narrower than its letters drawn one by one.
+    let word = "\u{645}\u{631}\u{62D}\u{628}\u{627}";
+    let apart: f64 = word.chars().map(|c| Font::SANS.width(100.0, &c.to_string())).sum();
+    let joined = Font::SANS.width(100.0, word);
+    assert!(joined > 50.0 && joined < 0.95 * apart, "{joined} of {apart}");
+    let mut w = WorkingDoc::open(fixture("report.pdf"), None).unwrap();
+    w.edit("Text", |tx| {
+        let page = st::page(tx, 0)?;
+        let mut c = Canvas::new();
+        c.fill_color(Color::WHITE).rect(&Rect::new(0.0, 0.0, 600.0, 850.0)).paint(Paint::Fill).fill_color(Color::BLACK);
+        let lines = [
+            "\u{645}\u{631}\u{62D}\u{628}\u{627} \u{628}\u{627}\u{644}\u{639}\u{627}\u{644}\u{645} (2026) Feiye",
+            "\u{5E9}\u{5DC}\u{5D5}\u{5DD} \u{5E2}\u{5D5}\u{5DC}\u{5DD}, 123",
+            "\u{928}\u{92E}\u{938}\u{94D}\u{924}\u{947} \u{926}\u{941}\u{928}\u{93F}\u{92F}\u{93E}",
+            "\u{E2A}\u{E27}\u{E31}\u{E2A}\u{E14}\u{E35}\u{E0A}\u{E32}\u{E27}\u{E42}\u{E25}\u{E01}",
+            "Plain, \u{4F60}\u{597D}, \u{41F}\u{440}\u{438}\u{432}\u{435}\u{442}",
+        ];
+        for (i, l) in lines.iter().enumerate() {
+            c.text(Font::SANS, 28.0, [40.0, 780.0 - 50.0 * i as f64], l);
+        }
+        append_to_page(tx, page, c, Layer::Over).map(|_| ())
+    })
+    .unwrap();
+    let out = w.export(SaveStyle::Compact).unwrap();
+    if let Ok(dir) = std::env::var("KEEP") {
+        std::fs::write(std::path::Path::new(&dir).join("scripts.pdf"), &out).unwrap();
+    }
+    assert!(WorkingDoc::open(out, None).unwrap().doc().unwrap().page_iter().next().is_some());
 }

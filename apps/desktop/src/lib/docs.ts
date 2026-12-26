@@ -1,7 +1,7 @@
 /** Opening, saving, refreshing and editing documents. */
 import { toast } from "sonner"
 import { call, CommandError, host } from "./host"
-import { activeTab, defaultPrefs, get, makeTab, patchTab, set, tabById, type AskState, type Prefs } from "./store"
+import { activeTab, defaultPrefs, get, makeTab, patchTab, set, tabById, type AskState, type Prefs, type Tab } from "./store"
 import type { Annot, DocState, Field, Geometry, NewAnnot, RecentFile } from "./types"
 
 export const PDF = [{ name: "PDF documents", extensions: ["pdf"] }]
@@ -141,6 +141,7 @@ export async function refresh(id: number, state?: DocState) {
       search: { ...t.search, hits: [], current: -1 },
       view: { ...t.view, page: Math.min(t.view.page, doc.page_count - 1) },
     }))
+    set((s) => (s.split?.id === id ? { split: { ...s.split, view: { ...s.split.view, page: Math.min(s.split.view.page, doc.page_count - 1) } } } : {}))
   } else patchTab(id, { doc })
   await loadDetails(id)
 }
@@ -160,8 +161,9 @@ export async function change<T = void>(command: string, args: Record<string, unk
 }
 export async function addAnnots(annots: NewAnnot[], select = false) {
   const author = get().prefs.author
-  const made = await change<Annot[]>("annot.add", { annots: annots.map((a) => ({ author, ...a })) })
+  // Clicking into the other pane may make another document the active one meanwhile.
   const t = activeTab()
+  const made = await change<Annot[]>("annot.add", { annots: annots.map((a) => ({ author, ...a })) })
   if (made && select && t) patchTab(t.id, { selected: made.map((a) => a.id) })
   return made
 }
@@ -173,10 +175,27 @@ export async function undo(redo = false) {
   await attempt(async () => refresh(t.id, await call<DocState>(redo ? "doc.redo" : "doc.undo", { doc: t.id })))
 }
 
+/** Documents whose marks may stay marks when saving over the same file. */
+const keepMarks = new Set<number>()
+/** Marked is not removed. Saying so when saving is the last good moment. False when the user backs out. */
+async function settleRedactions(t: Tab, as: boolean): Promise<boolean> {
+  const count = (t.annots ?? (await call<Annot[]>("annot.list", { doc: t.id }))).filter((a) => a.kind === "redact").length
+  if (!count || (!as && keepMarks.has(t.id))) return true
+  const answer = await ask<"apply" | "keep" | "cancel">((resolve) => ({ kind: "redactions", name: t.doc.name, count, resolve }))
+  if (answer === "cancel") return false
+  if (answer === "keep") return !!keepMarks.add(t.id)
+  return !!(await attempt(async () => {
+    await call("redact.apply", { doc: t.id })
+    await refresh(t.id)
+    return true
+  }))
+}
+
 export async function save(id = get().active, as = false): Promise<boolean> {
   await settle()
   const t = id == null ? null : tabById(id)
   if (!t) return false
+  if (!(await attempt(() => settleRedactions(t, as)))) return false
   let path: string | null = null
   if (as || !t.doc.path) {
     const name = t.doc.name.toLowerCase().endsWith(".pdf") ? t.doc.name : `${t.doc.name}.pdf`
@@ -212,7 +231,10 @@ export async function closeTabs(ids: number[]): Promise<boolean> {
     set((s) => {
       const i = s.tabs.findIndex((x) => x.id === id)
       const tabs = s.tabs.filter((x) => x.id !== id)
-      return { tabs, active: s.active === id ? (tabs[Math.min(i, tabs.length - 1)]?.id ?? null) : s.active }
+      // With two panes, the one that remains takes the whole space.
+      if (s.split && s.active === id && s.split.id !== id)
+        return { tabs: tabs.map((x) => (x.id === s.split!.id ? { ...x, view: s.split!.view } : x)), active: s.split.id, split: null }
+      return { tabs, split: s.split?.id === id ? null : s.split, active: s.active === id ? (tabs[Math.min(i, tabs.length - 1)]?.id ?? null) : s.active }
     })
   }
   await refreshRecent()

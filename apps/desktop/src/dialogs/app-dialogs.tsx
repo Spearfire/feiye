@@ -13,6 +13,7 @@ import { call, host } from "@/lib/host"
 import { get, useStore, type AskState, type DialogState, type Tab } from "@/lib/store"
 import { findPage, pageLabel } from "@/lib/pages"
 import { goTo } from "@/viewer/api"
+import { plural } from "@/lib/utils"
 import { close, Labelled, Modal } from "./modal"
 
 type Of<K> = Extract<DialogState | AskState, { kind: K }>
@@ -39,6 +40,13 @@ export function UnsavedDialog({ names, resolve }: Of<"unsaved">) {
 export function ConfirmDialog({ title, body, action, danger, resolve }: Of<"confirm">) {
   const done = resolve
   return <Modal title={title} note={body} action={action} danger={danger} onAction={() => done(true)} onCancel={() => done(false)} />
+}
+export function RedactionsDialog({ name, count, resolve }: Of<"redactions">) {
+  return (
+    <Modal title={`Apply ${plural(count, "redaction")} before saving?`} note={`${name} has areas marked for redaction. What is under them can still be read until the redactions are applied. Applying removes it for good.`}
+      action="Apply and save" onAction={() => resolve("apply")} onCancel={() => resolve("cancel")}
+      extra={<Button type="button" variant="outline" className="min-w-20" onClick={() => resolve("keep")}>Save with marks</Button>} />
+  )
 }
 export function RecoverDialog({ names, resolve }: Of<"recover">) {
   return (

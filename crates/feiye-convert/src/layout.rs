@@ -5,17 +5,20 @@
 
 use crate::docmodel::{push, Align, Block, Family, Model, Page, Paragraph, Piece, Span, Style};
 use crate::interpret::{self, Context, Visitor};
-use crate::picture;
+use crate::write::{self, Header, Pixels};
+use crate::{drawings, picture};
 use crate::Progress;
 use lopdf::{Document, ObjectId, Stream};
 use feiye_core::{Color, PageGeometry, Rect, Result};
 use feiye_doc::structure as st;
-use feiye_render::{Engine, RenderDoc};
+use feiye_render::{Engine, RenderDoc, RenderOptions, Tile};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 /// Pictures that have to be redrawn are limited to this many pixels each.
 const PICTURE_PIXELS: f64 = 12_000_000.0;
+/// Sharp in print, and small because drawings compress well.
+const DRAWING_DPI: f64 = 220.0;
 /// PDFium's mark for a hyphen that only exists because a word was broken.
 const SOFT_HYPHEN: char = '\u{2}';
 
@@ -59,11 +62,23 @@ pub fn build(
         let g = id.map_or_else(|| PageGeometry::new(Rect::new(0.0, 0.0, 612.0, 792.0), 0), |id| st::geometry(doc, id));
         let (flat, turned): (Vec<Piece>, Vec<Piece>) =
             pieces(view, doc, p, id, &g, Detail::Flow)?.into_iter().partition(|p| p.angle.abs() < 5.0);
-        let mut items: Vec<Item> = flat.into_iter().map(Item::Text).collect();
+        let (mut flat, mut turned) = (flat, turned);
+        let mut found = vec![];
         if let (true, Some(id)) = (with_pictures, id) {
-            let found = place_pictures(engine, doc, id, &g, !items.is_empty(), &mut known, &mut model.pictures);
-            items.extend(found);
+            found = place_pictures(engine, doc, id, &g, !flat.is_empty(), &mut known, &mut model.pictures);
+            for area in drawings::find(doc, id, &g, &flat.iter().chain(&turned).collect::<Vec<_>>()) {
+                let Ok(picture) = snapshot(view, p, &area, g.height) else { continue };
+                // Labels and photographs inside are part of the picture now.
+                let outside = |r: &Rect| !area.contains([(r.x0 + r.x1) / 2.0, (r.y0 + r.y1) / 2.0]);
+                flat.retain(|p| outside(&p.rect));
+                turned.retain(|p| outside(&p.rect));
+                found.retain(|i| outside(i.rect()));
+                model.pictures.push(picture);
+                found.push(Item::Picture { index: model.pictures.len() - 1, rect: area });
+            }
         }
+        let mut items: Vec<Item> = flat.into_iter().map(Item::Text).collect();
+        items.extend(found);
         raw.push((g, items, turned));
     }
     model.body_size = body_size(&raw);
@@ -228,6 +243,24 @@ fn trim_end(spans: &mut Vec<Span>) {
 }
 
 // ---- pictures -------------------------------------------------------------
+
+/// Part of a displayed page as a picture.
+fn snapshot(view: &RenderDoc, page: usize, area: &Rect, height: f64) -> Result<picture::Picture> {
+    let scale = (PICTURE_PIXELS / (area.width() * area.height()).max(1.0)).sqrt().min(DRAWING_DPI / 72.0);
+    let px = |v: f64| (v * scale).round();
+    let tile = Tile {
+        x: px(area.x0) as i32,
+        y: px(height - area.y1) as i32,
+        width: px(area.width()).max(1.0) as u32,
+        height: px(area.height()).max(1.0) as u32,
+    };
+    let o = RenderOptions { scale, tile: Some(tile), annotations: false, ..Default::default() };
+    let b = view.render(page, &o)?;
+    let header = Header { width: b.width, height: b.height, pixels: Pixels::Rgb, dpi: scale * 72.0 };
+    let mut data = vec![];
+    write::png(&mut data, &header, Box::new(std::iter::once(Ok(write::rgba_to_rgb(b.data)))))?;
+    Ok(picture::Picture { ext: "png", width: header.width, height: header.height, data })
+}
 
 struct Placed {
     to_display: feiye_core::Matrix,

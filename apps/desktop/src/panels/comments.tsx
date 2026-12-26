@@ -161,7 +161,7 @@ function Thread({ tab, root, replies, open }: { tab: Tab; root: Annot; replies: 
 function NoteBox({ a }: { a: Annot }) {
   const [text, setText] = useState(a.contents)
   return (
-    <Textarea aria-label="Comment" placeholder="Add a comment" className="min-h-16" autoFocus={a.kind === "note" && !a.contents} disabled={a.locked || !a.editable}
+    <Textarea dir="auto" aria-label="Comment" placeholder="Add a comment" className="min-h-16" autoFocus={a.kind === "note" && !a.contents} disabled={a.locked || !a.editable}
       value={text} onChange={(e) => setText(e.target.value)} onBlur={() => text !== a.contents && void change("annot.update", { id: a.id, patch: { contents: text } })}
       onKeyDown={(e) => e.key === "Enter" && e.ctrlKey && e.currentTarget.blur()} />
   )
@@ -172,7 +172,7 @@ function ReplyText({ r }: { r: Annot }) {
   if (text == null)
     return <button className="text-left text-xs/relaxed break-words whitespace-pre-wrap" title="Edit reply" onClick={() => setText(r.contents)}>{r.contents}</button>
   return (
-    <Textarea aria-label="Edit reply" autoFocus className="min-h-12" value={text} onChange={(e) => setText(e.target.value)}
+    <Textarea dir="auto" aria-label="Edit reply" autoFocus className="min-h-12" value={text} onChange={(e) => setText(e.target.value)}
       onBlur={() => (text.trim() && text !== r.contents ? void change("annot.update", { id: r.id, patch: { contents: text } }) : setText(null))}
       onKeyDown={(e) => {
         if (e.key === "Escape") setText(null)

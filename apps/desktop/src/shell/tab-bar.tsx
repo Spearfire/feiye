@@ -6,7 +6,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { attempt, closeTabs, openFiles, save } from "@/lib/docs"
 import { call } from "@/lib/host"
-import { set, useStore } from "@/lib/store"
+import { set, splitWith, useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
 import { endEditing } from "@/viewer/api"
 
@@ -38,6 +38,7 @@ export function TabBar() {
           </ContextMenuTrigger>
           <ContextMenuContent className="min-w-48">
             <ContextMenuItem onSelect={() => void save(t.id)} disabled={!t.doc.dirty && !!t.doc.path}>Save</ContextMenuItem>
+            <ContextMenuItem onSelect={() => (active == null && set({ active: t.id }), splitWith(t.id))}>Open in split view</ContextMenuItem>
             <ContextMenuItem disabled={!t.doc.path} onSelect={() => void attempt(() => call("platform.reveal", { path: t.doc.path }))}>Show in folder</ContextMenuItem>
             <ContextMenuItem disabled={!t.doc.path} onSelect={() => void navigator.clipboard.writeText(t.doc.path!)}>Copy path</ContextMenuItem>
             <ContextMenuSeparator />

@@ -1,4 +1,4 @@
-use crate::font::{compressed, embed, segments, Align, Face, Font, Segment};
+use crate::font::{compressed, embed, segments, Align, Face, Font, Glyph, Segment};
 use feiye_core::{Color, Matrix, Point, Rect, Result};
 use feiye_doc::lopdf::{dictionary, Dictionary, Object, ObjectId, Stream};
 use feiye_doc::structure as st;
@@ -33,7 +33,7 @@ pub enum Layer {
 enum Op {
     Raw(String),
     /// Glyphs whose final ids are only known after subsetting: face key, size, position matrix.
-    Glyphs { face: String, size: f64, at: Matrix, gids: Vec<u16> },
+    Glyphs { face: String, size: f64, at: Matrix, glyphs: Vec<Glyph> },
 }
 
 /// Records drawing operations, then emits a content stream with exactly the resources it used.
@@ -41,7 +41,7 @@ enum Op {
 pub struct Canvas {
     ops: Vec<Op>,
     fonts: BTreeSet<Font>,
-    faces: BTreeMap<String, (Arc<Face>, BTreeMap<u16, char>)>,
+    faces: BTreeMap<String, (Arc<Face>, BTreeMap<u16, String>)>,
     states: BTreeSet<(u16, Blend)>,
     xobjects: Vec<ObjectId>,
 }
@@ -212,11 +212,17 @@ impl Canvas {
                     x += font.width(size, &shown);
                 }
                 Segment::Fallback(face, glyphs) => {
-                    let shown: String = glyphs.iter().map(|g| g.1).collect();
-                    x += font.width(size, &shown);
                     let key = face.key.clone();
-                    self.faces.entry(key.clone()).or_insert_with(|| (face, BTreeMap::new())).1.extend(glyphs.iter().copied());
-                    self.ops.push(Op::Glyphs { face: key, size, at, gids: glyphs.iter().map(|g| g.0).collect() });
+                    let used = &mut self.faces.entry(key.clone()).or_insert_with(|| (face, BTreeMap::new())).1;
+                    for g in &glyphs {
+                        let t = used.entry(g.id).or_default();
+                        if t.is_empty() {
+                            t.clone_from(&g.text);
+                        }
+                    }
+                    let width: f64 = glyphs.iter().map(|g| g.advance).sum();
+                    self.ops.push(Op::Glyphs { face: key, size, at, glyphs });
+                    x += width * size / 1000.0;
                 }
             }
         }
@@ -254,10 +260,9 @@ impl Canvas {
     pub fn finish(self, tx: &mut Tx) -> (Vec<u8>, Dictionary) {
         let mut fonts = Dictionary::new();
         for f in &self.fonts {
-            fonts.set(
-                font_name(*f),
-                dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => f.base_name(), "Encoding" => "WinAnsiEncoding" },
-            );
+            let font = dictionary! {
+                "Type" => "Font", "Subtype" => "Type1", "BaseFont" => f.base_name(), "Encoding" => "WinAnsiEncoding" };
+            fonts.set(font_name(*f), tx.add(font));
         }
         let mut embedded = BTreeMap::new();
         for (key, (face, glyphs)) in &self.faces {
@@ -271,17 +276,31 @@ impl Canvas {
         for op in &self.ops {
             match op {
                 Op::Raw(s) => out.push_str(s),
-                Op::Glyphs { face, size, at, gids } => {
-                    let Some((name, map)) = embedded.get(face) else { continue };
+                Op::Glyphs { face, size, at, glyphs } => {
+                    let (Some((name, map)), Some((font, _))) = (embedded.get(face), self.faces.get(face)) else { continue };
                     let _ = write!(out, "BT /{name} {} Tf ", n(*size));
                     for v in at.0 {
                         let _ = write!(out, "{} ", n(v));
                     }
-                    out.push_str("Tm <");
-                    for g in gids {
-                        let _ = write!(out, "{:04X}", map.get(*g).unwrap_or(0));
+                    out.push_str("Tm [<");
+                    // Where the pen is, and where the shaper wants it.
+                    let (mut pen, mut want, mut rise) = (0.0, 0.0, 0.0);
+                    for g in glyphs {
+                        let gap: f64 = want + g.offset[0] - pen;
+                        if (g.offset[1] - rise).abs() > 0.5 {
+                            rise = g.offset[1];
+                            let _ = write!(out, ">] TJ {} Ts [<", n(rise * size / 1000.0));
+                        }
+                        if gap.abs() > 0.5 {
+                            let _ = write!(out, "> {} <", n(-gap));
+                            pen += gap;
+                        }
+                        let _ = write!(out, "{:04X}", map.get(g.id).unwrap_or(0));
+                        pen += font.advance(g.id).round();
+                        want += g.advance;
                     }
-                    out.push_str("> Tj ET");
+                    out.push_str(">] TJ");
+                    out.push_str(if rise != 0.0 { " 0 Ts ET" } else { " ET" });
                 }
             }
             out.push('\n');

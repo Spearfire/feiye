@@ -133,7 +133,7 @@ function LayoutMenu() {
           <DropdownMenuCheckboxItem key={id} checked={byId[id].checked!()} onCheckedChange={() => runAction(id)}>{byId[id].label}</DropdownMenuCheckboxItem>
         ))}
         <DropdownMenuSeparator />
-        {["view.cover", "view.annots", "view.read"].map((id) => (
+        {["view.split", "view.cover", "view.annots", "view.read"].map((id) => (
           <DropdownMenuCheckboxItem key={id} checked={byId[id].checked!()} onCheckedChange={() => runAction(id)}>{byId[id].label}</DropdownMenuCheckboxItem>
         ))}
       </DropdownMenuContent>

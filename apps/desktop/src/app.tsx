@@ -24,6 +24,8 @@ export function App() {
   const reading = useStore((s) => s.reading)
   const fullscreen = useStore((s) => s.fullscreen)
   const dark = useDark()
+  // Moving between two panes must not rebuild them.
+  const split = useStore((s) => !!s.split)
   const right = useStore((s) => s.prefs.right)
   const left = useStore((s) => s.prefs.left)
 
@@ -42,7 +44,7 @@ export function App() {
         {!tab ? (
           <Welcome />
         ) : (
-          <Boundary key={tab.id} onClose={() => void closeTabs([tab.id])}>
+          <Boundary key={split ? "split" : tab.id} onClose={() => void closeTabs([tab.id])}>
             {!reading && <Toolbar tab={tab} />}
             <div className="flex min-h-0 flex-1">
               {!reading && <LeftRail />}
