@@ -112,10 +112,14 @@ const inks = []
 const caught = []
 const look = async (page, state) => {
   await page.waitForTimeout(100)
+  // A dialog that is still growing into place is not where it will be.
+  const still = () => page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect.getTiming().iterations === Infinity))
+  await still()
   let now = await page.evaluate(measure)
   if (now.length) {
     // On a busy machine the window may still be settling. Whatever is really wrong is still wrong a moment later.
     await page.waitForTimeout(500)
+    await still()
     now = await page.evaluate(measure)
   }
   for (const f of now) {
