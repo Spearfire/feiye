@@ -45,7 +45,7 @@ const initial = {
   duplex: "off" as "off" | "long" | "short",
   bin: null as string | number | null,
   content: "markups" as "document" | "markups" | "stamps" | "forms_only",
-  as_image: true,
+
   dpi: 300,
 }
 type Options = typeof initial
@@ -101,7 +101,7 @@ export function PrintDialog({ tab }: { tab: Tab }) {
   const settings = useMemo(() => ({
     printer: o.printer, copies: o.copies, collate: o.collate, color: o.color, save_ink: o.save_ink, keep_text_dark: o.keep_text_dark, pages: range.pages ?? undefined,
     subset: o.subset, reverse: o.reverse, layout: layoutOf(o), paper: o.paper ?? undefined, orientation: o.orientation, auto_rotate: o.auto_rotate, center: o.center,
-    duplex: o.type === "booklet" && o.booklet === "both" && caps?.duplex ? "short" : o.duplex, bin: o.bin ?? undefined, content: o.content, as_image: o.as_image, dpi: o.dpi, job_name: tab.doc.name,
+    duplex: o.type === "booklet" && o.booklet === "both" && caps?.duplex ? "short" : o.duplex, bin: o.bin ?? undefined, content: o.content, as_image: o.printer !== "pdf", dpi: o.dpi, job_name: tab.doc.name,
   }), [o, caps, tab.doc.name, JSON.stringify(range.pages)])
 
   useEffect(() => {
