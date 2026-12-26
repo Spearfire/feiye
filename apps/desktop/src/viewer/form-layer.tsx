@@ -66,7 +66,7 @@ function Control({ f, t, tint, page }: { f: Field; t: PageTransform; tint: boole
     case "combo":
       if (!f.editable)
         return (
-          <select {...common} className={cn(common.className, "cursor-pointer text-transparent focus:text-black [&>option]:text-black")}
+          <select {...common} className={cn(common.className, "cursor-pointer appearance-none text-transparent focus:text-black [&>option]:text-black")}
             style={{ ...box, fontSize: Math.min((f.font_size || 11) * t.scale, box.height * 0.7) }}
             value={typeof f.value === "string" ? f.value : ""} onChange={(e) => void setValue(f, e.target.value)}>
             {!f.options.some((o) => o.value === f.value) && <option value={typeof f.value === "string" ? f.value : ""} />}
