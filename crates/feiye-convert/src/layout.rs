@@ -222,6 +222,10 @@ pub fn pieces(
             });
         if joins {
             let p = out.last_mut().unwrap();
+            // Bullets are often smaller than the text they stand before.
+            if p.size != r.size && is_marker(&p.text()) {
+                p.size = r.size;
+            }
             push(&mut p.spans, &shown.to_string(), &style);
             p.rect = p.rect.union(&rect);
             p.hyphen = c == SOFT_HYPHEN;

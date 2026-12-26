@@ -139,7 +139,9 @@ impl TextRun {
                     '\0' => continue,
                     _ => {}
                 }
-                let ch = if ch == HYPHEN { '-' } else { ch };
+                // A word broken at the end of a line comes without a line break.
+                let broken = ch == HYPHEN;
+                let ch = if broken { '-' } else { ch };
                 let run = Self::char_style(api, tp, i, ch);
                 match runs.last_mut() {
                     // Synthesised spaces carry no style of their own.
@@ -161,6 +163,7 @@ impl TextRun {
                         fresh = false;
                     }
                 }
+                fresh |= broken;
             }
             runs
         })

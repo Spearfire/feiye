@@ -135,3 +135,44 @@ fn one_bit_scans_are_never_resampled() {
     assert_eq!(st::int(&small, &images[0].dict, "BitsPerComponent"), Some(1));
     assert_eq!(st::int(&small, &images[0].dict, "Width"), Some(image::image_dimensions(&files[0]).unwrap().0 as i64));
 }
+
+#[test]
+fn broken_words_small_bullets_and_tight_tables_stay_together() {
+    use lopdf::{dictionary, Stream};
+    let mut d = Document::with_version("1.5");
+    let line = |size: f64, x: f64, y: f64, s: &str| format!("BT /F {size} Tf 1 0 0 1 {x} {y} Tm ({s}) Tj ET\n");
+    let mut c = String::new();
+    // Set solid, both columns' worth of width, with words broken at the end of lines.
+    c += &line(10.0, 50.0, 700.0, "The first line of this paragraph runs on to the next one, where a compli-");
+    c += &line(10.0, 50.0, 689.0, "cated word goes on, and the second line ends in the same way with a sepa-");
+    c += &line(10.0, 50.0, 678.0, "rate part of it. Then it is over.");
+    c += &(line(6.0, 55.0, 650.0, "\\225 ") + &line(10.0, 62.0, 650.0, "A point in a list whose mark is set in smaller type than all the text of it"));
+    c += &line(10.0, 62.0, 639.0, "and which needs a second line.");
+    for (i, row) in [["Name", "Amount"], ["Pears", "37"], ["Plums", "74"]].iter().enumerate() {
+        let y = 600.0 - 18.0 * i as f64;
+        c += &(line(10.0, 200.0, y, row[0]) + &line(10.0, 240.0, y, row[1]));
+    }
+    c += &line(16.0, 50.0, 530.0, "Fruit");
+    let content = d.add_object(Stream::new(dictionary! {}, c.into_bytes()));
+    let font = d.add_object(dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding" });
+    let pages = d.new_object_id();
+    let page = d.add_object(dictionary! { "Type" => "Page", "Parent" => pages, "MediaBox" => vec![0.into(), 0.into(), 500.into(), 800.into()],
+        "Contents" => content, "Resources" => dictionary! { "Font" => dictionary! { "F" => font } } });
+    d.objects.insert(pages, dictionary! { "Type" => "Pages", "Count" => 1, "Kids" => vec![page.into()] }.into());
+    let root = d.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+    d.trailer.set("Root", root);
+    let mut bytes = vec![];
+    d.save_to(&mut bytes).unwrap();
+    let dir = Dir::new("together");
+    let files = export(&bytes, &dir.join("a.md"), Format::Md).unwrap();
+    let text = std::fs::read_to_string(&files[0]).unwrap();
+    for part in [
+        "where a complicated word goes on, and the second line ends in the same way with a separate part of it. Then it is over.\n",
+        "- A point in a list whose mark is set in smaller type than all the text of it and which needs a second line.\n",
+        "| Name | Amount |\n",
+        "| Plums | 74 |\n",
+        "# Fruit\n",
+    ] {
+        assert!(text.contains(part), "{part:?} is missing from\n{text}");
+    }
+}
