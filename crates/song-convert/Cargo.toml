@@ -1,0 +1,9 @@
+[package]
+name = "song-convert"
+description = "Export, creation, optimisation and comparison."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+song-core.workspace = true

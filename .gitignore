@@ -1,0 +1,9 @@
+/target
+node_modules
+dist
+/vendor/pdfium
+*.song-tmp
+/release
+*.key
+*.key.password
+/.claude

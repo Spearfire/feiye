@@ -1,0 +1,9 @@
+[package]
+name = "song-edit"
+description = "Pages, outlines, attachments, layers, links, metadata, headers/watermarks and page content."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+song-core.workspace = true

@@ -1,0 +1,49 @@
+[workspace]
+resolver = "2"
+members = ["crates/*", "apps/devserver"]
+
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+authors = ["Song PDF Viewer contributors"]
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+lopdf = "0.48"
+libloading = "0.9"
+parking_lot = "0.12"
+regex = "1"
+flate2 = "1.1"
+log = "0.4"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff", "bmp", "gif", "webp"] }
+song-core = { path = "crates/song-core" }
+song-doc = { path = "crates/song-doc" }
+song-content = { path = "crates/song-content" }
+song-render = { path = "crates/song-render" }
+song-annot = { path = "crates/song-annot" }
+song-forms = { path = "crates/song-forms" }
+song-edit = { path = "crates/song-edit" }
+song-redact = { path = "crates/song-redact" }
+song-security = { path = "crates/song-security" }
+song-convert = { path = "crates/song-convert" }
+song-print = { path = "crates/song-print" }
+song-platform = { path = "crates/song-platform" }
+song-app = { path = "crates/song-app" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "unwind"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2

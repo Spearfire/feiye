@@ -1,0 +1,9 @@
+[package]
+name = "song-annot"
+description = "Comments and markup: read, write, appearances, FDF/XFDF, summaries."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+song-core.workspace = true

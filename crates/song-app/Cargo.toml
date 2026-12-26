@@ -1,0 +1,24 @@
+[package]
+name = "song-app"
+description = "Application layer: sessions, settings and the command table. Knows nothing about windows or webviews."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+song-core.workspace = true
+song-doc.workspace = true
+song-render.workspace = true
+song-content.workspace = true
+song-platform.workspace = true
+song-print.workspace = true
+song-convert.workspace = true
+song-redact.workspace = true
+song-security.workspace = true
+song-edit.workspace = true
+song-forms.workspace = true
+song-annot.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+parking_lot.workspace = true
+log.workspace = true

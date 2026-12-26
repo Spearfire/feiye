@@ -1,0 +1,148 @@
+# Command contract
+
+Every front end talks to the app through `dispatch(name, args) -> JSON | bytes`.
+Errors are `{ code, message }`; `message` is shown to the user as is, so it is a plain sentence.
+
+Conventions
+- Pages are 0-based. `pages` is an array of page indexes; omitted or null means all pages.
+- Coordinates are raw PDF user space (points, origin bottom-left, page `/Rotate` **not** applied).
+  `Rect = [x0,y0,x1,y1]`, `Point = [x,y]`, `Quad = [TL,TR,BL,BR]` points. Colours are `"#rrggbb"`; null means none.
+- `Font = { family: "sans"|"serif"|"mono", bold, italic }` (`song_content::Font`).
+- Object ids travel as strings: `"12 0"`.
+- Optional args may be omitted. Every arg below marked `?` is optional and has a sensible default.
+- Commands that change the document return after the display is refreshed. The UI re-reads `doc.state`
+  after each mutating command, so mutating commands only return what is stated here.
+- Long jobs accept `job?: string`; they emit `job {id,done,total}` events and can be cancelled with `job.cancel`.
+
+## Core (done): doc.*, page.sizes/geometry/render/text/web_links, text.*, search.pages, settings.*, recent.*
+
+## annot (crate song-annot)
+```
+Annot = { id, page, kind, rect, quads?:Quad[], points?:Point[], strokes?:Point[][],
+  color, fill, text_color, opacity, width, dash:"solid"|"dashed"|"dotted",
+  line_ends?:[LineEnd,LineEnd], font?:Font, font_size?, align?:"left"|"center"|"right", rotation?,
+  contents, author, subject, created, modified (ISO), reply_to?:id, status?:string,
+  locked, hidden, printable, icon?:string, stamp?:string, file_name?, measure?:Measure, editable:boolean }
+kind = note highlight underline squiggly strikeout caret replace textbox callout typewriter ink line arrow
+  square circle polygon polyline cloud stamp file redact distance perimeter area other
+LineEnd = none open_arrow closed_arrow open_arrow_reversed closed_arrow_reversed circle square diamond butt slash
+Measure = { scale: number (real units per point), unit: string, precision: integer, label?: string (computed, e.g. "12.50 cm") }
+NewAnnot = Annot without id/created/modified/status/editable; everything but page and kind is optional.
+  Extra: image_path? | image_data? (base64 PNG/JPEG, alpha kept) for stamp; file_path? for file; overlay_text? for redact.
+annot.list    {doc, page?}                         -> Annot[]   (links, widgets and popups are not listed)
+annot.add     {doc, annots:NewAnnot[]}             -> Annot[]   (one undo step)
+annot.update  {doc, id, patch:Partial<Annot>}      -> Annot     (moving `rect` moves/scales points, quads and strokes)
+annot.move    {doc, ids, dx, dy}                   -> Annot[]
+annot.delete  {doc, ids}                           (also replies, popups and grouped partners)
+annot.reply   {doc, id, contents, author}          -> Annot
+annot.status  {doc, id, state:"None"|"Accepted"|"Cancelled"|"Completed"|"Rejected", author}
+annot.erase   {doc, page, points:Point[], radius}  -> changed ids (splits ink strokes where the eraser passed)
+annot.flatten {doc, pages?, forms?:bool=false}     -> count
+annot.export  {doc, path, format:"xfdf"|"fdf"}     -> count
+annot.import  {doc, path}                          -> count (xfdf or fdf, by content)
+annot.summary {doc, path, format:"pdf"|"html"|"txt"|"csv", sort:"page"|"author"|"date"|"kind"}
+annot.stamps  {}                                   -> { id, label, category:"standard"|"sign"|"dynamic", color }[]
+annot.save_attachment {doc, id, path}
+```
+
+## form (crate song-forms)
+```
+Field = { id (widget), name, label, kind:"text"|"checkbox"|"radio"|"combo"|"list"|"button"|"signature", page, rect,
+  value: string | string[] | null (checkbox/radio: selected on-value or null), on_value?, options:{value,label}[],
+  read_only, required, multiline, password, comb, max_len?, editable (combo free text), multi_select,
+  font_size (0=auto), align, text_color, border_color, fill_color, border_width,
+  format?: Format, range?:[min|null,max|null], calculate?: {op:"sum"|"product"|"average"|"min"|"max", fields:string[]} | {expr:string},
+  has_custom_script: bool, signed: bool, tab_index }
+Format = {type:"number",decimals,separator:0..4,negative:0..4,currency,prepend} | {type:"percent",decimals,separator}
+  | {type:"date",pattern} | {type:"time",pattern} | {type:"special",which:"zip"|"zip4"|"phone"|"ssn"} | {type:"mask",mask}
+form.info    {doc} -> { fields:number, xfa:"none"|"static"|"dynamic" }
+form.list    {doc} -> Field[] (tab order)
+form.set     {doc, name, value} -> Field[]  (all widgets that changed incl. calculated ones; validates + formats; error `invalid` explains what is expected)
+form.reset   {doc, names?}
+form.export  {doc, path, format:"fdf"|"xfdf"|"csv"|"json"|"txt"} ; form.import {doc, path} -> count
+form.create  {doc, fields:Partial<Field>[] (name,kind,page,rect required)} -> Field[]
+form.update  {doc, id, patch} -> Field ; form.delete {doc, ids}
+form.flatten {doc, pages?} -> count
+```
+
+## edit (crate song-edit)
+```
+page.rotate {doc,pages?,degrees} page.delete {doc,pages} page.move {doc,pages,to} page.duplicate {doc,pages}
+page.insert_blank {doc,at,width,height,count?} page.insert_file {doc,at,path,password?,pages?}  (PDF or image) -> count
+page.replace {doc,pages,path,password?,from?} page.extract {doc,pages,path,separate?,delete_after?} -> string[] paths
+page.split {doc,dir,prefix?,mode:{every:n}|{max_mb:n}|{bookmarks:true}|{ranges:[a,b][]}} -> string[]
+page.crop {doc,pages?,rect?:Rect|null (null resets),margins?:[top,right,bottom,left]} (margins as displayed)
+page.resize {doc,pages?,width,height,scale_content?}
+page.labels {doc} -> string[] ; page.set_labels {doc,ranges:{from,style:"decimal"|"roman"|"ROMAN"|"alpha"|"ALPHA"|"none",prefix?,start?}[]}
+doc.merge {files:{path,password?,pages?}[],bookmarks?=true} -> State (new unsaved session)
+doc.new {width,height,pages?} -> State
+decor.header_footer {doc,pages?,texts:{tl,tc,tr,bl,bc,br},font?,size?,color?,margins?:[t,r,b,l],start?} tokens {page} {pages} {date} {title} {file} {bates}
+decor.watermark {doc,pages?,text?,image_path?,font?,size? (0=fit),color?,opacity?,angle?,scale?,position?:"center"|"tl"|"tc"|"tr"|"cl"|"cr"|"bl"|"bc"|"br",behind?,tile?}
+decor.background {doc,pages?,color?,image_path?,opacity?}
+decor.bates {doc,pages?,prefix?,suffix?,digits?=6,start?=1,position?="br",font?,size?,color?}
+decor.list {doc} -> ("header_footer"|"watermark"|"background"|"bates")[] ; decor.remove {doc,kind}
+outline.get {doc} -> Item[] ; outline.set {doc,items:Item[]}
+  Item = {title,page?:number,y?:number,url?,bold?,italic?,color?,open?,children:Item[]}
+attach.list {doc} -> {id,name,description,size,modified}[] ; attach.add {doc,path,description?} attach.save {doc,id,path} attach.delete {doc,id}
+layer.list {doc} -> {id,name,visible,locked,group?}[] ; layer.set {doc,id,visible}
+link.list {doc,page} -> {id,rect,target:{page,y?}|{url}|{file}|{action:string}|{blocked:string}}[]
+link.add {doc,page,rect,target} link.update {doc,id,rect?,target?} link.delete {doc,ids}
+info.get {doc} -> {title,author,subject,keywords,creator,producer,created,modified,version,file_size,page_sizes:{width,height,count}[],
+  tagged,linearized,conformance?:string,signed,has_form,has_javascript,fonts:{name,type,embedded,subset}[],custom:{}}
+info.set {doc,title?,author?,subject?,keywords?,open_page?,layout?,mode?}
+content.objects {doc,page} -> {id,kind:"text"|"image"|"path",rect,text?,font?,size?,color?,editable,reason?}[]
+content.add_text {doc,page,rect,text,font?,size?,color?,align?} content.add_image {doc,page,rect,path}
+content.edit_text {doc,page,id,text,font?,size?,color?} content.move {doc,page,id,rect} content.delete {doc,page,ids} content.replace_image {doc,page,id,path}
+```
+
+## security (crates song-security, song-redact)
+```
+Permissions = {print:"none"|"low"|"high", change:"none"|"assemble"|"fill"|"comment"|"any", copy:bool, accessibility:bool}
+security.get {doc} -> {protected, has_open_password, has_owner_password, algorithm, permissions, pending:bool}
+security.set {doc, open_password?, owner_password?, permissions, algorithm?:"aes256"|"aes128", encrypt_metadata?=true}  (applied on save)
+security.remove {doc}
+sign.identities {} -> {id,name,issuer,email,expires,source:"file"|"windows",path?,expired}[]
+sign.create_identity {name,organization?,unit?,email?,country?,path (.p12),password,bits?=2048,years?=5} -> identity
+sign.add_identity {path,password} -> identity (path remembered, password never stored) ; sign.forget_identity {id}
+sign.apply {doc, identity:id, password?, path (output file), page?, rect?, field?, reason?, location?, contact?,
+  certify?:1|2|3, timestamp_url?, lock?:bool, appearance?:{show_name,show_date,show_reason,show_location,show_dn,show_labels:bool,image_path?,image_data?}} -> State
+sign.list {doc} -> Signature[]
+  Signature = {field,page?,rect?,signer,issuer,email,time,time_source:"timestamp"|"claimed",reason,location,certified?:1|2|3,
+   status:"valid"|"unknown"|"invalid", trust:"trusted"|"self_signed"|"untrusted"|"expired"|"revoked", covers_whole_file:bool, changes:string[], message, algorithm, chain:{subject,issuer,from,to}[]}
+sign.clear {doc, field}
+redact.apply {doc, color?="#000000"} -> {regions,pages}          (applies all `redact` annotations; purges old revisions)
+redact.effect {doc,page,rect,effect:"blur"|"pixelate"|"blackout"|"whiteout",strength?:1..100=50}   (real destruction of the content below)
+redact.patterns {} -> {id,label}[] ; redact.find {doc,patterns:string[],custom?:string[],from?,to?} -> SearchHit[]
+sanitize.inspect {doc} -> {id,label,count,detail}[] ; sanitize.apply {doc,items:string[]} -> {removed}
+```
+
+## convert (crate song-convert)
+```
+export.images {doc,dir,name (pattern with {name} {page}),format:"png"|"jpg"|"tiff"|"webp"|"bmp",pages?,dpi?=150,color?:"rgb"|"gray"|"mono",
+   quality?=85,multipage?:bool (tiff),transparent?:bool (png/webp),annotations?=true,job?} -> string[]
+export.file {doc,path,format:"txt"|"html"|"docx"|"rtf"|"md"|"csv"|"svg"|"pdf_image"|"pdf_linear"|"pdf_17"|"pdfa2b"|"ps",pages?,options?:{dpi?,layout?:bool,page_breaks?:bool},job?} -> string[]
+export.extract_images {doc,dir,pages?,min_size?=16,job?} -> string[]
+optimize.audit {doc} -> {category,bytes}[] ; optimize.run {doc,preset?:"light"|"balanced"|"strong",image_dpi?,image_quality?,gray?,remove_thumbnails?,remove_unused?,flatten_forms?,job?} -> {before,after}
+create.from_images {paths,page?:"image"|"a4"|"letter",orientation?:"auto"|"portrait"|"landscape",margin?=0,fit?:"fit"|"fill"|"actual"} -> State
+create.from_text {path,font?,size?} -> State
+compare.run {a,b,mode:"text"|"visual",job?} -> {summary:{added,removed,changed,pages_added,pages_removed},pages:{a?:number,b?:number,changes:{kind:"added"|"removed"|"changed",a_rects:Rect[],b_rects:Rect[],a_text?,b_text?}[]}[]}
+```
+
+## print (crates song-print, song-platform)
+```
+print.printers {} -> {id,name,default,status,location}[]     (the last entry is always {id:"pdf"}: "Save as PDF")
+print.capabilities {printer} -> {papers:{id,name,width,height,margins:[t,r,b,l]}[] (points),bins:{id,name}[],duplex,color,collate,max_copies,dpis:number[],default_paper,default_dpi}
+PrintSettings = {printer,copies=1,collate=true,color:"color"|"gray"|"mono"="color",save_ink:"off"|"low"|"medium"|"high"="off",keep_text_dark=true,
+  pages?:number[],subset:"all"|"odd"|"even"="all",reverse=false,
+  layout:{type:"size",mode:"fit"|"actual"|"shrink"|"custom",scale?=100,paper_from_pdf?=false}
+       | {type:"poster",scale=100,overlap=0.36 (pt->points: 0.005in),cut_marks=false,labels=false,only_large=false}
+       | {type:"multiple",cols=2,rows=1,order:"horizontal"|"horizontal_reversed"|"vertical"|"vertical_reversed"="horizontal",border=false,gap=0}
+       | {type:"booklet",subset:"both"|"front"|"back"="both",binding:"left"|"right"|"left_tall"|"right_tall"="left",from?,to?},
+  paper?:id,custom_paper?:[w,h],orientation:"auto"|"portrait"|"landscape"="auto",auto_rotate=true,center=true,duplex:"off"|"long"|"short"="off",bin?:id,
+  content:"document"|"markups"|"stamps"|"forms_only"="markups",as_image=true,dpi=300,output?:path (for "pdf"),job_name?}
+print.layout {doc,settings} -> {sheets,sides,paper:{width,height},margins,scale? (percent),sheet_pages:number[][]}
+print.preview {doc,settings,side,width} -> bytes (u32 w, u32 h, RGBA)   exactly what will print, incl. save-ink and grayscale
+print.run {doc,settings,job?} -> {sides} ; print.properties {printer,window?} -> bool (opens the driver's own dialog and remembers the result)
+platform.info {} -> {os,version,default_pdf_app:bool,scale?} ; platform.reveal {path} ; platform.open_url {url} (http/https/mailto only)
+platform.set_default_app {} ; ocr.languages {} -> {id,name}[] ; ocr.run {doc,pages?,language?,skip_text_pages?=true,job?} -> {pages} (adds an invisible, searchable text layer)
+```
