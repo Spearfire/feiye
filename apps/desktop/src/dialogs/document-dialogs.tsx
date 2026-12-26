@@ -1,8 +1,9 @@
 import { ArrowDown, ArrowUp, FileText, Plus, X } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import { Check, Choice, IconButton, NumberInput, Row, TextInput } from "@/components/parts"
+import { Check, Choice, GroupedChoice, IconButton, NumberInput, Row, TextInput } from "@/components/parts"
 import { Button } from "@/components/ui/button"
+import { FieldDescription, FieldSet } from "@/components/ui/field"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { adopt, attempt, change, IMAGES, openFiles, PDF, refresh, runJob } from "@/lib/docs"
 import { call, host } from "@/lib/host"
@@ -10,6 +11,7 @@ import { get, type Tab } from "@/lib/store"
 import type { DocState } from "@/lib/types"
 import { formatBytes, formatDate, plural } from "@/lib/utils"
 import { close, Labelled, Modal, Radios, usePageRange } from "./modal"
+import { useProtection } from "./protection"
 
 const stem = (tab: Tab) => tab.doc.name.replace(/\.pdf$/i, "")
 const fileName = (p: string) => p.split(/[\\/]/).pop()!
@@ -27,7 +29,7 @@ export function PropertiesDialog({ tab }: { tab: Tab }) {
   useEffect(() => void attempt(async () => setInfo(await call<Info>("info.get", { doc: tab.id }))), [tab.id])
   const len = (pt: number) => (units === "mm" ? `${Math.round((pt * 25.4) / 72)}` : units === "in" ? `${+(pt / 72).toFixed(2)}` : `${Math.round(pt)}`)
   const fact = (l: string, v: React.ReactNode) => (
-    <div key={l} className="grid grid-cols-[140px_1fr] gap-3 text-[13px]"><span className="text-muted-foreground">{l}</span><span className="min-w-0 break-words select-text">{v || "None"}</span></div>
+    <div key={l} className="grid grid-cols-[140px_1fr] gap-3 text-xs/relaxed"><span className="text-muted-foreground">{l}</span><span className="min-w-0 break-words select-text">{v || "None"}</span></div>
   )
   const s = tab.doc.security
   return (
@@ -58,9 +60,9 @@ export function PropertiesDialog({ tab }: { tab: Tab }) {
               {fact("Contains", [info.has_form && "form fields", info.signed && "signatures", info.has_javascript && "scripts (never run)"].filter(Boolean).join(", "))}
             </TabsContent>
             <TabsContent value="fonts" className="min-h-0 overflow-y-auto">
-              {!info.fonts.length && <p className="text-muted-foreground text-[13px]">This document uses no fonts.</p>}
+              {!info.fonts.length && <p className="text-muted-foreground text-xs/relaxed">This document uses no fonts.</p>}
               {info.fonts.map((f, i) => (
-                <div key={i} className="flex h-9 items-center justify-between gap-4 border-b text-[13px] last:border-0"><span className="truncate select-text">{f.name}</span><span className="text-muted-foreground shrink-0 text-xs">{f.type}{f.embedded ? (f.subset ? ", embedded subset" : ", embedded") : ", not embedded"}</span></div>
+                <div key={i} className="flex h-9 items-center justify-between gap-4 border-b text-xs/relaxed last:border-0"><span className="truncate select-text">{f.name}</span><span className="text-muted-foreground shrink-0 text-xs">{f.type}{f.embedded ? (f.subset ? ", embedded subset" : ", embedded") : ", not embedded"}</span></div>
               ))}
             </TabsContent>
             <TabsContent value="security" className="grid content-start gap-2.5">
@@ -74,15 +76,18 @@ export function PropertiesDialog({ tab }: { tab: Tab }) {
   )
 }
 
-const FORMATS = [
-  ["png", "PNG images"], ["jpg", "JPEG images"], ["tiff", "TIFF images"], ["webp", "WebP images"], ["bmp", "BMP images"], ["svg", "SVG drawings"],
-  ["docx", "Word document"], ["rtf", "Rich text"], ["html", "Web page"], ["md", "Markdown"], ["txt", "Plain text"], ["csv", "Tables as CSV"],
-  ["pdfa2b", "PDF/A-2b, for archiving"], ["pdf_17", "PDF 1.7, for older apps"], ["pdf_image", "PDF, pages as images"],
+const GROUPS = [
+  ["PDF", [["pdf", "PDF"], ["pdfa2b", "PDF/A, for archiving"], ["pdf_image", "PDF with pages as images"]]],
+  ["Documents", [["docx", "Word"], ["rtf", "Rich text"], ["html", "Web page"], ["md", "Markdown"], ["txt", "Plain text"], ["csv", "Tables as CSV"]]],
+  ["Images", [["png", "PNG"], ["jpg", "JPEG"], ["tiff", "TIFF"], ["webp", "WebP"], ["bmp", "BMP"], ["svg", "SVG"]]],
 ] as const
+const FORMATS = GROUPS.flatMap((g) => [...g[1]])
 type Format = (typeof FORMATS)[number][0]
 const IMAGE = ["png", "jpg", "tiff", "webp", "bmp"]
-export function ExportDialog({ tab, format: first }: { tab: Tab; format?: string }) {
-  const [format, setFormat] = useState<Format>((FORMATS.find((f) => f[0] === first)?.[0] ?? "png") as Format)
+const VERSIONS = [["keep", "Same as this document"], ["2.0", "PDF 2.0, newest"], ["1.7", "PDF 1.7, Acrobat 8 and later"], ["1.6", "PDF 1.6, Acrobat 7 and later"], ["1.5", "PDF 1.5, Acrobat 6 and later"], ["1.4", "PDF 1.4, Acrobat 5 and later"]] as const
+
+export function ExportDialog({ tab, format: first, protect: locked }: { tab: Tab; format?: string; protect?: boolean }) {
+  const [format, setFormat] = useState<Format>(FORMATS.find((f) => f[0] === first)?.[0] ?? "pdf")
   const [dpi, setDpi] = useState(150)
   const [color, setColor] = useState<"rgb" | "gray" | "mono">("rgb")
   const [quality, setQuality] = useState(85)
@@ -90,8 +95,15 @@ export function ExportDialog({ tab, format: first }: { tab: Tab; format?: string
   const [transparent, setTransparent] = useState(false)
   const [annotations, setAnnotations] = useState(true)
   const [layout, setLayout] = useState(true)
+  const [version, setVersion] = useState<(typeof VERSIONS)[number][0]>("keep")
+  const [flatten, setFlatten] = useState(false)
+  const [sanitize, setSanitize] = useState(false)
+  const [reduce, setReduce] = useState(false)
+  const [protect, setProtect] = useState(!!locked)
+  const protection = useProtection()
   const range = usePageRange(tab)
   const image = IMAGE.includes(format)
+  const pdf = format === "pdf"
   const geo = tab.geometry[range.pages?.[0] ?? tab.view.page]
   const go = async () => {
     let files: string[] | undefined
@@ -102,20 +114,33 @@ export function ExportDialog({ tab, format: first }: { tab: Tab; format?: string
       files = await runJob("Exporting", "export.images", { doc: tab.id, dir, name: "{name} {page}", format, pages: range.pages, dpi, color, quality, multipage, transparent, annotations })
     } else {
       const ext = format.startsWith("pdf") ? "pdf" : format
-      const path = await host.pickSave({ title: "Export", name: `${stem(tab)}${ext === "pdf" ? " (export)" : ""}.${ext}`, filters: [{ name: FORMATS.find((f) => f[0] === format)![1], extensions: [ext] }] })
+      const path = await host.pickSave({ title: "Export", name: `${stem(tab)}${ext === "pdf" ? (pdf && protect ? " (protected)" : " (export)") : ""}.${ext}`, filters: [{ name: FORMATS.find((f) => f[0] === format)![1], extensions: [ext] }] })
       if (!path) return
       close()
-      files = await runJob("Exporting", "export.file", { doc: tab.id, path, format, pages: range.pages, options: { dpi, layout, page_breaks: true } })
+      files = pdf
+        ? await runJob("Exporting", "export.pdf", { doc: tab.id, path, pages: range.pages, version: version === "keep" ? undefined : version, flatten, sanitize, reduce, protect: protect ? protection.value : undefined })
+        : await runJob("Exporting", "export.file", { doc: tab.id, path, format, pages: range.pages, options: { dpi, layout, page_breaks: true } })
     }
     if (files?.length) toast.success(files.length === 1 ? `Exported ${fileName(files[0])}` : `Exported ${plural(files.length, "file")}`, openAction(files[0]))
   }
   return (
-    <Modal title="Export" action="Export" disabled={!range.ok} onAction={go}>
-      <Row label="Format"><Choice label="Format" value={format} onChange={setFormat} options={FORMATS} /></Row>
+    <Modal title="Export" width={480} action="Export" disabled={!range.ok || (pdf && protect && !protection.ok)} onAction={go}>
+      <Row label="Format"><GroupedChoice label="Format" value={format} onChange={setFormat} groups={GROUPS} /></Row>
+      {pdf && <Row label="Compatibility"><Choice label="Compatibility" value={version} onChange={setVersion} options={VERSIONS} /></Row>}
+      {range.ui && <Labelled label="Pages">{range.ui}</Labelled>}
+      {pdf && (
+        <>
+          <Check label="Reduce file size" checked={reduce} onChange={setReduce} />
+          <Check label="Make comments and form fields permanent" checked={flatten} onChange={setFlatten} />
+          <Check label="Remove hidden information" checked={sanitize} onChange={setSanitize} />
+          <Check label="Protect with a password" checked={protect} onChange={setProtect} />
+          {protect && <FieldSet className="rounded-md border p-3">{protection.ui}</FieldSet>}
+        </>
+      )}
       {(image || format === "pdf_image") && (
         <>
           <Row label="Resolution"><NumberInput label="Resolution" unit="dpi" min={10} max={2400} step={10} value={dpi} onChange={setDpi} /></Row>
-          <p className="text-muted-foreground -mt-2 text-right text-xs tabular-nums">{Math.round((geo.width / 72) * dpi).toLocaleString()} × {Math.round((geo.height / 72) * dpi).toLocaleString()} pixels</p>
+          <FieldDescription className="text-right tabular-nums">{Math.round((geo.width / 72) * dpi).toLocaleString()} × {Math.round((geo.height / 72) * dpi).toLocaleString()} pixels</FieldDescription>
         </>
       )}
       {image && (
@@ -127,8 +152,8 @@ export function ExportDialog({ tab, format: first }: { tab: Tab; format?: string
           <Check label="Include comments and fields" checked={annotations} onChange={setAnnotations} />
         </>
       )}
-      {["txt", "html", "docx"].includes(format) && <Check label="Keep the page layout" checked={layout} onChange={setLayout} />}
-      <Labelled label="Pages">{range.ui}</Labelled>
+      {["txt", "html"].includes(format) && <Check label="Keep the page layout" checked={layout} onChange={setLayout} />}
+      {format === "pdfa2b" && <FieldDescription>Keeps the document readable for decades. All fonts must be embedded in it.</FieldDescription>}
     </Modal>
   )
 }
@@ -151,7 +176,7 @@ export function OptimizeDialog({ tab }: { tab: Tab }) {
       {total > 0 && (
         <div className="grid gap-2">
           {audit.filter((a) => a.bytes > 0).sort((a, b) => b.bytes - a.bytes).slice(0, 6).map((a) => (
-            <div key={a.category} className="grid grid-cols-[160px_1fr_64px] items-center gap-3 text-[13px]">
+            <div key={a.category} className="grid grid-cols-[160px_1fr_64px] items-center gap-3 text-xs/relaxed">
               <span className="text-muted-foreground truncate first-letter:uppercase">{a.category}</span>
               <span className="bg-muted h-1.5 overflow-hidden rounded-full"><span className="bg-primary block h-full rounded-full" style={{ width: `${Math.max(1, (a.bytes / total) * 100)}%` }} /></span>
               <span className="text-right text-xs tabular-nums">{formatBytes(a.bytes)}</span>
@@ -186,14 +211,14 @@ export function MergeDialog() {
       <ul className="grid gap-1.5">
         {files.map((f, i) => (
           <li key={`${f}${i}`} className="flex h-10 items-center gap-2 rounded-md border pr-1 pl-3">
-            <FileText className="text-muted-foreground size-4 shrink-0" /><span className="flex-1 truncate text-[13px]" title={f}>{fileName(f)}</span>
+            <FileText className="text-muted-foreground size-4 shrink-0" /><span className="flex-1 truncate text-xs/relaxed" title={f}>{fileName(f)}</span>
             <IconButton type="button" icon={ArrowUp} label="Move up" disabled={!i} onClick={() => move(i, -1)} />
             <IconButton type="button" icon={ArrowDown} label="Move down" disabled={i === files.length - 1} onClick={() => move(i, 1)} />
             <IconButton type="button" icon={X} label="Leave out" onClick={() => setFiles(files.filter((_, j) => j !== i))} />
           </li>
         ))}
       </ul>
-      <Button type="button" variant="outline" size="sm" onClick={() => void add()}><Plus />Add files</Button>
+      <Button type="button" variant="outline" onClick={() => void add()}><Plus />Add files</Button>
       <Check label="Add a bookmark for each file" checked={bookmarks} onChange={setBookmarks} />
     </Modal>
   )
@@ -218,7 +243,7 @@ export function OcrDialog({ tab }: { tab: Tab }) {
       await refresh(tab.id)
       toast.success(r.pages ? `Text recognized on ${plural(r.pages, "page")}` : "No scanned pages found.")
     }}>
-      {none ? <p className="text-[13px] text-pretty">Windows has no text recognition language installed. Add one under Settings, Time and language, Language and region.</p> : (
+      {none ? <p className="text-xs/relaxed text-pretty">Windows has no text recognition language installed. Add one under Settings, Time and language, Language and region.</p> : (
         <>
           <Row label="Language"><Choice label="Language" value={language} onChange={setLanguage} options={(languages ?? []).map((l) => [l.id, l.name] as const)} /></Row>
           <Check label="Skip pages that already have text" checked={skip} onChange={setSkip} />

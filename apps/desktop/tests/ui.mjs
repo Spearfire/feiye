@@ -156,7 +156,7 @@ try {
     await open("rotated.pdf")
     await shot("rotated")
   })
-  const DIALOGS = ["print", "settings", "shortcuts", "about", "properties", "palette", "goto", "protect", "sanitize", "optimize", "merge", "ocr", "sign-pad", "insert", "extract", "labels", "export",
+  const DIALOGS = ["print", "settings", "shortcuts", "about", "properties", "palette", "goto", "protect", "timestamp", "sanitize", "optimize", "merge", "ocr", "sign-pad", "insert", "extract", "labels", "export",
     "sign", "decor:header_footer", "decor:watermark", "decor:background", "decor:bates"]
   for (const d of DIALOGS) {
     await test(`dialog: ${d}`, async () => {

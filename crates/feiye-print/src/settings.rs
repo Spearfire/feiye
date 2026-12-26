@@ -36,6 +36,8 @@ pub enum Subset {
 #[serde(rename_all = "lowercase")]
 pub enum SizeMode {
     Fit,
+    /// Covers the whole sheet; what does not fit is cut off.
+    Fill,
     Actual,
     #[default]
     Shrink,

@@ -1,6 +1,6 @@
 import {
-  ArrowDownToLine, BookOpen, ChevronDown, ChevronLeft, ChevronRight, FolderOpen, Hand, Maximize, Minus, MousePointer2, Plus, Printer, Redo2, RotateCw,
-  Save, Settings2, Undo2,
+  ArrowDownToLine, BookOpen, Camera, ChevronDown, ChevronLeft, ChevronRight, FolderOpen, Glasses, Hand, Maximize, MousePointer2, Printer, Redo2, RectangleVertical,
+  RotateCw, Save, Search, StretchHorizontal, Undo2, ZoomIn, ZoomOut,
 } from "lucide-react"
 import { useEffect, useState } from "react"
 import { ActionButton } from "@/components/parts"
@@ -12,13 +12,13 @@ import { byId, runAction } from "@/lib/actions"
 import { useStore, type Tab } from "@/lib/store"
 import { goTo, viewer, zoomTo } from "@/viewer/api"
 
-const Divider = () => <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
+const Divider = () => <Separator orientation="vertical" className="mx-1 h-4! self-center!" />
 
 /** Three equal-weight columns, so page and zoom controls stay on the window's centre line. */
 export function Toolbar({ tab }: { tab: Tab }) {
   const tool = useStore((s) => s.tool)
   return (
-    <div className="grid h-[var(--bar)] shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b px-2" data-bar="tools" role="toolbar" aria-label="Main">
+    <div className="bg-background grid h-[var(--tools)] shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b px-2" data-bar="tools" role="toolbar" aria-label="Main">
       <div className="flex items-center gap-0.5">
         <ActionButton id="file.open" icon={FolderOpen} />
         <ActionButton id="file.save" icon={Save} disabled={!tab.doc.dirty && !!tab.doc.path} />
@@ -27,24 +27,30 @@ export function Toolbar({ tab }: { tab: Tab }) {
         <Divider />
         <ActionButton id="edit.undo" icon={Undo2} />
         <ActionButton id="edit.redo" icon={Redo2} />
+        <Divider />
+        <ActionButton id="tool.select" icon={MousePointer2} pressed={tool === "select"} />
+        <ActionButton id="tool.hand" icon={Hand} pressed={tool === "hand"} />
       </div>
       <div className="flex items-center gap-0.5" data-center>
         <ActionButton id="go.prev" icon={ChevronLeft} disabled={tab.view.page === 0} />
         <PageBox tab={tab} />
         <ActionButton id="go.next" icon={ChevronRight} disabled={tab.view.page >= tab.doc.page_count - 1} />
         <Divider />
-        <ActionButton id="view.zoom_out" icon={Minus} />
+        <ActionButton id="view.zoom_out" icon={ZoomOut} />
         <ZoomBox tab={tab} />
-        <ActionButton id="view.zoom_in" icon={Plus} />
+        <ActionButton id="view.zoom_in" icon={ZoomIn} />
       </div>
       <div className="flex items-center justify-end gap-0.5">
-        <ActionButton id="tool.select" icon={MousePointer2} pressed={tool === "select"} />
-        <ActionButton id="tool.hand" icon={Hand} pressed={tool === "hand"} />
+        <ActionButton id="view.fit_page" icon={RectangleVertical} pressed={tab.view.fit === "page"} />
+        <ActionButton id="view.fit_width" icon={StretchHorizontal} pressed={tab.view.fit === "width"} />
         <Divider />
         <LayoutMenu />
         <ActionButton id="view.rotate_cw" icon={RotateCw} />
+        <Divider />
+        <ActionButton id="tool.snapshot" icon={Camera} pressed={tool === "snapshot"} />
+        <ActionButton id="edit.find" icon={Search} />
+        <ActionButton id="view.read" icon={Glasses} />
         <ActionButton id="view.fullscreen" icon={Maximize} />
-        <ActionButton id="edit.settings" icon={Settings2} />
       </div>
     </div>
   )
@@ -54,10 +60,10 @@ function PageBox({ tab }: { tab: Tab }) {
   const [draft, setDraft] = useState<string | null>(null)
   const page = tab.view.page + 1
   return (
-    <div className="flex items-center gap-1.5 text-[13px] tabular-nums">
+    <div className="flex items-center gap-1.5 text-xs/relaxed tabular-nums">
       <Input
         aria-label="Page"
-        className="h-7 w-14 text-center text-[13px] md:text-[13px]"
+        className="w-12 text-center tabular-nums"
         value={draft ?? page}
         onFocus={(e) => e.target.select()}
         onChange={(e) => setDraft(e.target.value)}
@@ -70,7 +76,7 @@ function PageBox({ tab }: { tab: Tab }) {
           viewer()?.focus()
         }}
       />
-      <span className="text-muted-foreground w-14">of {tab.doc.page_count}</span>
+      <span className="text-muted-foreground w-12">of {tab.doc.page_count}</span>
     </div>
   )
 }
@@ -90,16 +96,16 @@ function ZoomBox({ tab }: { tab: Tab }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label="Zoom" className="w-[5.25rem] justify-between px-2 text-[13px] font-normal tabular-nums">
+        <Button variant="ghost" aria-label="Zoom" className="w-16 justify-between tabular-nums">
           {Math.round(zoom * 100)}%<ChevronDown className="opacity-50" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="center" className="w-40">
-        {["view.fit_width", "view.fit_page"].map((id) => (
+        {["view.fit_page", "view.fit_width"].map((id) => (
           <DropdownMenuCheckboxItem key={id} checked={byId[id].checked!()} onCheckedChange={() => runAction(id)}>{byId[id].label}</DropdownMenuCheckboxItem>
         ))}
         <DropdownMenuSeparator />
-        {[0.5, 0.75, 1, 1.25, 1.5, 2, 4, 8].map((z) => <DropdownMenuItem key={z} inset onSelect={() => zoomTo(z)}>{z * 100}%</DropdownMenuItem>)}
+        {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 4, 8].map((z) => <DropdownMenuItem key={z} inset onSelect={() => zoomTo(z)}>{z * 100}%</DropdownMenuItem>)}
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -109,7 +115,7 @@ function LayoutMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="Page layout" title="Page layout"><BookOpen /></Button>
+        <Button variant="ghost" size="icon" aria-label="Page layout" title="Page layout"><BookOpen /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="center" className="w-60">
         {["view.single", "view.continuous", "view.double", "view.double_continuous"].map((id) => (

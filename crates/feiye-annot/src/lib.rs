@@ -23,5 +23,5 @@ pub use exchange::{export, import, Format as ExchangeFormat};
 pub use flatten::flatten;
 pub use model::{Annot, Dash, Kind, LineEnd, Measure, Props, Status};
 pub use read::{attachment, list};
-pub use stamps::{list as stamps, StampInfo};
+pub use stamps::{list as stamps, preview as stamp_svg, StampInfo};
 pub use summary::{summary, Format as SummaryFormat, Options as SummaryOptions, Sort};

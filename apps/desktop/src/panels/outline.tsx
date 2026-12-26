@@ -53,7 +53,7 @@ export function OutlinePanel({ tab }: { tab: Tab }) {
         {items && !items.length && <EmptyNote>No bookmarks yet. Add one for the page you are on.</EmptyNote>}
         <ul>{items?.map((it, i) => <Node key={`${i}${it.title}`} it={it} path={[i]} {...shared} />)}</ul>
       </div>
-      <PanelFooter><Button variant="outline" size="sm" className="w-full" onClick={() => void add()}><BookmarkPlus />Add bookmark</Button></PanelFooter>
+      <PanelFooter><Button variant="outline" className="w-full" onClick={() => void add()}><BookmarkPlus />Add bookmark</Button></PanelFooter>
     </>
   )
 }
@@ -73,10 +73,10 @@ function Node({ it, path, ...shared }: { it: OutlineItem; path: Path } & Shared)
   const [open, setOpen] = useState(it.open ?? path.length < 2)
   return (
     <li>
-      <div className={cn("group hover:bg-accent flex h-8 items-center rounded-md pr-1", key === current && "bg-accent")} style={{ paddingLeft: (path.length - 1) * 14 }}>
-        <button aria-label={open ? "Collapse" : "Expand"} className={cn("grid size-6 place-items-center", !it.children.length && "invisible")} onClick={() => setOpen(!open)}>
-          <ChevronRight className={cn("size-3.5 transition-transform", open && "rotate-90")} />
-        </button>
+      <div className={cn("group hover:bg-muted flex h-7 items-center rounded-md pr-1", key === current && "bg-muted")} style={{ paddingLeft: (path.length - 1) * 14 }}>
+        <Button variant="ghost" size="icon-sm" aria-label={open ? "Collapse" : "Expand"} className={cn(!it.children.length && "invisible")} onClick={() => setOpen(!open)}>
+          <ChevronRight className={cn("transition-transform", open && "rotate-90")} />
+        </Button>
         {renaming === key ? (
           <TextInput autoFocus defaultValue={it.title} aria-label="Bookmark name" className="h-6 flex-1 px-1.5" onFocus={(e) => e.target.select()}
             onBlur={(e) => {
@@ -86,10 +86,10 @@ function Node({ it, path, ...shared }: { it: OutlineItem; path: Path } & Shared)
             }}
             onKeyDown={(e) => (e.key === "Enter" || e.key === "Escape") && e.currentTarget.blur()} />
         ) : (
-          <button className="min-w-0 flex-1 truncate text-left text-[13px]" title={it.title} style={{ fontWeight: it.bold ? 600 : 400, fontStyle: it.italic ? "italic" : undefined }}
+          <Button variant="ghost" className="min-w-0 flex-1 justify-start bg-transparent! px-1" title={it.title} style={{ fontWeight: it.bold ? 600 : 400, fontStyle: it.italic ? "italic" : undefined }}
             onClick={() => (it.page != null ? goTo(it.page, it.y) : it.url && void followTarget({ url: it.url }))}>
-            {it.title}
-          </button>
+            <span className="truncate">{it.title}</span>
+          </Button>
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

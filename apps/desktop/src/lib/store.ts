@@ -147,8 +147,8 @@ export interface JobInfo {
 }
 export type DialogState =
   | null
-  | { kind: "print" | "settings" | "shortcuts" | "about" | "properties" | "palette" | "goto" | "protect" | "sanitize" | "optimize" | "merge" | "ocr" | "sign-pad" | "insert" | "extract" | "labels" }
-  | { kind: "export"; format?: string }
+  | { kind: "print" | "settings" | "shortcuts" | "about" | "properties" | "palette" | "goto" | "protect" | "timestamp" | "sanitize" | "optimize" | "merge" | "ocr" | "sign-pad" | "insert" | "extract" | "labels" }
+  | { kind: "export"; format?: string; protect?: boolean }
   | { kind: "password"; path: string; wrong: boolean; resolve: (pw: string | null) => void }
   | { kind: "unsaved"; names: string[]; resolve: (r: "save" | "discard" | "cancel") => void }
   | { kind: "confirm"; title: string; body: string; action: string; danger?: boolean; resolve: (ok: boolean) => void }

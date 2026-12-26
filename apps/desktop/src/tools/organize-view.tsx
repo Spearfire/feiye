@@ -88,7 +88,7 @@ export function OrganizeView({ tab }: { tab: Tab }) {
   return (
     <div className="flex h-full flex-col">
       <header className="bg-background grid h-[var(--bar)] shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b px-2">
-        <span className="text-muted-foreground pl-2 text-[13px]">{none ? plural(n, "page") : `${picked.length.toLocaleString()} of ${plural(n, "page")} selected`}</span>
+        <span className="text-muted-foreground pl-2 text-xs/relaxed">{none ? plural(n, "page") : `${picked.length.toLocaleString()} of ${plural(n, "page")} selected`}</span>
         <div className="flex gap-1">
           <IconButton icon={RotateCcw} label="Rotate left" disabled={none} onClick={() => void change("page.rotate", { pages: picked, degrees: -90 })} />
           <IconButton icon={RotateCw} label="Rotate right" disabled={none} onClick={() => void change("page.rotate", { pages: picked, degrees: 90 })} />
@@ -100,7 +100,7 @@ export function OrganizeView({ tab }: { tab: Tab }) {
         <div className="flex justify-end gap-1">
           <IconButton icon={Minus} label="Smaller" disabled={!size} onClick={() => setSize(size - 1)} />
           <IconButton icon={Plus} label="Larger" disabled={size === SIZES.length - 1} onClick={() => setSize(size + 1)} />
-          <Button size="sm" onClick={() => toggleRight("pages")}>Done</Button>
+          <Button onClick={() => toggleRight("pages")}>Done</Button>
         </div>
       </header>
       <div ref={ref} tabIndex={0} role="listbox" aria-multiselectable aria-label="Pages" className="bg-desk relative min-h-0 flex-1 overflow-y-auto outline-none"

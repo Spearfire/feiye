@@ -41,22 +41,33 @@ pub fn save(doc: &mut Document) -> Result<Vec<u8>> {
         doc.trailer.remove(k);
     }
     doc.prune_objects();
+    // The trailer's size must be one more than the last object that is left.
+    doc.max_id = doc.objects.keys().map(|k| k.0).max().unwrap_or(0);
     doc.binary_mark = vec![0xE2, 0xE3, 0xCF, 0xD3];
     let mut out = vec![];
-    let o = SaveOptions { use_object_streams: true, use_xref_streams: true, ..Default::default() };
+    // Object and cross-reference streams came with PDF 1.5.
+    let modern = doc.version.as_str() >= "1.5";
+    let o = SaveOptions { use_object_streams: modern, use_xref_streams: modern, ..Default::default() };
     doc.save_with_options(&mut out, o)?;
     Ok(out)
+}
+
+/// Serialises everything reachable and declares `version`.
+pub fn write_version(doc: &mut Document, version: &str) -> Result<Vec<u8>> {
+    doc.version = version.into();
+    if let Ok(c) = doc.catalog_mut() {
+        // Would override the header.
+        c.remove(b"Version");
+    }
+    // Containers of the source file: their contents are written out on their own.
+    doc.objects.retain(|_, o| !o.as_stream().is_ok_and(|s| s.dict.has_type(b"ObjStm") || s.dict.has_type(b"XRef")));
+    save(doc)
 }
 
 pub fn plain(doc: &Document, pages: &[usize], version: &str) -> Result<Vec<u8>> {
     let mut d = doc.clone();
     keep_pages(&mut d, pages)?;
-    d.version = version.into();
-    if let Ok(c) = d.catalog_mut() {
-        // Would override the header.
-        c.remove(b"Version");
-    }
-    save(&mut d)
+    write_version(&mut d, version)
 }
 
 /// Every page as one JPEG on a page of the same size. Comments and fields are drawn in.

@@ -3,7 +3,7 @@ import { toast } from "sonner"
 import { Mark } from "@/components/mark"
 import { Check, Choice, Row, TextInput } from "@/components/parts"
 import { Button } from "@/components/ui/button"
-import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command"
+import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command"
 import { Kbd } from "@/components/ui/kbd"
 import { Progress } from "@/components/ui/progress"
 import { Separator } from "@/components/ui/separator"
@@ -22,7 +22,7 @@ export function PasswordDialog({ path, wrong, resolve }: Of<"password">) {
   return (
     <Modal title="Password needed" note={`${path.split(/[\\/]/).pop()} is protected.`} action="Open" disabled={!pw} onAction={() => done(pw)} onCancel={() => done(null)}>
       <Labelled label="Password"><TextInput type="password" autoFocus aria-invalid={wrong && !pw} value={pw} onChange={(e) => setPw(e.target.value)} /></Labelled>
-      {wrong && !pw && <p className="text-destructive text-[13px]">That password did not work. Try again.</p>}
+      {wrong && !pw && <p className="text-destructive text-xs/relaxed">That password did not work. Try again.</p>}
     </Modal>
   )
 }
@@ -30,8 +30,8 @@ export function UnsavedDialog({ names, resolve }: Of<"unsaved">) {
   const done = (v: "save" | "discard" | "cancel") => (close(), resolve(v))
   return (
     <Modal title={names.length > 1 ? `Save changes to ${names.length} documents?` : `Save changes to ${names[0]}?`} note="Your changes are lost if you don't save them." action="Save" onAction={() => done("save")} onCancel={() => done("cancel")}
-      extra={<Button type="button" size="sm" variant="outline" className="min-w-20" onClick={() => done("discard")}>Don't save</Button>}>
-      {names.length > 1 && <ul className="grid gap-1 text-[13px]">{names.map((n, i) => <li key={i} className="truncate">{n}</li>)}</ul>}
+      extra={<Button type="button" variant="outline" className="min-w-20" onClick={() => done("discard")}>Don't save</Button>}>
+      {names.length > 1 && <ul className="grid gap-1 text-xs/relaxed">{names.map((n, i) => <li key={i} className="truncate">{n}</li>)}</ul>}
     </Modal>
   )
 }
@@ -53,6 +53,7 @@ export function PaletteDialog() {
   const open = actions.filter(isEnabled)
   return (
     <CommandDialog open onOpenChange={(o) => !o && close()} title="Find a command" description="Type to search every command" showCloseButton={false}>
+      <Command>
       <CommandInput placeholder="Find a command" />
       <CommandList className="max-h-96">
         <CommandEmpty>No command matches.</CommandEmpty>
@@ -71,6 +72,7 @@ export function PaletteDialog() {
           </CommandGroup>
         ))}
       </CommandList>
+      </Command>
     </CommandDialog>
   )
 }
@@ -83,9 +85,9 @@ export function ShortcutsDialog() {
       <div className="columns-2 gap-10">
         {[...new Set(list.map((a) => a.group))].map((g) => (
           <section key={g} className="mb-5 break-inside-avoid">
-            <h3 className="mb-1.5 text-[13px] font-semibold">{g}</h3>
+            <h3 className="mb-1.5 text-xs/relaxed font-semibold">{g}</h3>
             {list.filter((a) => a.group === g).map((a) => (
-              <div key={a.id} className="flex h-7 items-center justify-between gap-3 text-[13px]">
+              <div key={a.id} className="flex h-7 items-center justify-between gap-3 text-xs/relaxed">
                 <span className="truncate">{a.label.replace("…", "")}</span>
                 <Kbd>{(a.keys?.[0] ?? a.letter!.toUpperCase()).replace("Arrow", "").replace("PageDown", "PgDn").replace("PageUp", "PgUp")}</Kbd>
               </div>
@@ -117,9 +119,9 @@ export function SettingsDialog() {
         <Check label="Look for updates when the app starts" checked={p.update_check} onChange={(update_check) => setPrefs({ update_check })} />
       </div>
       <Separator />
-      <div className="flex items-center justify-between gap-4 text-[13px]">
+      <div className="flex items-center justify-between gap-4 text-xs/relaxed">
         <span className="text-muted-foreground text-pretty">{isDefault ? "Feiye opens your PDF files." : "Another app opens your PDF files."}</span>
-        <Button type="button" size="sm" variant="outline" disabled={isDefault !== false} onClick={() => void attempt(() => call("platform.set_default_app"))}>Make default</Button>
+        <Button type="button" variant="outline" disabled={isDefault !== false} onClick={() => void attempt(() => call("platform.set_default_app"))}>Make default</Button>
       </div>
     </Modal>
   )
@@ -131,9 +133,9 @@ export function AboutDialog() {
     <Modal title="About" width={400}>
       <div className="grid justify-items-center gap-3 pb-2 text-center">
         <Mark className="size-16" />
-        <div><div className="text-base font-semibold">Feiye <span lang="zh-Hans" className="text-muted-foreground font-normal">扉页</span></div><div className="text-muted-foreground text-[13px]">Version {version}</div></div>
-        <p className="text-muted-foreground max-w-72 text-[13px] text-pretty">Your documents stay on this computer. There are no accounts and nothing is tracked. The app goes online only to look for updates, and when a signature needs a timestamp.</p>
-        <Button type="button" size="sm" variant="outline" onClick={() => (close(), void checkForUpdate(true))}>Check for updates</Button>
+        <div><div className="text-base font-semibold">Feiye <span lang="zh-Hans" className="text-muted-foreground font-normal">扉页</span></div><div className="text-muted-foreground text-xs/relaxed">Version {version}</div></div>
+        <p className="text-muted-foreground max-w-72 text-xs/relaxed text-pretty">Your documents stay on this computer. There are no accounts and nothing is tracked. The app goes online only to look for updates, and when a signature needs a timestamp.</p>
+        <Button type="button" variant="outline" onClick={() => (close(), void checkForUpdate(true))}>Check for updates</Button>
         <p className="text-muted-foreground max-w-80 text-xs text-pretty">Copyright © 2026 Feiye contributors. Free software under the GNU GPL v3, with no warranty. Pages are drawn by PDFium. Interface built with shadcn/ui.</p>
       </div>
     </Modal>
@@ -157,7 +159,7 @@ export function UpdateDialog({ version, notes, install }: Of<"update">) {
   }
   return (
     <Modal title={`Version ${version} is ready`} note="The app closes, updates and opens again. You will be asked about unsaved changes first." action={progress === undefined ? "Update now" : "Updating"} cancel="Later" onAction={go}>
-      {notes && <div className="text-muted-foreground max-h-60 overflow-y-auto text-[13px] whitespace-pre-wrap select-text">{notes}</div>}
+      {notes && <div className="text-muted-foreground max-h-60 overflow-y-auto text-xs/relaxed whitespace-pre-wrap select-text">{notes}</div>}
       {progress !== undefined && <Progress value={(progress ?? 0) * 100} aria-label="Download progress" />}
     </Modal>
   )

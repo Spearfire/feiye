@@ -22,6 +22,7 @@ mod raster;
 mod write;
 
 pub use extract::extract_images;
+pub use pdfout::{keep_pages, write_version};
 pub use raster::{export_images, ImageColor, ImageExport, ImageFormat};
 
 /// Called with `(done, total)`. Returning an error (usually `Cancelled`) stops the job.

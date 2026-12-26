@@ -42,8 +42,8 @@ export function DecorDialog({ tab, what }: { tab: Tab; what: "header_footer" | "
   const pickImage = async () => setImage((await host.pickOpen({ title: "Choose an image", filters: IMAGES }))[0] ?? null)
   const imageRow = (
     <Row label="Image">
-      <Button type="button" variant="outline" size="sm" className="flex-1 justify-start text-[13px] font-normal" onClick={() => void pickImage()}><span className="truncate">{image?.split(/[\\/]/).pop() ?? "Choose an image"}</span></Button>
-      {image && <Button type="button" variant="outline" size="sm" onClick={() => setImage(null)}>Remove</Button>}
+      <Button type="button" variant="outline" className="flex-1 justify-start text-xs/relaxed font-normal" onClick={() => void pickImage()}><span className="truncate">{image?.split(/[\\/]/).pop() ?? "Choose an image"}</span></Button>
+      {image && <Button type="button" variant="outline" onClick={() => setImage(null)}>Remove</Button>}
     </Row>
   )
   const fontRows = (
@@ -68,7 +68,7 @@ export function DecorDialog({ tab, what }: { tab: Tab; what: "header_footer" | "
           ))}
           <div className="grid grid-cols-5 gap-2">
             {[["{page}", "Page"], ["{pages}", "Page count"], ["{date}", "Date"], ["{title}", "Title"], ["{file}", "File name"]].map(([t, l]) => (
-              <Button key={t} type="button" variant="outline" size="sm" className="px-0 text-xs font-normal" onClick={() => setTexts({ ...texts, [last]: texts[last] + t })}>{l}</Button>
+              <Button key={t} type="button" variant="outline" className="px-0 text-xs font-normal" onClick={() => setTexts({ ...texts, [last]: texts[last] + t })}>{l}</Button>
             ))}
           </div>
           {fontRows}
@@ -144,7 +144,7 @@ export function LinkDialog({ tab, page, rect, id }: { tab: Tab; page: number; re
   const target = kind === "url" ? { url: url.trim() } : { page: to - 1 }
   return (
     <Modal title={id ? "Edit link" : "Add a link"} action={id ? "Save" : "Add"} disabled={!ok} onAction={async () => (await (id ? change("link.update", { id, target }) : change("link.add", { page, rect, target })), close())}
-      extra={id && <Button type="button" size="sm" variant="outline" className="min-w-20" onClick={() => void change("link.delete", { ids: [id] }).then(close)}>Remove</Button>}>
+      extra={id && <Button type="button" variant="outline" className="min-w-20" onClick={() => void change("link.delete", { ids: [id] }).then(close)}>Remove</Button>}>
       <Row label="Goes to"><Choice label="Link type" value={kind} onChange={setKind} options={[["url", "A web or email address"], ["page", "A page in this document"]]} /></Row>
       {kind === "url" ? <Row label="Address"><TextInput aria-label="Address" autoFocus placeholder="https://" value={url} onChange={(e) => setUrl(e.target.value)} /></Row>
         : <Row label="Page"><NumberInput label="Page" min={1} max={tab.doc.page_count} value={to} onChange={(v) => setTo(Math.round(v))} /></Row>}

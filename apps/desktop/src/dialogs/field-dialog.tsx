@@ -34,7 +34,7 @@ export function FieldDialog({ tab, id }: { tab: Tab; id: string }) {
   const chosen = f.calculate && "op" in f.calculate ? f.calculate.fields : []
   return (
     <Modal title="Field properties" width={520} action="Save" disabled={!Object.keys(p).length} onAction={async () => (await change("form.update", { id, patch: p }), close())}
-      extra={<Button type="button" size="sm" variant="outline" className="min-w-20" onClick={() => void change("form.delete", { ids: [id] }).then(close)}>Delete</Button>}>
+      extra={<Button type="button" variant="outline" className="min-w-20" onClick={() => void change("form.delete", { ids: [id] }).then(close)}>Delete</Button>}>
       <Tabs defaultValue="general" className="h-96 gap-4">
         <TabsList className={`grid w-full ${text ? "grid-cols-4" : list ? "grid-cols-3" : "grid-cols-2"}`}>
           <TabsTrigger value="general">General</TabsTrigger><TabsTrigger value="look">Appearance</TabsTrigger>
@@ -70,7 +70,7 @@ export function FieldDialog({ tab, id }: { tab: Tab; id: string }) {
         </TabsContent>
         {list && (
           <TabsContent value="options">
-            <Labelled label="One choice per line"><Textarea aria-label="Choices" className="h-64 resize-none text-[13px] md:text-[13px]" value={f.options.map((o) => o.label).join("\n")}
+            <Labelled label="One choice per line"><Textarea aria-label="Choices" className="h-64 resize-none" value={f.options.map((o) => o.label).join("\n")}
               onChange={(e) => put({ options: e.target.value.split("\n").map((l, i) => ({ label: l, value: field.options[i]?.label === l ? field.options[i].value : l })) })} /></Labelled>
           </TabsContent>
         )}

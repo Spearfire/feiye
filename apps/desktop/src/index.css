@@ -1,72 +1,97 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "@fontsource-variable/geist";
+@import "./shadcn.css";
+@import "@fontsource-variable/inter";
 
 @custom-variant dark (&:is(.dark *));
 
 /*
  * One grid for the whole window. Rails mirror each other, panels mirror each other,
- * and every control in a bar is --control tall. Change sizes here, nowhere else.
+ * and every bar has one height. Change sizes here, nowhere else.
  */
 :root {
-  --bar: 44px;
-  --rail: 48px;
+  --title: 36px;
+  --tabs: 34px;
+  --tools: 40px;
+  --rail: 44px;
   --panel: 288px;
   --status: 28px;
 
-  --radius: 0.5rem;
+  /* shadcn/ui, neutral theme, unchanged. */
   --background: oklch(1 0 0);
-  --foreground: oklch(0.2 0.01 262);
+  --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.01 262);
+  --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0.01 262);
-  
-  --primary: oklch(0.355 0.096 262);
-  --primary-foreground: oklch(0.99 0.005 262);
-  --secondary: oklch(0.965 0.005 262);
-  --secondary-foreground: oklch(0.25 0.015 262);
-  --muted: oklch(0.965 0.005 262);
-  --muted-foreground: oklch(0.5 0.015 262);
-  --accent: oklch(0.95 0.012 262);
-  --accent-foreground: oklch(0.25 0.03 262);
-  --destructive: oklch(0.56 0.2 27);
-  --border: oklch(0.915 0.006 262);
-  --input: oklch(0.89 0.008 262);
-  --ring: oklch(0.56 0.12 262);
-  --desk: oklch(0.935 0.007 262);
-  --page-edge: oklch(0.2 0.01 262 / 14%);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+
+  /* Behind the paper. */
+  --desk: oklch(0.95 0 0);
+  --page-edge: oklch(0 0 0 / 12%);
 }
 
 .dark {
-  --background: oklch(0.205 0.008 262);
-  --foreground: oklch(0.94 0.005 262);
-  --card: oklch(0.235 0.009 262);
-  --card-foreground: oklch(0.94 0.005 262);
-  --popover: oklch(0.245 0.009 262);
-  --popover-foreground: oklch(0.94 0.005 262);
-  --primary: oklch(0.78 0.085 262);
-  --primary-foreground: oklch(0.2 0.03 262);
-  --secondary: oklch(0.285 0.01 262);
-  --secondary-foreground: oklch(0.94 0.005 262);
-  --muted: oklch(0.27 0.009 262);
-  --muted-foreground: oklch(0.71 0.012 262);
-  --accent: oklch(0.31 0.018 262);
-  --accent-foreground: oklch(0.95 0.01 262);
-  --destructive: oklch(0.68 0.18 25);
-  --border: oklch(1 0 0 / 9%);
-  --input: oklch(1 0 0 / 14%);
-  --ring: oklch(0.62 0.09 262);
-  --desk: oklch(0.155 0.007 262);
-  --page-edge: oklch(0 0 0 / 60%);
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+
+  --desk: var(--background);
+  --page-edge: oklch(1 0 0 / 8%);
 }
 
 @theme inline {
-  --font-sans: "Geist Variable", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --font-sans: "Inter Variable", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -85,6 +110,14 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
   --color-desk: var(--desk);
 }
 

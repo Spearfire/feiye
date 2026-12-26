@@ -1,11 +1,13 @@
 import {
-  Baseline, Droplets, FileDown, FileStack, Hash, ImagePlus, Images, Link2, ListChecks, ListTree, Lock, MousePointerClick, PaintBucket, PanelTop, ScanText, Scissors, SquareCheck,
+  Archive, Clock, FileImage, FileLock, FileText, Globe, LockOpen, Table, Baseline, Droplets, FileDown, FileStack, Hash, ImagePlus, Images, Link2, ListChecks, ListTree, Lock, MousePointerClick, PaintBucket, PanelTop, ScanText, Scissors, SquareCheck,
   CircleDot, SquareDashed, SquarePen, Shrink, Signature, Stamp, TextCursorInput, Type, FileOutput, FileInput, Eraser, EyeOff, Grid2x2, Crop, Trash2, Upload, Download, RotateCcw, FileSearch, PenLine, ShieldCheck, type LucideIcon,
 } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Check, Choice, EmptyNote, Row, Section, TextInput } from "@/components/parts"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { FieldDescription } from "@/components/ui/field"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { openDialog, runAction } from "@/lib/actions"
 import { attempt, change, confirm, IMAGES, setPrefs } from "@/lib/docs"
@@ -24,7 +26,7 @@ import { Opacity, StyleEditor } from "./style-editor"
 /** Full-width command, icon in a fixed column. */
 export function Command({ icon: Icon, children, onClick, disabled }: { icon: LucideIcon; children: React.ReactNode; onClick: () => unknown; disabled?: boolean }) {
   return (
-    <Button variant="ghost" size="sm" disabled={disabled} className="-mx-1.5 justify-start gap-2.5 px-1.5 text-[13px] font-normal has-[>svg]:px-1.5" onClick={() => void onClick()}>
+    <Button variant="ghost" disabled={disabled} className="-mx-2 justify-start gap-2 font-normal" onClick={() => void onClick()}>
       <Icon className="text-muted-foreground" />{children}
     </Button>
   )
@@ -75,7 +77,7 @@ export function PagesTools() {
         </div>
       </Section>
       <Section title="Number"><Command icon={Hash} onClick={act("doc.labels")}>Page labels</Command></Section>
-      <Section><p className="text-muted-foreground text-xs text-pretty">Click to select pages, Shift-click for a range, Ctrl-click for several. Drag to reorder.</p></Section>
+      <Section><FieldDescription>Click to select pages, Shift-click for a range, Ctrl-click for several. Drag to reorder.</FieldDescription></Section>
     </>
   )
 }
@@ -97,14 +99,14 @@ export function FormTools({ tab }: { tab: Tab }) {
         ]} />
       </Section>
       <Section title={list.length ? plural(list.length, "field") : "Fields"}>
-        {!list.length && <p className="text-muted-foreground text-xs">Pick a field type and drag on the page.</p>}
-        <ul className="-mx-1.5 grid max-h-72 overflow-y-auto">
+        {!list.length && <FieldDescription>Pick a field type and drag on the page.</FieldDescription>}
+        <ul className="-mx-2 grid max-h-72 overflow-y-auto">
           {list.map((f) => (
             <li key={f.id}>
-              <button className="hover:bg-accent flex h-7 w-full items-center gap-2 rounded-md px-1.5 text-left text-[13px]"
+              <Button variant="ghost" className="w-full justify-start font-normal"
                 onClick={() => (patchTab(tab.id, { selected: [`field:${f.id}`] }), reveal(f.page, f.rect))} onDoubleClick={() => openDialog({ kind: "field", id: f.id })}>
-                <span className="flex-1 truncate">{f.name}</span><span className="text-muted-foreground text-xs">{f.kind}</span>
-              </button>
+                <span className="min-w-0 flex-1 truncate text-left">{f.name}</span><Badge variant="outline">{f.kind}</Badge>
+              </Button>
             </li>
           ))}
         </ul>
@@ -120,7 +122,7 @@ export function FormTools({ tab }: { tab: Tab }) {
           }}>Import data</Command>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" disabled={!list.length} className="-mx-1.5 justify-start gap-2.5 px-1.5 text-[13px] font-normal has-[>svg]:px-1.5"><Download className="text-muted-foreground" />Export data</Button>
+              <Button variant="ghost" disabled={!list.length} className="-mx-2 justify-start gap-2 font-normal"><Download className="text-muted-foreground" />Export data</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">{["fdf", "xfdf", "csv", "json", "txt"].map((f) => <DropdownMenuItem key={f} onSelect={() => void exportAs(f)}>{f.toUpperCase()}</DropdownMenuItem>)}</DropdownMenuContent>
           </DropdownMenu>
@@ -159,42 +161,56 @@ export function RedactTools({ tab }: { tab: Tab }) {
     <>
       <Section title="Redact">
         <ToolGrid items={[["redact", "Mark", SquareDashed], ["blackout", "Black out", PaintBucket], ["whiteout", "White out", Eraser]]} />
-        <Button size="sm" disabled={!marks} onClick={() => void apply()}>{marks ? `Apply ${plural(marks, "redaction")}` : "Nothing marked"}</Button>
+        <Button disabled={!marks} onClick={() => void apply()}>{marks ? `Apply ${plural(marks, "redaction")}` : "Nothing marked"}</Button>
       </Section>
       <Section title="Blur and pixelate">
         <ToolGrid items={[["blur", "Blur", Droplets], ["pixelate", "Pixelate", Grid2x2]]} />
         <Opacity label="Strength" value={strength} onChange={(opacity) => setPrefs({ styles: { ...useStore.getState().prefs.styles, blur: { opacity } } })} />
-        <p className="text-muted-foreground text-xs text-pretty">The original content is removed, but blurred text can sometimes be guessed. Use redaction for secrets.</p>
+        <FieldDescription>The original content is removed, but blurred text can sometimes be guessed. Use redaction for secrets.</FieldDescription>
       </Section>
       <Section title="Find and mark">
         <div className="grid gap-2">{patterns.map((p) => <Check key={p.id} label={p.label} checked={on.includes(p.id)} onChange={(v) => setOn(v ? [...on, p.id] : on.filter((x) => x !== p.id))} />)}</div>
         <TextInput placeholder="Words, separated by commas" aria-label="Words to find" value={custom} onChange={(e) => setCustom(e.target.value)} />
-        <Button variant="outline" size="sm" disabled={!on.length && !custom.trim()} onClick={() => void search()}><FileSearch />Mark matches</Button>
-        {found != null && <p className="text-muted-foreground text-xs">{found ? `${plural(found, "match", "matches")} marked. Review them, then apply.` : "No matches found."}</p>}
+        <Button variant="outline" disabled={!on.length && !custom.trim()} onClick={() => void search()}><FileSearch />Mark matches</Button>
+        {found != null && <FieldDescription>{found ? `${plural(found, "match", "matches")} marked. Review them, then apply.` : "No matches found."}</FieldDescription>}
       </Section>
       <Section title="Hidden information"><Command icon={EyeOff} onClick={act("doc.sanitize")}>Find and remove</Command></Section>
     </>
   )
 }
 
+const CIPHERS: Record<string, string> = { aes256: "AES-256", aes128: "AES-128", rc4_128: "RC4, 128-bit (outdated)", rc4_40: "RC4, 40-bit (outdated)" }
 export function ProtectTools({ tab }: { tab: Tab }) {
+  const now = useDocData<{ protected: boolean; has_open_password: boolean; has_owner_password: boolean; algorithm: string | null; pending: boolean }>(tab, "security.get")
+  const fact = (label: string, value: string) => <Row label={label}><span className="w-full text-right">{value}</span></Row>
   return (
     <>
-      <Section title="Password">
-        <p className="text-muted-foreground text-xs text-pretty">{tab.doc.security ? "This document is protected with a password." : "Anyone can open and change this document."}</p>
-        <Button variant="outline" size="sm" onClick={act("doc.protect")}><Lock />{tab.doc.security ? "Change protection" : "Protect with a password"}</Button>
+      <Section title="This document">
+        {fact("Encryption", now?.protected ? (CIPHERS[now.algorithm ?? ""] ?? "Yes") : "None")}
+        {fact("Opens", now?.has_open_password ? "With a password" : "For anyone")}
+        {fact("Limits", now?.has_owner_password ? "Set by the author" : "None")}
+        {now?.pending && <FieldDescription>Takes effect when you save.</FieldDescription>}
       </Section>
-      <Section title="Certificate signature">
-        <p className="text-muted-foreground text-xs text-pretty">Proves who signed and shows if anything changed afterwards.</p>
+      <Section title="Encryption">
         <div className="grid">
-          <Command icon={PenLine} onClick={() => set({ tool: "signature-field" })}>Draw a signature box</Command>
-          <Command icon={Signature} onClick={act("doc.sign")}>Sign without a visible box</Command>
-          <Command icon={ShieldCheck} onClick={() => openDialog({ kind: "sign", certify: true })}>Certify the document</Command>
+          <Command icon={Lock} onClick={act("doc.protect")}>{now?.protected ? "Change password or limits" : "Protect with a password"}</Command>
+          {now?.protected && <Command icon={LockOpen} onClick={() => change("security.remove").then(() => void toast.success("Protection is removed when you save"))}>Remove protection</Command>}
+          <Command icon={FileLock} onClick={act("doc.export_protected")}>Export a protected copy</Command>
+        </div>
+      </Section>
+      <Section title="Signatures">
+        <div className="grid">
+          <Command icon={TextCursorInput} onClick={act("doc.signature_field")}>Add a signature field</Command>
+          <Command icon={PenLine} onClick={() => set({ tool: "signature-field" })}>Sign in a box you draw</Command>
+          <Command icon={Signature} onClick={act("doc.sign")}>Sign invisibly</Command>
+          <Command icon={ShieldCheck} onClick={() => openDialog({ kind: "sign", certify: true })}>Certify and limit changes</Command>
+          <Command icon={Clock} onClick={act("doc.timestamp")}>Add a timestamp</Command>
           <Command icon={ListChecks} onClick={() => setPrefs({ left: "signatures" })}>Check signatures</Command>
         </div>
       </Section>
       <Section title="Privacy">
         <div className="grid">
+          <Command icon={SquareDashed} onClick={() => setPrefs({ right: "redact" })}>Redact content</Command>
           <Command icon={EyeOff} onClick={act("doc.sanitize")}>Remove hidden information</Command>
           <Command icon={FileDown} onClick={act("doc.flatten")}>Flatten comments and fields</Command>
         </div>
@@ -207,23 +223,30 @@ export function ExportTools({ tab }: { tab: Tab }) {
   const as = (format: string) => () => openDialog({ kind: "export", format })
   return (
     <>
+      <Section title="PDF"><div className="grid">
+        <Command icon={FileText} onClick={as("pdf")}>PDF</Command>
+        <Command icon={FileLock} onClick={act("doc.export_protected")}>Protected PDF</Command>
+        <Command icon={Archive} onClick={as("pdfa2b")}>PDF/A for archiving</Command>
+        <Command icon={Images} onClick={as("pdf_image")}>PDF with pages as images</Command>
+        <Command icon={Shrink} onClick={act("file.optimize")}>Reduce this file's size</Command>
+      </div></Section>
+      <Section title="Documents"><div className="grid">
+        <Command icon={FileOutput} onClick={as("docx")}>Word</Command>
+        <Command icon={Type} onClick={as("rtf")}>Rich text</Command>
+        <Command icon={Globe} onClick={as("html")}>Web page</Command>
+        <Command icon={Hash} onClick={as("md")}>Markdown</Command>
+        <Command icon={Baseline} onClick={as("txt")}>Plain text</Command>
+        <Command icon={Table} onClick={as("csv")}>Tables as CSV</Command>
+      </div></Section>
       <Section title="Images"><div className="grid">
-        <Command icon={Images} onClick={as("png")}>Pages as images</Command>
+        <Command icon={FileImage} onClick={as("png")}>Pages as images</Command>
+        <Command icon={PenLine} onClick={as("svg")}>Pages as SVG</Command>
         <Command icon={ImagePlus} onClick={async () => {
           const dir = await host.pickFolder("Save pictures to")
           const { runJob } = await import("@/lib/docs")
           const files = dir && (await runJob<string[]>("Extracting pictures", "export.extract_images", { doc: tab.id, dir }))
           if (files) toast.success(files.length ? `${plural(files.length, "picture")} saved` : "There are no pictures in this document.")
         }}>Pictures inside the document</Command>
-      </div></Section>
-      <Section title="Documents"><div className="grid">
-        <Command icon={FileOutput} onClick={as("docx")}>Word document</Command>
-        <Command icon={Baseline} onClick={as("txt")}>Text, HTML, Markdown, CSV</Command>
-      </div></Section>
-      <Section title="PDF"><div className="grid">
-        <Command icon={ShieldCheck} onClick={as("pdfa2b")}>PDF/A for archiving</Command>
-        <Command icon={Images} onClick={as("pdf_image")}>PDF made of page images</Command>
-        <Command icon={Shrink} onClick={act("file.optimize")}>Reduce file size</Command>
       </div></Section>
     </>
   )
@@ -243,12 +266,12 @@ export function ComparePanel({ tab }: { tab: Tab }) {
       <Section title="Compare this document">
         <Row label="With older"><Choice label="Older version" value={target} onChange={setOther} options={others.map((o) => [o.id, o.doc.name] as const)} /></Row>
         <Row label="Look at"><Choice label="Compare by" value={mode} onChange={setMode} options={[["text", "Text"], ["visual", "Appearance"]]} /></Row>
-        <Button size="sm" onClick={() => void runCompare(target, tab.id, mode)}>Compare</Button>
+        <Button onClick={() => void runCompare(target, tab.id, mode)}>Compare</Button>
       </Section>
       {s && (
         <Section title="Result">
           {([["Added", s.added], ["Removed", s.removed], ["Changed", s.changed], ["Pages added", s.pages_added], ["Pages removed", s.pages_removed]] as const).map(([l, n]) => (
-            <div key={l} className="flex justify-between text-[13px]"><span className="text-muted-foreground">{l}</span><span className="tabular-nums">{n}</span></div>
+            <div key={l} className="flex justify-between text-xs/relaxed"><span className="text-muted-foreground">{l}</span><span className="tabular-nums">{n}</span></div>
           ))}
         </Section>
       )}

@@ -6,12 +6,12 @@ import { ExportDialog, ExtractDialog, InsertDialog, MergeDialog, OcrDialog, Opti
 import { FieldDialog } from "./field-dialog"
 import { WithTab } from "./modal"
 import { PrintDialog } from "./print"
-import { ProtectDialog, SanitizeDialog, SignDialog, SignPadDialog } from "./security-dialogs"
+import { ProtectDialog, SanitizeDialog, SignDialog, SignPadDialog, TimestampDialog } from "./security-dialogs"
 
 type Kind = NonNullable<DialogState>["kind"]
 /** Dialogs that act on the open document receive it as `tab`. */
 const DOCUMENT: Partial<Record<Kind, ComponentType<any>>> = {
-  print: PrintDialog, properties: PropertiesDialog, protect: ProtectDialog, sanitize: SanitizeDialog, optimize: OptimizeDialog, ocr: OcrDialog, insert: InsertDialog,
+  print: PrintDialog, properties: PropertiesDialog, protect: ProtectDialog, sanitize: SanitizeDialog, timestamp: TimestampDialog, optimize: OptimizeDialog, ocr: OcrDialog, insert: InsertDialog,
   extract: ExtractDialog, labels: LabelsDialog, export: ExportDialog, decor: DecorDialog, sign: SignDialog, link: LinkDialog, field: FieldDialog, goto: GotoDialog,
 }
 const APP: Partial<Record<Kind, ComponentType<any>>> = {

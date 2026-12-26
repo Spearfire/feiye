@@ -36,10 +36,10 @@ export function ThumbsPanel({ tab }: { tab: Tab }) {
             className="group absolute inset-x-0 flex flex-col items-center justify-end gap-1.5 pb-1.5 outline-none"
             style={{ top: p * ROW + 4, height: ROW }}
           >
-            <span className={cn("rounded-[3px] ring-offset-2 ring-offset-background group-hover:ring-2 group-hover:ring-ring/40 group-focus-visible:ring-2 group-focus-visible:ring-ring", p === tab.view.page && "ring-primary ring-2 group-hover:ring-primary")}>
+            <span className={cn("rounded-sm ring-offset-2 ring-offset-sidebar group-hover:ring-2 group-hover:ring-ring/40 group-focus-visible:ring-2 group-focus-visible:ring-ring", p === tab.view.page && "ring-primary ring-2 group-hover:ring-primary")}>
               <Thumb doc={tab.id} revision={tab.doc.revision} page={p} geo={tab.geometry[p]} turns={tab.view.turns} box={BOX} />
             </span>
-            <span className={cn("text-muted-foreground h-4 text-xs tabular-nums", p === tab.view.page && "text-primary font-semibold")}>{p + 1}</span>
+            <span className={cn("text-muted-foreground h-4 text-xs tabular-nums", p === tab.view.page && "text-foreground font-medium")}>{p + 1}</span>
           </button>
         ))}
       </div>

@@ -21,6 +21,8 @@ export interface Action {
   always?: boolean
   enabled?: () => boolean
   checked?: () => boolean
+  /** Starts a new group in its menu. */
+  divide?: boolean
   run: () => unknown
 }
 
@@ -110,7 +112,7 @@ export const actions: Action[] = [
   },
   { id: "edit.find_next", label: "Find next", group: "Edit", keys: ["F3", "Ctrl+G"], run: () => stepHit(1) },
   { id: "edit.find_prev", label: "Find previous", group: "Edit", keys: ["Shift+F3", "Ctrl+Shift+G"], run: () => stepHit(-1) },
-  dialog("edit.settings", "Settings…", { kind: "settings" }, "Edit", { keys: ["Ctrl+,", "Ctrl+K"], always: true }),
+  dialog("edit.settings", "Settings…", { kind: "settings" }, "Edit", { keys: ["Ctrl+,"], always: true }),
 
   { id: "view.zoom_in", label: "Zoom in", group: "View", keys: ["Ctrl+=", "Ctrl++"], run: () => zoomStep(1) },
   { id: "view.zoom_out", label: "Zoom out", group: "View", keys: ["Ctrl+-"], run: () => zoomStep(-1) },
@@ -184,6 +186,9 @@ export const actions: Action[] = [
   dialog("doc.insert", "Insert pages…", { kind: "insert" }, "Document", { keys: ["Ctrl+Shift+I"] }),
   dialog("doc.extract", "Extract or split pages…", { kind: "extract" }),
   dialog("doc.protect", "Password protection…", { kind: "protect" }),
+  dialog("doc.export_protected", "Export a protected copy…", { kind: "export", format: "pdf", protect: true }),
+  { id: "doc.signature_field", label: "Add a signature field", group: "Document", run: () => pickTool("field-signature") },
+  dialog("doc.timestamp", "Add a timestamp…", { kind: "timestamp" }),
   dialog("doc.sign", "Sign with a certificate…", { kind: "sign" }),
   dialog("doc.sanitize", "Remove hidden information…", { kind: "sanitize" }),
   dialog("doc.ocr", "Recognize text (OCR)…", { kind: "ocr" }),
@@ -194,11 +199,18 @@ export const actions: Action[] = [
     },
   },
 
-  dialog("help.palette", "Find a command…", { kind: "palette" }, "Help", { keys: ["Ctrl+Shift+P"], always: true }),
+  dialog("help.palette", "Find a command…", { kind: "palette" }, "Help", { keys: ["Ctrl+K", "Ctrl+Shift+P"], always: true }),
   dialog("help.shortcuts", "Keyboard shortcuts", { kind: "shortcuts" }, "Help", { keys: ["F1"], always: true }),
   { id: "help.update", label: "Check for updates", group: "Help", always: true, run: () => checkForUpdate(true) },
   dialog("help.about", "About Feiye", { kind: "about" }, "Help", { always: true }),
 ]
+for (const id of [
+  "file.save", "file.print", "file.properties", "file.close", "edit.copy", "edit.find", "edit.settings", "view.actual", "view.single", "view.cover", "view.read",
+  "panel.pages", "go.first", "go.back", "doc.labels", "doc.protect", "doc.ocr", "help.update",
+]) {
+  const a = actions.find((a) => a.id === id)
+  if (a) a.divide = true
+}
 export const byId = Object.fromEntries(actions.map((a) => [a.id, a])) as Record<string, Action>
 export const isEnabled = (a: Action) => (a.always || !!activeTab()) && (a.enabled?.() ?? true)
 export function runAction(id: string) {

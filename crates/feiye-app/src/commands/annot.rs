@@ -136,7 +136,9 @@ pub fn register(r: &mut Registry) {
         app.session(a.doc)?.edit(Permission::Annotate, "Import comments", |tx| annot::import(tx, &bytes))
     });
     r.json("annot.summary", summary);
-    r.json("annot.stamps", |_, _: serde_json::Value| Ok(annot::stamps()));
+    r.json("annot.stamps", |_, _: serde_json::Value| Ok(annot::stamps().iter().map(|s| {
+        serde_json::json!({ "id": s.id, "label": s.label, "category": s.category, "color": s.color, "svg": annot::stamp_svg(s) })
+    }).collect::<Vec<_>>()));
     r.json("annot.save_attachment", |app, a: SaveAttachment| {
         let (_, bytes) = app.session(a.doc)?.read(|d| annot::attachment(d, &a.id))?;
         write_atomic(&a.path, &bytes)

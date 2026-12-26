@@ -1,60 +1,63 @@
 import { BadgeCheck, FilePlus2, Plus } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { Check, Choice, Row, SWATCHES, TextInput } from "@/components/parts"
+import { Check, Choice, Row, SWATCHES, SwatchGroup, TextInput } from "@/components/parts"
 import { Button } from "@/components/ui/button"
+import { Field, FieldContent, FieldDescription, FieldLabel, FieldTitle } from "@/components/ui/field"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { attempt, change, PDF, refresh, setPrefs } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import type { Tab } from "@/lib/store"
 import type { DocState, Identity, Rect } from "@/lib/types"
-import { cn, formatDate, plural } from "@/lib/utils"
+import { formatDate, plural } from "@/lib/utils"
 import { addSignature, loadSignatures, trimmed, type SavedSignature } from "@/tools/signatures"
 import { close, Modal, Radios } from "./modal"
+import { useProtection, type Permissions } from "./protection"
 
 interface Security {
-  protected: boolean; has_open_password: boolean; has_owner_password: boolean; algorithm: string | null
-  permissions: { print: "none" | "low" | "high"; change: "none" | "assemble" | "fill" | "comment" | "any"; copy: boolean; accessibility: boolean }
+  protected: boolean; has_open_password: boolean; has_owner_password: boolean; algorithm: string | null; permissions: Permissions
 }
 export function ProtectDialog({ tab }: { tab: Tab }) {
   const [now, setNow] = useState<Security | null>(null)
-  const [open, setOpen] = useState("")
-  const [again, setAgain] = useState("")
-  const [limit, setLimit] = useState(false)
-  const [owner, setOwner] = useState("")
-  const [perms, setPerms] = useState<Security["permissions"]>({ print: "high", change: "any", copy: true, accessibility: true })
-  const [algorithm, setAlgorithm] = useState<"aes256" | "aes128">("aes256")
+  const form = useProtection()
   useEffect(() => void attempt(async () => {
     const s = await call<Security>("security.get", { doc: tab.id })
     setNow(s)
-    if (s.protected) (setPerms(s.permissions), setLimit(s.has_owner_password))
+    if (s.protected) form.load(s.permissions, s.has_owner_password)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [tab.id])
-  const mismatch = !!open && !!again && open !== again
-  const ok = (!!open && open === again) || (!open && limit)
-  const strong = open.length >= 12
   return (
-    <Modal title="Password protection" width={480} action="Protect" disabled={!ok || (limit && !owner)} onAction={async () => {
-      if (limit && open && owner === open) return void toast.error("Use a different password for permissions than for opening.")
-      if ((await change("security.set", { open_password: open || undefined, owner_password: limit ? owner : undefined, permissions: limit ? perms : { print: "high", change: "any", copy: true, accessibility: true }, algorithm }).then(() => true))) {
+    <Modal title="Password protection" width={480} action="Protect" disabled={!form.ok} onAction={async () => {
+      if (await change("security.set", form.value).then(() => true)) {
         close()
         toast.success("Protection is applied when you save")
       }
-    }} extra={now?.protected && <Button type="button" size="sm" variant="outline" onClick={() => void change("security.remove").then(() => (close(), toast.success("Protection is removed when you save")))}>Remove protection</Button>}>
-      <Row label="Password to open"><TextInput type="password" aria-label="Password to open" autoComplete="new-password" value={open} onChange={(e) => setOpen(e.target.value)} /></Row>
-      {open && <Row label="Repeat it"><TextInput type="password" aria-label="Repeat password" autoComplete="new-password" aria-invalid={mismatch} value={again} onChange={(e) => setAgain(e.target.value)} /></Row>}
-      {open && <p className={cn("text-xs", mismatch ? "text-destructive" : "text-muted-foreground")}>{mismatch ? "The passwords are different." : strong ? "There is no way to recover a forgotten password." : "Longer is safer: use at least 12 characters. There is no way to recover it."}</p>}
-      <Check label="Limit what others can do" checked={limit} onChange={setLimit} />
-      {limit && (
-        <>
-          <Row label="Permissions password"><TextInput type="password" aria-label="Permissions password" autoComplete="new-password" value={owner} onChange={(e) => setOwner(e.target.value)} /></Row>
-          <Row label="Printing"><Choice label="Printing" value={perms.print} onChange={(print) => setPerms({ ...perms, print })} options={[["high", "Allowed"], ["low", "Low resolution only"], ["none", "Not allowed"]]} /></Row>
-          <Row label="Changes"><Choice label="Changes" value={perms.change} onChange={(c) => setPerms({ ...perms, change: c })} options={[["any", "Anything except extracting"], ["comment", "Comments and form filling"], ["fill", "Form filling and signing"], ["assemble", "Page organizing"], ["none", "None"]]} /></Row>
-          <Check label="Allow copying text and images" checked={perms.copy} onChange={(copy) => setPerms({ ...perms, copy })} />
-          <Check label="Allow screen readers" checked={perms.accessibility} onChange={(accessibility) => setPerms({ ...perms, accessibility })} />
-          <p className="text-muted-foreground text-xs text-pretty">Limits rely on the other app respecting them. Only a password to open truly locks the content.</p>
-        </>
-      )}
-      <Row label="Encryption"><Choice label="Encryption" value={algorithm} onChange={setAlgorithm} options={[["aes256", "AES-256, recommended"], ["aes128", "AES-128, for older apps"]]} /></Row>
+    }} extra={now?.protected && <Button type="button" variant="outline" onClick={() => void change("security.remove").then(() => (close(), toast.success("Protection is removed when you save")))}>Remove protection</Button>}>
+      {form.ui}
+    </Modal>
+  )
+}
+
+/** Has an independent authority confirm that the file existed today. */
+export function TimestampDialog({ tab }: { tab: Tab }) {
+  const [url, setUrl] = useState("")
+  useEffect(() => void call<any>("settings.get").then((s) => setUrl(s.timestamp_url ?? ""), () => {}), [])
+  return (
+    <Modal title="Add a timestamp" width={480} action="Add timestamp" disabled={!/^https?:\/\/./i.test(url.trim())} onAction={async () => {
+      const path = await host.pickSave({ title: "Save timestamped document as", name: `${tab.doc.name.replace(/\.pdf$/i, "")} (timestamped).pdf`, filters: PDF })
+      if (!path) return
+      const state = await attempt(() => call<DocState>("sign.timestamp", { doc: tab.id, path, url: url.trim() }))
+      if (!state) return
+      void call("settings.set", { timestamp_url: url.trim() }).catch(() => {})
+      await refresh(tab.id, state)
+      close()
+      setPrefs({ left: "signatures" })
+      toast.success("Timestamp added")
+    }}>
+      <Row label="Timestamp server"><TextInput aria-label="Timestamp server" placeholder="Web address" value={url} onChange={(e) => setUrl(e.target.value)} /></Row>
+      <FieldDescription>The server confirms the date and that nothing changed since. It receives a checksum, never the document.</FieldDescription>
     </Modal>
   )
 }
@@ -73,8 +76,8 @@ export function SanitizeDialog({ tab }: { tab: Tab }) {
       const r = await change<{ removed: number }>("sanitize.apply", { items: on })
       if (r) (close(), toast.success(`${plural(r.removed, "item")} removed`))
     }}>
-      {!found && <p className="text-muted-foreground text-[13px]">Looking through the document</p>}
-      {found?.length === 0 && <p className="text-[13px]">Nothing hidden was found.</p>}
+      {!found && <p className="text-muted-foreground text-xs/relaxed">Looking through the document</p>}
+      {found?.length === 0 && <p className="text-xs/relaxed">Nothing hidden was found.</p>}
       {found?.map((i) => (
         <div key={i.id} className="grid gap-0.5">
           <div className="flex justify-between"><Check label={i.label} checked={on.includes(i.id)} onChange={(v) => setOn(v ? [...on, i.id] : on.filter((x) => x !== i.id))} /><span className="text-muted-foreground text-xs tabular-nums">{i.count}</span></div>
@@ -165,7 +168,7 @@ export function SignPadDialog() {
       if (!made) return
       await addSignature({ kind, ...made })
       close()
-    }} extra={how === "draw" && <Button type="button" size="sm" variant="outline" className="min-w-20" disabled={!strokes.length} onClick={() => setStrokes([])}>Clear</Button>}>
+    }} extra={how === "draw" && <Button type="button" variant="outline" className="min-w-20" disabled={!strokes.length} onClick={() => setStrokes([])}>Clear</Button>}>
       <Tabs value={how} onValueChange={(v) => setHow(v as typeof how)}>
         <TabsList className="grid w-full grid-cols-3"><TabsTrigger value="draw">Draw</TabsTrigger><TabsTrigger value="type">Type</TabsTrigger><TabsTrigger value="image">Picture</TabsTrigger></TabsList>
         <TabsContent value="draw" className="pt-3">
@@ -175,14 +178,14 @@ export function SignPadDialog() {
         </TabsContent>
         <TabsContent value="type" className="grid gap-3 pt-3">
           <TextInput autoFocus aria-label="Your name" placeholder={kind === "signature" ? "Your name" : "Your initials"} maxLength={40} value={text} onChange={(e) => setText(e.target.value)} />
-          <div className="grid grid-cols-3 gap-2">
+          <ToggleGroup type="single" variant="outline" className="grid w-full grid-cols-3" style={{ gap: 8 }} value={String(font)} onValueChange={(v) => v && setFont(+v)}>
             {FONTS.map((f, i) => (
-              <button key={f} type="button" aria-label={`Style ${i + 1}`} aria-pressed={font === i} onClick={() => setFont(i)} className="aria-pressed:border-primary aria-pressed:ring-primary h-24 truncate rounded-md border bg-white px-2 text-2xl outline-none focus-visible:ring-2 aria-pressed:ring-1" style={{ fontFamily: f, color: ink }}>{text || "Name"}</button>
+              <ToggleGroupItem key={f} value={String(i)} aria-label={`Style ${i + 1}`} className="h-24 w-full bg-white! text-2xl font-normal data-[state=on]:ring-2 data-[state=on]:ring-ring" style={{ fontFamily: f, color: ink }}><span className="truncate">{text || "Name"}</span></ToggleGroupItem>
             ))}
-          </div>
+          </ToggleGroup>
         </TabsContent>
         <TabsContent value="image" className="pt-3">
-          <label className="hover:border-primary grid aspect-[1536/540] w-full place-items-center rounded-md border border-dashed bg-white p-4 text-[13px] text-slate-600">
+          <label className="hover:border-primary grid aspect-[1536/540] w-full place-items-center rounded-md border border-dashed bg-white p-4 text-xs/relaxed text-slate-600">
             {picture ? <img src={`data:image/png;base64,${picture.image}`} alt="Your signature" className="max-h-full max-w-full object-contain" /> : "Choose a photo or scan of your signature"}
             <input type="file" accept="image/*" className="sr-only" onChange={(e) => void choose(e.target.files?.[0])} />
           </label>
@@ -190,7 +193,7 @@ export function SignPadDialog() {
       </Tabs>
       <div className="flex items-center justify-between">
         <Radios row label="Kind" value={kind} onChange={setKind} options={[["signature", "Signature"], ["initials", "Initials"]]} />
-        {how !== "image" && <div className="flex gap-1.5">{["#1e3a8a", SWATCHES[0], "#dc2626"].map((c) => <button key={c} type="button" aria-label={`Ink ${c}`} aria-pressed={ink === c} onClick={() => setInk(c)} className="aria-pressed:ring-ring ring-offset-background size-6 rounded-full border ring-offset-2 outline-none focus-visible:ring-2 aria-pressed:ring-2" style={{ background: c }} />)}</div>}
+        {how !== "image" && <SwatchGroup label="Ink" value={ink} onChange={setInk} colors={["#1e3a8a", SWATCHES[0], "#dc2626"]} />}
       </div>
     </Modal>
   )
@@ -239,21 +242,25 @@ export function SignDialog({ tab, page, rect, field, certify }: { tab: Tab; page
   }
   return (
     <Modal title={level === "0" ? "Sign with a certificate" : "Certify with a certificate"} width={520} action="Sign" disabled={!one || (one.source === "file" && !password)} onAction={go}
-      extra={<Button type="button" size="sm" variant="outline" onClick={() => setMaking(true)}><Plus />Add certificate</Button>}>
+      extra={<Button type="button" variant="outline" onClick={() => setMaking(true)}><Plus />Add certificate</Button>}>
       {list?.length === 0 && (
-        <div className="grid justify-items-center gap-3 py-4 text-center"><BadgeCheck className="text-muted-foreground size-8" /><p className="text-muted-foreground max-w-80 text-[13px] text-pretty">You need a certificate to sign. Use one you were given, or make your own.</p><Button type="button" size="sm" onClick={() => setMaking(true)}><FilePlus2 />Add certificate</Button></div>
+        <div className="grid justify-items-center gap-3 py-4 text-center"><BadgeCheck className="text-muted-foreground size-8" /><p className="text-muted-foreground max-w-80 text-xs/relaxed text-pretty">You need a certificate to sign. Use one you were given, or make your own.</p><Button type="button" onClick={() => setMaking(true)}><FilePlus2 />Add certificate</Button></div>
       )}
       {!!list?.length && (
         <>
-          <div role="radiogroup" aria-label="Certificate" className="grid max-h-44 gap-1.5 overflow-y-auto p-0.5">
+          <RadioGroup aria-label="Certificate" value={id} onValueChange={setId} className="max-h-44 overflow-y-auto p-0.5">
             {list.map((i) => (
-              <button key={i.id} type="button" role="radio" aria-checked={id === i.id} disabled={i.expired} onClick={() => setId(i.id)}
-                className="aria-checked:border-primary aria-checked:ring-primary hover:bg-accent grid gap-0.5 rounded-md border px-3 py-2 text-left outline-none focus-visible:ring-2 disabled:opacity-50 aria-checked:ring-1">
-                <span className="truncate text-[13px] font-medium">{i.name}</span>
-                <span className="text-muted-foreground truncate text-xs">{i.expired ? "Expired" : `Issued by ${i.issuer}, valid until ${formatDate(i.expires)}`}</span>
-              </button>
+              <FieldLabel key={i.id}>
+                <Field orientation="horizontal" data-disabled={i.expired}>
+                  <FieldContent>
+                    <FieldTitle>{i.name}</FieldTitle>
+                    <FieldDescription>{i.expired ? "Expired" : `Issued by ${i.issuer}, valid until ${formatDate(i.expires)}`}</FieldDescription>
+                  </FieldContent>
+                  <RadioGroupItem value={i.id} aria-label={i.name} disabled={i.expired} />
+                </Field>
+              </FieldLabel>
             ))}
-          </div>
+          </RadioGroup>
           {one?.source === "file" && <Row label="Certificate password"><TextInput type="password" aria-label="Certificate password" value={password} onChange={(e) => setPassword(e.target.value)} /></Row>}
           <Row label="Reason"><TextInput aria-label="Reason" placeholder="Optional" value={reason} onChange={(e) => setReason(e.target.value)} /></Row>
           <Row label="Location"><TextInput aria-label="Location" placeholder="Optional" value={location} onChange={(e) => setLocation(e.target.value)} /></Row>
@@ -296,7 +303,7 @@ function NewIdentity({ onDone }: { onDone: (i?: Identity) => void }) {
     <Modal title="Add a certificate" width={480} action={how === "file" ? "Add" : "Create"} disabled={how === "file" ? !path : !name.trim() || password.length < 8} onAction={go} onCancel={() => onDone()}>
       <Radios label="Certificate source" value={how} onChange={setHow} options={[["file", "Use a certificate file I have (.p12 or .pfx)"], ["new", "Make my own certificate"]]} />
       {how === "file" ? (
-        <Row label="File"><Button type="button" variant="outline" size="sm" className="flex-1 justify-start text-[13px] font-normal" onClick={async () => setPath((await host.pickOpen({ title: "Choose a certificate", filters: p12 }))[0] ?? path)}><span className="truncate">{path.split(/[\\/]/).pop() || "Choose a file"}</span></Button></Row>
+        <Row label="File"><Button type="button" variant="outline" className="flex-1 justify-start text-xs/relaxed font-normal" onClick={async () => setPath((await host.pickOpen({ title: "Choose a certificate", filters: p12 }))[0] ?? path)}><span className="truncate">{path.split(/[\\/]/).pop() || "Choose a file"}</span></Button></Row>
       ) : (
         <>
           <Row label="Full name"><TextInput aria-label="Full name" value={name} onChange={(e) => setName(e.target.value)} /></Row>

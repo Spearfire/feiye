@@ -18,7 +18,7 @@ pub mod windows;
 
 pub use appearance::Appearance;
 pub use cms::Format;
-pub use sign::{clear, sign, Options};
+pub use sign::{clear, sign, Options, timestamp as timestamp_document};
 pub use verify::{list, Signature, Status, TimeSource};
 
 /// Bytes from the operating system's generator.

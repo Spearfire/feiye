@@ -19,23 +19,113 @@ pub struct Label {
     pub sub: String,
 }
 
-const BIG: f64 = 22.0;
-const SMALL: f64 = 8.0;
+const BIG: f64 = 18.0;
+const SMALL: f64 = 7.5;
+/// Space between the capitals, as on an engraved rubber stamp.
+const TRACKING: f64 = 1.8;
+/// From the outer frame to the lettering.
+const PAD: f64 = 15.0;
+const FLAG: f64 = 15.0;
+const SYMBOL: f64 = 36.0;
+const LOWER: f64 = 17.0;
 
+fn title_width(text: &str) -> f64 {
+    Font::SANS_BOLD.width(BIG, text) + TRACKING * text.chars().count().saturating_sub(1) as f64
+}
 /// Comfortable size for a label, in points.
 pub fn natural_size(l: &Label) -> (f64, f64) {
     if is_symbol(l) {
-        return (36.0, 36.0);
+        return (SYMBOL, SYMBOL);
     }
-    let w = Font::SANS_BOLD.width(BIG, &l.text).max(Font::SANS.width(SMALL, &l.sub)) + 24.0;
-    let flag = if is_flag(l) { 16.0 } else { 0.0 };
-    (w + flag, if l.sub.is_empty() { 36.0 } else { 46.0 })
+    let w = title_width(&l.text).max(Font::SANS.width(SMALL, &l.sub)) + 2.0 * PAD;
+    (w + if is_flag(l) { FLAG } else { 0.0 }, if l.sub.is_empty() { 34.0 } else { 34.0 + LOWER })
 }
 fn is_symbol(l: &Label) -> bool {
     matches!(l.id.as_str(), "Accepted" | "Rejected")
 }
 fn is_flag(l: &Label) -> bool {
     matches!(l.id.as_str(), "SignHere" | "InitialHere" | "Witness")
+}
+
+/// One stroke or fill of a stamp, origin at the bottom left. The page and the picker draw the same list.
+enum Shape {
+    Frame { rect: Rect, radius: f64, line: f64 },
+    Line { points: Vec<Point>, line: f64 },
+    Solid(Vec<Point>),
+    Text { font: Font, size: f64, tracking: f64, width: f64, at: Point, text: String, white: bool },
+}
+
+/// The artwork at scale `s`, spread over `w` x `h` points.
+fn shapes(l: &Label, w: f64, h: f64) -> Vec<Shape> {
+    let (nw, nh) = natural_size(l);
+    let s = (w / nw).min(h / nh);
+    let mut out = vec![];
+    if is_symbol(l) {
+        let (dx, dy) = ((w - nw * s) / 2.0, (h - nh * s) / 2.0);
+        let mut stroke = |pts: &[Point]| {
+            out.push(Shape::Line { points: pts.iter().map(|p| [dx + p[0] * s, dy + p[1] * s]).collect(), line: 4.5 * s });
+        };
+        if l.id == "Accepted" {
+            stroke(&[[6.0, 17.5], [14.0, 9.5], [30.0, 27.0]]);
+        } else {
+            stroke(&[[8.0, 8.0], [28.0, 28.0]]);
+            stroke(&[[8.0, 28.0], [28.0, 8.0]]);
+        }
+        return out;
+    }
+    let flag = is_flag(l);
+    let left = if flag { FLAG * s } else { 0.0 };
+    if flag {
+        // A solid tab pointing at the place to sign.
+        out.push(Shape::Solid(vec![[0.0, h / 2.0], [left, h], [w, h], [w, 0.0], [left, 0.0]]));
+    } else {
+        // A strong outer line with a hairline inside it.
+        let (outer, inner, gap) = (2.0 * s, 0.6 * s, 1.8 * s);
+        let all = Rect::new(0.0, 0.0, w, h);
+        out.push(Shape::Frame { rect: all.inflate(-outer / 2.0), radius: 4.0 * s, line: outer });
+        out.push(Shape::Frame { rect: all.inflate(-(outer + gap + inner / 2.0)), radius: 1.6 * s, line: inner });
+    }
+    let mut text = |font: Font, size: f64, tracking: f64, width: f64, y: f64, text: &str| {
+        let x = left + (w - left - width * s) / 2.0;
+        out.push(Shape::Text { font, size: size * s, tracking: tracking * s, width: width * s, at: [x, y], text: text.into(), white: flag });
+    };
+    // Capitals are 0.72 of the size tall; centring them needs half of that.
+    let middle = if l.sub.is_empty() { h / 2.0 } else { h / 2.0 + (LOWER - 5.0) / 2.0 * s };
+    text(Font::SANS_BOLD, BIG, TRACKING, title_width(&l.text), middle - BIG * 0.36 * s, &l.text);
+    if !l.sub.is_empty() {
+        text(Font::SANS, SMALL, 0.0, Font::SANS.width(SMALL, &l.sub), h / 2.0 - 14.5 * s, &l.sub);
+    }
+    out
+}
+
+/// The same artwork as a picture for the stamp picker.
+pub fn label_svg(l: &Label, color: &str) -> String {
+    use std::fmt::Write;
+    let (w, h) = natural_size(l);
+    let mut out = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.2} {h:.2}" width="{w:.2}" height="{h:.2}" fill="none" stroke-linecap="round" stroke-linejoin="round">"#);
+    let path = |pts: &[Point]| pts.iter().map(|p| format!("{:.2},{:.2}", p[0], h - p[1])).collect::<Vec<_>>().join(" ");
+    for shape in shapes(l, w, h) {
+        let _ = match shape {
+            Shape::Frame { rect: r, radius, line } => write!(
+                out,
+                r#"<rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="{radius}" stroke="{color}" stroke-width="{line}"/>"#,
+                r.x0, h - r.y1, r.width(), r.height()
+            ),
+            Shape::Line { points, line } => write!(out, r#"<polyline points="{}" stroke="{color}" stroke-width="{line}"/>"#, path(&points)),
+            Shape::Solid(points) => write!(out, r#"<polygon points="{}" fill="{color}"/>"#, path(&points)),
+            Shape::Text { font, size, width, at, text, white, .. } => write!(
+                out,
+                r#"<text x="{:.2}" y="{:.2}" fill="{}" font-family="Arial,Helvetica,sans-serif" font-weight="{}" font-size="{size}" textLength="{:.2}" lengthAdjust="spacing">{}</text>"#,
+                at[0],
+                h - at[1],
+                if white { "#fff" } else { color },
+                if font == Font::SANS_BOLD { 700 } else { 400 },
+                width,
+                text.replace('&', "&amp;").replace('<', "&lt;")
+            ),
+        };
+    }
+    out + "</svg>"
 }
 
 fn as_art(tx: &mut Tx, c: Canvas, w: f64, h: f64) -> ObjectId {
@@ -55,43 +145,18 @@ fn group(tx: &mut Tx, form: ObjectId) {
 
 /// Draws a text stamp `w` x `h` points large.
 pub fn label_art(tx: &mut Tx, l: &Label, color: Color, w: f64, h: f64) -> ObjectId {
-    let (nw, nh) = natural_size(l);
-    let s = (w / nw).min(h / nh);
-    let tint = Color::from_rgb(color.rgb().map(|v| 0.9 + v * 0.1));
     let mut c = Canvas::new();
-    if is_symbol(l) {
-        c.transform(&Matrix::scale(s, s).then(&Matrix::translate((w - nw * s) / 2.0, (h - nh * s) / 2.0)));
-        c.stroke_color(color).line_width(6.0).round_lines();
-        if l.id == "Accepted" {
-            c.polyline(&[[6.0, 17.0], [14.0, 8.0], [30.0, 29.0]]);
-        } else {
-            c.polyline(&[[7.0, 7.0], [29.0, 29.0]]).polyline(&[[7.0, 29.0], [29.0, 7.0]]);
-        }
-        c.paint(Paint::Stroke);
-        return as_art(tx, c, w, h);
-    }
-    let mut left = 0.0;
-    if is_flag(l) {
-        // A solid tab pointing at the place to sign.
-        left = 16.0 * s;
-        let i = 0.5 * s;
-        let p: [Point; 5] = [[i, h / 2.0], [left, h - i], [w - i, h - i], [w - i, i], [left, i]];
-        c.fill_color(color).polyline(&p).close().paint(Paint::Fill).fill_color(Color::WHITE);
-    } else {
-        let line = 2.2 * s;
-        c.fill_color(tint).stroke_color(color).line_width(line);
-        c.rounded_rect(&Rect::new(0.0, 0.0, w, h).inflate(-line / 2.0), 6.0 * s).paint(Paint::FillStroke);
-        c.fill_color(color);
-    }
-    let mut line = |font: Font, size: f64, y: f64, text: &str| {
-        let size = size * s;
-        c.text(font, size, [left + (w - left - font.width(size, text)) / 2.0, h / 2.0 + y * s], text);
-    };
-    if l.sub.is_empty() {
-        line(Font::SANS_BOLD, BIG, -BIG * 0.36, &l.text);
-    } else {
-        line(Font::SANS_BOLD, BIG, -3.0, &l.text);
-        line(Font::SANS, SMALL, -15.0, &l.sub);
+    c.stroke_color(color).fill_color(color).round_lines();
+    for shape in shapes(l, w, h) {
+        match shape {
+            Shape::Frame { rect, radius, line } => c.line_width(line).rounded_rect(&rect, radius).paint(Paint::Stroke),
+            Shape::Line { points, line } => c.line_width(line).polyline(&points).paint(Paint::Stroke),
+            Shape::Solid(points) => c.polyline(&points).close().paint(Paint::Fill),
+            Shape::Text { font, size, tracking, at, text, white, .. } => {
+                c.fill_color(if white { Color::WHITE } else { color });
+                c.raw(format!("{tracking:.3} Tc")).text(font, size, at, &text)
+            }
+        };
     }
     as_art(tx, c, w, h)
 }

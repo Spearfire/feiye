@@ -21,6 +21,13 @@ export interface Host {
   pickFolder(title: string): Promise<string | null>
   setTitle(t: string): void
   setFullscreen(on: boolean): Promise<void>
+  window: {
+    minimize(): void
+    toggleMaximize(): void
+    /** Asks like the system's own close button would. */
+    close(): void
+    onMaximized(cb: (on: boolean) => void): () => void
+  }
   /** Return true to allow the window to close. */
   onClose(cb: () => Promise<boolean>): void
   onDropFiles(cb: (paths: string[]) => void): void
@@ -61,6 +68,17 @@ async function tauriHost(): Promise<Host> {
     pickFolder: (title) => dialog.open({ title, directory: true }) as Promise<string | null>,
     setTitle: (t) => void win.setTitle(t),
     setFullscreen: (on) => win.setFullscreen(on),
+    window: {
+      minimize: () => void win.minimize(),
+      toggleMaximize: () => void win.toggleMaximize(),
+      close: () => void win.close(),
+      onMaximized(cb) {
+        const update = () => void win.isMaximized().then(cb)
+        update()
+        const stop = win.onResized(update)
+        return () => void stop.then((f) => f())
+      },
+    },
     onClose(cb) {
       void win.onCloseRequested(async (e) => {
         if (!(await cb())) e.preventDefault()
@@ -127,6 +145,7 @@ function browserHost(): Host {
     setFullscreen: async (on) => {
       await (on ? document.documentElement.requestFullscreen() : document.fullscreenElement && document.exitFullscreen())
     },
+    window: { minimize() {}, toggleMaximize() {}, close() {}, onMaximized: () => () => {} },
     onClose: () => {},
     onDropFiles: () => {},
     checkUpdate: async () => null,

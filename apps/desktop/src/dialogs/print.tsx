@@ -23,9 +23,10 @@ const initial = {
   subset: "all" as "all" | "odd" | "even",
   reverse: false,
   type: "size" as LayoutType,
-  mode: "shrink" as "fit" | "actual" | "shrink" | "custom",
+  mode: "shrink" as "fit" | "fill" | "actual" | "shrink" | "custom",
   scale: 100,
-  paper_from_pdf: false,
+  /** Paper as large as each page: the default for files, so nothing is added around the page. */
+  own_size: null as boolean | null,
   poster_scale: 200,
   overlap: 14,
   cut_marks: true,
@@ -52,7 +53,7 @@ type Options = typeof initial
 
 const layoutOf = (o: Options) => {
   switch (o.type) {
-    case "size": return { type: "size", mode: o.mode, scale: o.scale, paper_from_pdf: o.paper_from_pdf }
+    case "size": return { type: "size", mode: o.mode, scale: o.scale, paper_from_pdf: o.own_size ?? o.printer === "pdf" }
     case "poster": return { type: "poster", scale: o.poster_scale, overlap: o.overlap, cut_marks: o.cut_marks, labels: o.labels, only_large: o.only_large }
     case "multiple": return { type: "multiple", cols: o.cols, rows: o.rows, order: o.order, border: o.border, gap: o.gap }
     case "booklet": return { type: "booklet", subset: o.booklet, binding: o.binding }
@@ -134,17 +135,18 @@ export function PrintDialog({ tab }: { tab: Tab }) {
     if (r) toast.success(pdf ? "Saved as PDF" : `Sent ${plural(r.sides, "page")} to the printer`)
   }
   const blocked = tab.doc.security && !tab.doc.security.print
-  const paper = caps?.papers.find((p) => p.id === o.paper)
+  const own = o.type === "size" && (o.own_size ?? pdf)
+  const paper = own ? undefined : caps?.papers.find((p) => p.id === o.paper)
   return (
     <Modal title="Print" width={920} flush action={pdf ? "Save as PDF" : "Print"} onAction={print} disabled={!!blocked || !range.ok || !!problem || !layout || !o.printer}
-      extra={<span className="text-muted-foreground truncate text-[13px]" aria-live="polite">
+      extra={<span className="text-muted-foreground truncate text-xs/relaxed" aria-live="polite">
         {blocked ? "The author of this document does not allow printing." : problem ?? (layout ? `${plural(layout.sheets * o.copies, "sheet")}${paper ? ` of ${paper.name}` : ""}` : "")}
       </span>}>
-      <div className="grid h-[min(620px,calc(100vh-11rem))] grid-cols-2 border-t">
-        <div className="overflow-y-auto border-r [&>section]:px-6">
+      <div className="grid h-[min(620px,calc(100vh-10rem))] grid-cols-2 border-y">
+        <div className="overflow-y-auto border-r">
           <Section>
             <Row label="Printer">
-              <Choice label="Printer" value={o.printer} onChange={(printer) => patch({ printer })} options={printers.map((p) => [p.id, p.name] as const)} />
+              <Choice label="Printer" value={o.printer} onChange={(printer) => patch({ printer, own_size: null })} options={printers.map((p) => [p.id, p.name] as const)} />
               {!pdf && host.kind === "app" && <IconButton icon={Settings2} label="Printer's own settings" className="shrink-0" onClick={() => void attempt(() => call("print.properties", { printer: o.printer }))} />}
             </Row>
             {!pdf && (
@@ -154,10 +156,17 @@ export function PrintDialog({ tab }: { tab: Tab }) {
               </>
             )}
             <Row label="Paper">
-              <Choice label="Paper" value={o.paper ?? ""} onChange={(paper) => patch({ paper })} options={(caps?.papers ?? []).map((p) => [p.id, p.name] as const)} />
+              <Choice label="Paper" value={own ? "own" : (o.paper ?? "")} onChange={(paper) => patch(paper === "own" ? { own_size: true } : { paper, own_size: false })}
+                options={[...(o.type === "size" ? [["own" as string | number, "Same as document"] as const] : []), ...(caps?.papers ?? []).map((p) => [p.id, p.name] as const)]} />
             </Row>
+            {o.type === "size" && (
+              <>
+                <Row label="Scaling"><Choice label="Scaling" value={o.mode} onChange={(mode) => patch({ mode })} options={[["shrink", "Shrink large pages"], ["fit", "Fit to paper"], ["fill", "Fill paper, crop edges"], ["actual", "Actual size"], ["custom", "Custom scale"]]} /></Row>
+                {o.mode === "custom" && <Row label="Scale"><NumberInput label="Scale" unit="%" min={1} max={1000} value={o.scale} onChange={(scale) => patch({ scale })} /></Row>}
+              </>
+            )}
             {!!caps?.bins.length && <Row label="Tray"><Choice label="Tray" value={o.bin ?? "auto"} onChange={(b) => patch({ bin: b === "auto" ? null : b })} options={[["auto" as string | number, "Automatic"], ...caps.bins.map((b) => [b.id, b.name] as const)]} /></Row>}
-            <Row label="Orientation"><Choice label="Orientation" value={o.orientation} onChange={(orientation) => patch({ orientation })} options={[["auto", "Automatic"], ["portrait", "Portrait"], ["landscape", "Landscape"]]} /></Row>
+            {!own && <Row label="Orientation"><Choice label="Orientation" value={o.orientation} onChange={(orientation) => patch({ orientation })} options={[["auto", "Automatic"], ["portrait", "Portrait"], ["landscape", "Landscape"]]} /></Row>}
             {caps?.duplex && o.type !== "booklet" && (
               <Row label="Both sides"><Choice label="Both sides" value={o.duplex} onChange={(duplex) => patch({ duplex })} options={[["off", "Off"], ["long", "Flip on long edge"], ["short", "Flip on short edge"]]} /></Row>
             )}
@@ -167,21 +176,16 @@ export function PrintDialog({ tab }: { tab: Tab }) {
             <Row label="Save ink"><Choice label="Save ink" value={o.save_ink} onChange={(save_ink) => patch({ save_ink })} options={[["off", "Off"], ["low", "A little"], ["medium", "Medium"], ["high", "As much as possible"]]} /></Row>
             {o.save_ink !== "off" && <Row label=""><Check label="Keep text dark" checked={o.keep_text_dark} onChange={(keep_text_dark) => patch({ keep_text_dark })} /></Row>}
           </Section>
-          <Section title="Pages">
+          {tab.doc.page_count > 1 && <Section title="Pages">
             {range.ui}
             <Row label="Include"><Choice label="Include" value={o.subset} onChange={(subset) => patch({ subset })} options={[["all", "Odd and even"], ["odd", "Odd pages only"], ["even", "Even pages only"]]} /></Row>
             <Check label="Last page first" checked={o.reverse} onChange={(reverse) => patch({ reverse })} />
-          </Section>
+          </Section>}
           <Section title="Layout">
             <Tabs value={o.type} onValueChange={(t) => patch({ type: t as LayoutType })}>
               <TabsList className="grid w-full grid-cols-4">
-                <TabsTrigger value="size">Size</TabsTrigger><TabsTrigger value="multiple">Multiple</TabsTrigger><TabsTrigger value="booklet">Booklet</TabsTrigger><TabsTrigger value="poster">Poster</TabsTrigger>
+                <TabsTrigger value="size">Single</TabsTrigger><TabsTrigger value="multiple">Multiple</TabsTrigger><TabsTrigger value="booklet">Booklet</TabsTrigger><TabsTrigger value="poster">Poster</TabsTrigger>
               </TabsList>
-              <TabsContent value="size" className="grid gap-3 pt-3">
-                <Row label="Size"><Choice label="Size" value={o.mode} onChange={(mode) => patch({ mode })} options={[["shrink", "Shrink large pages"], ["fit", "Fit to paper"], ["actual", "Actual size"], ["custom", "Custom scale"]]} /></Row>
-                {o.mode === "custom" && <Row label="Scale"><NumberInput label="Scale" unit="%" min={1} max={1000} value={o.scale} onChange={(scale) => patch({ scale })} /></Row>}
-                <Check label="Choose paper by page size" checked={o.paper_from_pdf} onChange={(paper_from_pdf) => patch({ paper_from_pdf })} />
-              </TabsContent>
               <TabsContent value="multiple" className="grid gap-3 pt-3">
                 <Row label="Pages per sheet">
                   <Choice label="Pages per sheet" value={[1, 2, 4, 6, 9, 16].includes(o.cols * o.rows) ? `${o.cols}x${o.rows}` : "custom"} onChange={(v) => v !== "custom" && patch({ cols: +v.split("x")[0], rows: +v.split("x")[1] })}
@@ -249,12 +253,12 @@ function Preview({ tab, settings, side, sides, setSide, ready, scale }: { tab: T
       <div className="relative min-h-0 flex-1" data-preview>
         <canvas ref={ref} aria-label="Print preview" className="absolute inset-0 m-auto max-h-[calc(100%-2.5rem)] max-w-[calc(100%-3rem)] bg-white shadow-[0_0_0_1px_var(--page-edge),0_8px_24px_-12px_rgb(0_0_0/.35)]" style={{ visibility: "hidden" }} />
       </div>
-      <div className="grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-6 text-[13px]">
+      <div className="grid h-10 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-4 text-xs/relaxed">
         <span className="text-muted-foreground">{scale ? `${Math.round(scale)}%` : ""}</span>
         <div className="flex items-center gap-2">
-          <Button type="button" variant="ghost" size="icon-sm" aria-label="Previous side" disabled={!side} onClick={() => setSide(side - 1)}><ChevronLeft /></Button>
+          <Button type="button" variant="ghost" size="icon" aria-label="Previous side" disabled={!side} onClick={() => setSide(side - 1)}><ChevronLeft /></Button>
           <span className="min-w-20 text-center tabular-nums">{sides ? `${side + 1} of ${sides}` : "Nothing"}</span>
-          <Button type="button" variant="ghost" size="icon-sm" aria-label="Next side" disabled={side + 1 >= sides} onClick={() => setSide(side + 1)}><ChevronRight /></Button>
+          <Button type="button" variant="ghost" size="icon" aria-label="Next side" disabled={side + 1 >= sides} onClick={() => setSide(side + 1)}><ChevronRight /></Button>
         </div>
         <span />
       </div>

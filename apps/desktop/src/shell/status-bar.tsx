@@ -27,14 +27,14 @@ export function StatusBar({ tab }: { tab: Tab }) {
   const f = (v: number) => (v * k).toFixed(units === "in" ? 2 : 0)
   const job = jobs[0]
   return (
-    <footer className="text-muted-foreground grid h-[var(--status)] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-4 border-t px-3 text-xs" data-bar="status">
+    <footer className="bg-sidebar text-muted-foreground grid h-[var(--status)] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-4 border-t px-3 text-[0.6875rem]" data-bar="status">
       <span className="truncate">{HINTS[tool] ?? (tool !== "select" ? `${byId[`tool.${tool}`]?.label ?? "Drag on the page"}. Press Esc to stop.` : "")}</span>
       <div className="flex w-80 items-center justify-center gap-2">
         {job && (
           <>
             <span className="truncate">{job.label}</span>
             <Progress className="h-1.5 w-28" value={job.total ? (job.done / job.total) * 100 : undefined} />
-            <Button variant="ghost" size="icon-xs" className="size-5" aria-label="Cancel" onClick={() => void call("job.cancel", { id: job.id })}><X /></Button>
+            <Button variant="ghost" size="icon-xs" aria-label="Cancel" onClick={() => void call("job.cancel", { id: job.id })}><X /></Button>
           </>
         )}
       </div>

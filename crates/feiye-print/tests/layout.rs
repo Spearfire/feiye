@@ -86,6 +86,19 @@ fn paper_follows_page_size() {
 }
 
 #[test]
+fn no_white_bars() {
+    // Filling covers the sheet to its very edge, whatever the printer's margins are.
+    let p = run(r#"{"layout":{"type":"size","mode":"fill"}}"#, &[(500.0, 500.0)], 10.0).unwrap();
+    near(p.sides[0].items[0].rect, [-120.0, 0.0, 720.0, 840.0]);
+    // A file gets exactly the page's size, even next to a standard one.
+    let p = run(r#"{"printer":"pdf","layout":{"type":"size","paper_from_pdf":true}}"#, &[(601.0, 839.0), (960.0, 540.0)], 0.0).unwrap();
+    for (side, size) in p.sides.iter().zip([(601.0, 839.0), (960.0, 540.0)]) {
+        assert_eq!(side.size(), size);
+        near(side.items[0].rect, [0.0, 0.0, size.0, size.1]);
+    }
+}
+
+#[test]
 fn page_choice() {
     let six = [A4; 6];
     let order = |j: &str| pages_of(&run(j, &six, 0.0).unwrap()).concat();

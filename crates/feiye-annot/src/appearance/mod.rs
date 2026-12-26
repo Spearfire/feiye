@@ -9,7 +9,7 @@ mod markup;
 mod stamp;
 mod text;
 
-pub use stamp::{adopt, direction, image_art, label_art, label_of, natural_size, set_art, turned_rect, wrap, Label};
+pub use stamp::{adopt, direction, image_art, label_art, label_of, label_svg, natural_size, set_art, turned_rect, wrap, Label};
 pub use text::{text_box_height, text_box_size};
 
 use crate::dict as x;

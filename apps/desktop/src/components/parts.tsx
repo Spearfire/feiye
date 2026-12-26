@@ -1,12 +1,17 @@
-/** Small building blocks used across bars, panels and dialogs. All bar controls are 32px. */
+/** Small building blocks used across bars, panels and dialogs. Everything visible is a stock shadcn/ui component; this file only arranges them. */
 import type { LucideIcon } from "lucide-react"
 import { useId, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty"
+import { Field, FieldGroup, FieldLabel, FieldTitle } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/ui/input-group"
+import { Kbd } from "@/components/ui/kbd"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Toggle } from "@/components/ui/toggle"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { byId, isEnabled, runAction } from "@/lib/actions"
 import type { Color } from "@/lib/types"
@@ -16,9 +21,9 @@ export function Tip({ label, keys, side = "bottom", children }: { label: string;
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side={side} className="flex items-center gap-2">
+      <TooltipContent side={side}>
         {label}
-        {keys && <span className="opacity-60">{keys}</span>}
+        {keys && <Kbd>{keys}</Kbd>}
       </TooltipContent>
     </Tooltip>
   )
@@ -30,19 +35,18 @@ interface IconButtonProps extends Omit<React.ComponentProps<typeof Button>, "siz
   side?: "top" | "bottom" | "left" | "right"
   pressed?: boolean
 }
-export function IconButton({ icon: Icon, label, keys, side, pressed, className, ...props }: IconButtonProps) {
+/** An icon with a tooltip: shadcn's Toggle when it has an on state, its Button otherwise. */
+export function IconButton({ icon: Icon, label, keys, side, pressed, className, variant, onClick, ...props }: IconButtonProps) {
   return (
     <Tip label={label} keys={keys} side={side}>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={label}
-        aria-pressed={pressed}
-        className={cn(pressed && "bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary dark:hover:bg-primary/25", className)}
-        {...props}
-      >
-        <Icon />
-      </Button>
+      {pressed === undefined ? (
+        <Button variant={variant ?? "ghost"} size="icon" aria-label={label} className={className} onClick={onClick} {...props}><Icon /></Button>
+      ) : (
+        // The wrapper keeps the tooltip's own open state off the toggle.
+        <span className={cn("inline-flex", className)}>
+          <Toggle pressed={pressed} aria-label={label} className="w-7 [&_svg]:size-3.5!" disabled={props.disabled} onClick={onClick}><Icon /></Toggle>
+        </span>
+      )}
     </Tip>
   )
 }
@@ -55,32 +59,34 @@ export function ActionButton({ id, icon, ...rest }: { id: string } & Partial<Ico
 /** Label left, control right, fixed split so stacked rows line up. */
 export function Row({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return (
-    <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-3">
-      <span className="text-muted-foreground text-[13px]" title={hint}>{label}</span>
+    <Field orientation="horizontal" className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <FieldTitle className="font-normal" title={hint}>{label}</FieldTitle>
       <div className="flex min-w-0 items-center gap-2 [&>*]:min-w-0">{children}</div>
-    </div>
+    </Field>
   )
 }
 export function Section({ title, children, action }: { title?: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <section className="grid gap-3 border-b px-4 py-4 last:border-b-0">
-      {title && (
-        <header className="flex h-5 items-center justify-between">
-          <h3 className="text-[13px] font-semibold">{title}</h3>
-          {action}
-        </header>
-      )}
-      {children}
+    <section className="border-b p-4 last:border-b-0">
+      <FieldGroup className="gap-3">
+        {title && (
+          <header className="flex h-5 items-center justify-between">
+            <h3 className="text-xs/relaxed font-medium">{title}</h3>
+            {action}
+          </header>
+        )}
+        {children}
+      </FieldGroup>
     </section>
   )
 }
 export function Check({ label, checked, onChange, disabled }: { label: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   const id = useId()
   return (
-    <div className="flex min-h-5 items-center gap-2">
+    <Field orientation="horizontal" data-disabled={disabled}>
       <Checkbox id={id} checked={checked} disabled={disabled} onCheckedChange={(v) => onChange(v === true)} />
-      <Label htmlFor={id} className="text-[13px] leading-snug font-normal">{label}</Label>
-    </div>
+      <FieldLabel htmlFor={id} className="font-normal">{label}</FieldLabel>
+    </Field>
   )
 }
 export function Choice<T extends string | number>({ value, onChange, options, label, className, disabled }: {
@@ -93,12 +99,28 @@ export function Choice<T extends string | number>({ value, onChange, options, la
 }) {
   return (
     <Select value={String(value)} disabled={disabled} onValueChange={(v) => onChange(options.find((o) => String(o[0]) === v)![0])}>
-      <SelectTrigger size="sm" aria-label={label} className={cn("w-full text-[13px]", className)}>
+      <SelectTrigger aria-label={label} className={cn("w-full", className)}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
         {options.map(([v, l]) => (
           <SelectItem key={String(v)} value={String(v)}>{l}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+/** A choice under headings. */
+export function GroupedChoice<T extends string>({ value, onChange, groups, label }: { value: T; onChange: (v: T) => void; groups: readonly (readonly [string, readonly (readonly [T, string])[]])[]; label: string }) {
+  return (
+    <Select value={value} onValueChange={(v) => onChange(v as T)}>
+      <SelectTrigger aria-label={label} className="w-full"><SelectValue /></SelectTrigger>
+      <SelectContent>
+        {groups.map(([title, options]) => (
+          <SelectGroup key={title}>
+            <SelectLabel>{title}</SelectLabel>
+            {options.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}
+          </SelectGroup>
         ))}
       </SelectContent>
     </Select>
@@ -123,12 +145,12 @@ export function NumberInput({ value, onChange, min, max, step = 1, unit, label, 
     if (draft.trim() && Number.isFinite(n)) onChange(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n)))
   }
   return (
-    <div className="relative w-full">
-      <Input
+    <InputGroup data-disabled={disabled}>
+      <InputGroupInput
         aria-label={label}
         inputMode="decimal"
         disabled={disabled}
-        className={cn("h-8 text-[13px] tabular-nums md:text-[13px]", unit && "pr-9")}
+        className="tabular-nums"
         value={draft ?? String(+value.toFixed(3))}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
@@ -142,13 +164,11 @@ export function NumberInput({ value, onChange, min, max, step = 1, unit, label, 
           }
         }}
       />
-      {unit && <span className="text-muted-foreground pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs">{unit}</span>}
-    </div>
+      {unit && <InputGroupAddon align="inline-end"><InputGroupText>{unit}</InputGroupText></InputGroupAddon>}
+    </InputGroup>
   )
 }
-export function TextInput(props: React.ComponentProps<typeof Input>) {
-  return <Input {...props} className={cn("h-8 text-[13px] md:text-[13px]", props.className)} />
-}
+export const TextInput = Input
 
 export const SWATCHES = [
   "#111827", "#64748b", "#ffffff", "#dc2626", "#ea580c", "#facc15", "#fde047",
@@ -158,32 +178,34 @@ export function ColorPicker({ value, onChange, label, none }: { value: Color | n
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" aria-label={label} className="w-full justify-start gap-2 px-2.5 text-[13px] font-normal">
+        <Button variant="outline" aria-label={label} className="w-full justify-start font-normal">
           <Swatch color={value} />
           <span className="tabular-nums">{value ?? "None"}</span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-3" align="end">
-        <div className="grid grid-cols-7 gap-1.5">
-          {SWATCHES.map((c) => (
-            <button key={c} aria-label={c} aria-pressed={c === value} onClick={() => onChange(c)}
-              className="aria-pressed:ring-ring size-7 rounded-md border ring-offset-1 outline-none focus-visible:ring-2 aria-pressed:ring-2" style={{ background: c }} />
-          ))}
-        </div>
-        <div className="mt-3 flex items-center gap-2">
-          <input type="color" aria-label="Custom color" value={value ?? "#000000"} onChange={(e) => onChange(e.target.value)} className="h-8 flex-1 rounded-md border bg-transparent p-1" />
-          {none && <Button variant="outline" size="sm" onClick={() => onChange(null)}>None</Button>}
+      <PopoverContent className="w-auto" align="end">
+        <SwatchGroup label={label} value={value} onChange={onChange} colors={SWATCHES} />
+        <div className="flex items-center gap-2">
+          <Input type="color" aria-label="Custom color" value={value ?? "#000000"} onChange={(e) => onChange(e.target.value)} className="flex-1 p-1" />
+          {none && <Button variant="outline" onClick={() => onChange(null)}>None</Button>}
         </div>
       </PopoverContent>
     </Popover>
   )
 }
+export function SwatchGroup({ value, onChange, colors, label }: { value: Color | null; onChange: (c: any) => void; colors: string[]; label: string }) {
+  return (
+    <ToggleGroup type="single" aria-label={label} value={value ?? ""} onValueChange={(c) => c && onChange(c)} spacing={1} className={colors.length >= 7 ? "grid grid-cols-7" : undefined}>
+      {colors.map((c) => <ToggleGroupItem key={c} value={c} aria-label={c} className="w-7 px-0"><Swatch color={c} /></ToggleGroupItem>)}
+    </ToggleGroup>
+  )
+}
 export function Swatch({ color, className }: { color: Color | null; className?: string }) {
   return (
     <span className={cn("size-4 shrink-0 rounded-sm border", className)}
-      style={{ background: color ?? "linear-gradient(135deg,transparent 46%,#dc2626 46%,#dc2626 54%,transparent 54%)" }} />
+      style={{ background: color ?? "linear-gradient(135deg,transparent 46%,var(--destructive) 46%,var(--destructive) 54%,transparent 54%)" }} />
   )
 }
 export function EmptyNote({ children }: { children: React.ReactNode }) {
-  return <p className="text-muted-foreground px-6 py-10 text-center text-[13px] text-balance">{children}</p>
+  return <Empty><EmptyHeader><EmptyDescription>{children}</EmptyDescription></EmptyHeader></Empty>
 }

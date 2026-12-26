@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { Choice, EmptyNote, TextInput } from "@/components/parts"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Item, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Textarea } from "@/components/ui/textarea"
 import { attempt, change } from "@/lib/docs"
@@ -66,9 +67,9 @@ export function CommentsPanel({ tab }: { tab: Tab }) {
         {threads.map(({ root, replies }) => <Thread key={root.id} tab={tab} root={root} replies={replies} open={tab.selected.includes(root.id)} />)}
       </div>
       <PanelFooter>
-        <Button variant="outline" size="sm" className="flex-1" onClick={() => void importFrom()}><Upload />Import</Button>
+        <Button variant="outline" className="flex-1" onClick={() => void importFrom()}><Upload />Import</Button>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="outline" size="sm" className="flex-1" disabled={!all.length}><Download />Export</Button></DropdownMenuTrigger>
+          <DropdownMenuTrigger asChild><Button variant="outline" className="flex-1" disabled={!all.length}><Download />Export</Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuItem onSelect={() => void exportTo("xfdf", "xfdf", false)}>Comments (XFDF)</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void exportTo("fdf", "fdf", false)}>Comments (FDF)</DropdownMenuItem>
@@ -100,21 +101,23 @@ function Thread({ tab, root, replies, open }: { tab: Tab; root: Annot; replies: 
     await change("annot.reply", { id: root.id, contents, author: get().prefs.author })
   }
   return (
-    <article ref={ref} className={cn("group rounded-md border border-transparent px-2.5 py-2", open ? "bg-accent border-border" : "hover:bg-accent/60")}>
-      <div className="flex items-start gap-2.5">
-        <button onClick={select} className="flex min-w-0 flex-1 items-start gap-2.5 text-left outline-none" aria-label={`${label} on page ${root.page + 1}`}>
-          <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded" style={{ background: `color-mix(in oklch, ${root.color ?? "#94a3b8"} 30%, transparent)` }}><Icon className="size-3" /></span>
-          <span className="grid min-w-0 flex-1 gap-0.5">
-            <span className="flex items-center gap-1.5 text-[13px] font-medium">
+    <article ref={ref} className={cn("group rounded-md", open && "bg-muted")}>
+      <div className="relative">
+        <Item asChild size="xs" className="flex-nowrap items-start pr-9">
+        <button onClick={select} aria-label={`${label} on page ${root.page + 1}`}>
+          <ItemMedia variant="icon"><Icon style={{ color: root.color ?? undefined }} /></ItemMedia>
+          <ItemContent className="min-w-0 text-left">
+            <ItemTitle className="max-w-full">
               <span className="truncate">{root.author || label}</span>
-              {root.status && root.status !== "None" && <Badge variant="secondary" className="h-4 px-1 text-[10px]">{root.status}</Badge>}
-            </span>
-            <span className="text-muted-foreground truncate text-xs">{root.author ? `${label}, ` : ""}page {root.page + 1}{root.measure?.label ? `, ${root.measure.label}` : ""}{root.modified ? `, ${formatDate(root.modified)}` : ""}</span>
-            {!open && root.contents && <span className="line-clamp-3 text-[13px] break-words whitespace-pre-wrap">{root.contents}</span>}
-          </span>
+              {root.status && root.status !== "None" && <Badge variant="secondary">{root.status}</Badge>}
+            </ItemTitle>
+            <span className="text-muted-foreground truncate">{root.author ? `${label}, ` : ""}page {root.page + 1}{root.measure?.label ? `, ${root.measure.label}` : ""}{root.modified ? `, ${formatDate(root.modified)}` : ""}</span>
+            {!open && root.contents && <span className="line-clamp-3 break-words whitespace-pre-wrap">{root.contents}</span>}
+          </ItemContent>
         </button>
+        </Item>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" aria-label="Comment actions" className="opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"><MoreHorizontal /></Button></DropdownMenuTrigger>
+          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" aria-label="Comment actions" className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"><MoreHorizontal /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-44">
             {STATUS.map((s) => (
               <DropdownMenuItem key={s} onSelect={() => void change("annot.status", { id: root.id, state: s, author: get().prefs.author })}>
@@ -134,17 +137,17 @@ function Thread({ tab, root, replies, open }: { tab: Tab; root: Annot; replies: 
         </DropdownMenu>
       </div>
       {open && (
-        <div className="mt-2 grid gap-2">
+        <div className="grid gap-2 px-2.5 pb-2.5">
           <NoteBox key={root.id + root.contents} a={root} />
           {replies.map((r) => (
-            <div key={r.id} className="border-primary/40 grid gap-0.5 border-l-2 pl-2.5">
+            <div key={r.id} className="grid gap-0.5 border-l-2 pl-2.5">
               <span className="text-xs font-medium">{r.author || "Reply"} <span className="text-muted-foreground font-normal">{formatDate(r.modified)}</span></span>
-              <span className="text-[13px] break-words whitespace-pre-wrap">{r.contents}</span>
+              <span className="text-xs/relaxed break-words whitespace-pre-wrap">{r.contents}</span>
             </div>
           ))}
           <div className="flex gap-1.5">
             <TextInput placeholder="Reply" aria-label="Reply" value={reply} onChange={(e) => setReply(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void send()} />
-            <Button size="sm" variant="outline" disabled={!reply.trim()} onClick={() => void send()}>Send</Button>
+            <Button variant="outline" disabled={!reply.trim()} onClick={() => void send()}>Send</Button>
           </div>
         </div>
       )}
@@ -154,7 +157,7 @@ function Thread({ tab, root, replies, open }: { tab: Tab; root: Annot; replies: 
 function NoteBox({ a }: { a: Annot }) {
   const [text, setText] = useState(a.contents)
   return (
-    <Textarea aria-label="Comment" placeholder="Add a comment" className="bg-background min-h-16 text-[13px] md:text-[13px]" autoFocus={a.kind === "note" && !a.contents} disabled={a.locked || !a.editable}
+    <Textarea aria-label="Comment" placeholder="Add a comment" className="min-h-16" autoFocus={a.kind === "note" && !a.contents} disabled={a.locked || !a.editable}
       value={text} onChange={(e) => setText(e.target.value)} onBlur={() => text !== a.contents && void change("annot.update", { id: a.id, patch: { contents: text } })}
       onKeyDown={(e) => e.key === "Enter" && e.ctrlKey && e.currentTarget.blur()} />
   )

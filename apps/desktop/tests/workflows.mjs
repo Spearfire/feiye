@@ -1,6 +1,7 @@
 // Whole jobs through the command table, checked with independent tools (qpdf, poppler).
 // Needs `cargo build -p feiye-devserver`, qpdf and poppler-utils.
 import assert from "node:assert/strict"
+import { createServer } from "node:http"
 import { execFileSync, spawn } from "node:child_process"
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -138,6 +139,54 @@ try {
       if (format === "txt") assert.ok(readFileSync(f, "utf8").includes("Feiye is a small, fast reader"))
       if (format === "docx") assert.ok(execFileSync("unzip", ["-p", f, "word/document.xml"], { encoding: "utf8" }).includes("Section 1"))
     }
+  })
+  await test("exports ordinary PDFs: versions, pages, protection", async () => {
+    const doc = await open("report.pdf")
+    const info = (f, ...a) => execFileSync("pdfinfo", [...a, f], { encoding: "utf8" })
+    const version = (f) => readFileSync(f, "latin1").slice(5, 8)
+    const before = (await run("doc.state", { doc })).revision
+    for (const v of ["1.4", "1.5", "2.0"]) {
+      const [f] = await run("export.pdf", { doc, path: at(`v${v}.pdf`), version: v, pages: [1, 2] })
+      check(f)
+      assert.equal(version(f), v)
+      assert.match(info(f), /Pages:\s+2\b/)
+      if (v === "1.4") assert.ok(!readFileSync(f, "latin1").includes("/ObjStm"), "1.4 has no object streams")
+    }
+    await run("annot.add", { doc, annots: [{ page: 0, kind: "square", rect: [50, 50, 90, 90], color: "#dc2626" }] })
+    const [f] = await run("export.pdf", { doc, path: at("shared.pdf"), flatten: true, sanitize: true, reduce: true, protect: { open_password: "correct horse battery", permissions: { print: "high", change: "any", copy: true, accessibility: true } } })
+    assert.match(check(f, "--password=correct horse battery"), /AESv3/)
+    assert.throws(() => info(f))
+    assert.ok(!/Title:\s+\S/.test(info(f, "-upw", "correct horse battery")), "title removed")
+    const copy = (await run("doc.open", { path: f, password: "correct horse battery" })).id
+    assert.equal((await run("annot.list", { doc: copy })).length, 0)
+    const after = await run("doc.state", { doc })
+    assert.equal(after.revision, before + 1, "the open document only has its own edit")
+    assert.equal(after.security, null)
+  })
+  await test("document timestamp from a timestamp authority", async () => {
+    const ssl = (...a) => execFileSync("openssl", a, { cwd: tmp, stdio: "pipe" })
+    writeFileSync(at("tsa.cnf"), `[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n[dn]\nCN=Test Timestamp Authority\n[ext]\nextendedKeyUsage=critical,timeStamping\n
+[tsa]\ndefault_tsa=t\n[t]\nserial=./serial\ncrypto_device=builtin\nsigner_cert=./tsa.pem\nsigner_key=./tsa.key\nsigner_digest=sha256\ndefault_policy=1.2.3.4\ndigests=sha256\nordering=no\ntsa_name=no\ness_cert_id_chain=no\n`)
+    writeFileSync(at("serial"), "01\n")
+    ssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "tsa.key", "-out", "tsa.pem", "-days", "30", "-config", "tsa.cnf")
+    const authority = createServer((q, r) => {
+      const parts = []
+      q.on("data", (d) => parts.push(d)).on("end", () => {
+        writeFileSync(at("q.tsq"), Buffer.concat(parts))
+        ssl("ts", "-reply", "-config", "tsa.cnf", "-section", "t", "-queryfile", "q.tsq", "-out", "r.tsr")
+        r.writeHead(200, { "content-type": "application/timestamp-reply" }).end(readFileSync(at("r.tsr")))
+      })
+    })
+    await new Promise((ok) => authority.listen(0, "127.0.0.1", ok))
+    const doc = await open("report.pdf")
+    await run("sign.timestamp", { doc, path: at("stamped.pdf"), url: `http://127.0.0.1:${authority.address().port}/` })
+    authority.close()
+    check(at("stamped.pdf"))
+    const [s] = await run("sign.list", { doc })
+    assert.equal(s.time_source, "timestamp")
+    assert.equal(s.signer, "Test Timestamp Authority")
+    assert.ok(s.covers_whole_file)
+    assert.notEqual(s.status, "invalid")
   })
   await test("PDF/A is refused rather than faked when fonts are missing", async () => {
     const doc = await open("report.pdf")

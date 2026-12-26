@@ -54,6 +54,12 @@ struct Sign {
     appearance: Option<Appearance>,
 }
 #[derive(Deserialize)]
+struct Stamp {
+    doc: u32,
+    path: PathBuf,
+    url: String,
+}
+#[derive(Deserialize)]
 struct Field {
     doc: u32,
     field: String,
@@ -107,6 +113,12 @@ pub fn register(r: &mut Registry) {
         app.store.put(STORE, &list)
     });
     r.json("sign.apply", sign);
+    r.json("sign.timestamp", |app, a: Stamp| {
+        let s = app.session(a.doc)?;
+        s.require(Permission::Modify)?;
+        let bytes = s.work(|w| feiye_security::timestamp_document(w, &a.url))?;
+        store_signed(&s, a.path, bytes)
+    });
     r.json("sign.list", |app, a: Doc| {
         // Signatures cover the file as stored, so check exactly that form.
         let (bytes, password) = app.session(a.doc)?.work(|w| match w.security().map(|s| s.password.clone()) {
@@ -206,9 +218,14 @@ fn sign(app: &Arc<App>, a: Sign) -> Result<State> {
         ..Default::default()
     };
     let bytes = s.work(|w| feiye_security::sign(w, signer.as_ref(), &options))?;
-    write_atomic(&a.path, &bytes)?;
-    let name = a.path.file_name().map_or_else(|| a.path.display().to_string(), |n| n.to_string_lossy().into_owned());
-    s.adopt(Origin { path: Some(a.path), name }, bytes)?;
+    store_signed(&s, a.path, bytes)
+}
+
+/// Writes the signed file and carries on with it.
+fn store_signed(s: &Session, path: PathBuf, bytes: Vec<u8>) -> Result<State> {
+    write_atomic(&path, &bytes)?;
+    let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+    s.adopt(Origin { path: Some(path), name }, bytes)?;
     Ok(s.state())
 }
 

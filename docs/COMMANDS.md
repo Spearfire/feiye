@@ -42,7 +42,7 @@ annot.flatten {doc, pages?, forms?:bool=false}     -> count
 annot.export  {doc, path, format:"xfdf"|"fdf"}     -> count
 annot.import  {doc, path}                          -> count (xfdf or fdf, by content)
 annot.summary {doc, path, format:"pdf"|"html"|"txt"|"csv", sort:"page"|"author"|"date"|"kind"}
-annot.stamps  {}                                   -> { id, label, category:"standard"|"sign"|"dynamic", color }[]
+annot.stamps  {}                                   -> { id, label, category:"standard"|"sign"|"dynamic", color, svg }[]
 annot.save_attachment {doc, id, path}
 ```
 
@@ -107,6 +107,7 @@ sign.create_identity {name,organization?,unit?,email?,country?,path (.p12),passw
 sign.add_identity {path,password} -> identity (path remembered, password never stored) ; sign.forget_identity {id}
 sign.apply {doc, identity:id, password?, path (output file), page?, rect?, field?, reason?, location?, contact?,
   certify?:1|2|3, timestamp_url?, lock?:bool, appearance?:{show_name,show_date,show_reason,show_location,show_dn,show_labels:bool,image_path?,image_data?}} -> State
+sign.timestamp {doc, path (output file), url} -> State   (document timestamp, RFC 3161; sends only a checksum)
 sign.list {doc} -> Signature[]
   Signature = {field,page?,rect?,signer,issuer,email,time,time_source:"timestamp"|"claimed",reason,location,certified?:1|2|3,
    status:"valid"|"unknown"|"invalid", trust:"trusted"|"self_signed"|"untrusted"|"expired"|"revoked", covers_whole_file:bool, changes:string[], message, algorithm, chain:{subject,issuer,from,to}[]}
@@ -122,6 +123,7 @@ sanitize.inspect {doc} -> {id,label,count,detail}[] ; sanitize.apply {doc,items:
 export.images {doc,dir,name (pattern with {name} {page}),format:"png"|"jpg"|"tiff"|"webp"|"bmp",pages?,dpi?=150,color?:"rgb"|"gray"|"mono",
    quality?=85,multipage?:bool (tiff),transparent?:bool (png/webp),annotations?=true,job?} -> string[]
 export.file {doc,path,format:"txt"|"html"|"docx"|"rtf"|"md"|"csv"|"svg"|"pdf_image"|"pdf_17"|"pdfa2b",pages?,options?:{dpi?,layout?:bool,page_breaks?:bool},job?} -> string[]
+export.pdf {doc,path,pages?,version?:"1.4"|"1.5"|"1.6"|"1.7"|"2.0" (default: as is),flatten?,sanitize?,reduce?:bool,protect?:the fields of security.set,job?} -> string[]   (a new file; the open document stays as it is)
 export.extract_images {doc,dir,pages?,min_size?=16,job?} -> string[]
 optimize.audit {doc} -> {category,bytes}[] ; optimize.run {doc,preset?:"light"|"balanced"|"strong",image_dpi?,image_quality?,gray?,remove_thumbnails?,remove_unused?,flatten_forms?,job?} -> {before,after}
 create.from_images {paths,page?:"image"|"a4"|"letter",orientation?:"auto"|"portrait"|"landscape",margin?=0,fit?:"fit"|"fill"|"actual"} -> State
@@ -135,7 +137,7 @@ print.printers {} -> {id,name,default,status,location}[]     (the last entry is 
 print.capabilities {printer} -> {papers:{id,name,width,height,margins:[t,r,b,l]}[] (points),bins:{id,name}[],duplex,color,collate,max_copies,dpis:number[],default_paper,default_dpi}
 PrintSettings = {printer,copies=1,collate=true,color:"color"|"gray"|"mono"="color",save_ink:"off"|"low"|"medium"|"high"="off",keep_text_dark=true,
   pages?:number[],subset:"all"|"odd"|"even"="all",reverse=false,
-  layout:{type:"size",mode:"fit"|"actual"|"shrink"|"custom",scale?=100,paper_from_pdf?=false}
+  layout:{type:"size",mode:"fit"|"fill"|"actual"|"shrink"|"custom",scale?=100,paper_from_pdf?=false}
        | {type:"poster",scale=100,overlap=0.36 (pt->points: 0.005in),cut_marks=false,labels=false,only_large=false}
        | {type:"multiple",cols=2,rows=1,order:"horizontal"|"horizontal_reversed"|"vertical"|"vertical_reversed"="horizontal",border=false,gap=0}
        | {type:"booklet",subset:"both"|"front"|"back"="both",binding:"left"|"right"|"left_tall"|"right_tall"="left",from?,to?},

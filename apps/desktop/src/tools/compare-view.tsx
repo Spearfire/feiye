@@ -26,7 +26,7 @@ export function CompareView({ tab }: { tab: Tab }) {
       {!ready && <EmptyNote>Choose what to compare in the panel on the right. Differences appear here side by side.</EmptyNote>}
       {ready && width > 0 && (
         <>
-          <header className="bg-desk/90 sticky top-0 z-10 grid grid-cols-2 gap-6 px-6 py-3 text-center text-[13px] font-medium backdrop-blur-sm">
+          <header className="bg-desk/90 sticky top-0 z-10 grid grid-cols-2 gap-6 px-6 py-3 text-center text-xs/relaxed font-medium backdrop-blur-sm">
             <span className="truncate">{other.doc.name}</span><span className="truncate">{tab.doc.name}</span>
           </header>
           {result.data.pages.map((p, i) => <Pair key={i} pair={p} a={other} b={tab} column={column} />)}

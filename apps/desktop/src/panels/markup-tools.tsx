@@ -6,34 +6,33 @@ import {
 import { useEffect, useState } from "react"
 import { Check as CheckBox, Choice, IconButton, NumberInput, Row, Section } from "@/components/parts"
 import { Button } from "@/components/ui/button"
+import { FieldDescription } from "@/components/ui/field"
+import { Toggle } from "@/components/ui/toggle"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { byId, openDialog, pickTool } from "@/lib/actions"
 import { attempt, IMAGES, setPrefs } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import { set, useStore, type Tab, type Tool } from "@/lib/store"
-import { cn } from "@/lib/utils"
 import { imageAspect, loadSignatures, removeSignature, useSignature, type SavedSignature } from "@/tools/signatures"
 import { StyleEditor } from "./style-editor"
 
 export type ToolItem = [Tool, string, LucideIcon]
 /** Even grid of tools; every cell is the same size in every panel. */
-export function ToolGrid({ items }: { items: ToolItem[] }) {
+export function ToolGrid({ items, columns = 4 }: { items: ToolItem[]; columns?: number }) {
   const tool = useStore((s) => s.tool)
   return (
-    <div className="grid grid-cols-4 gap-1.5">
+    <ToggleGroup type="single" variant="outline" spacing={1.5} className="grid w-full" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: 6 }}
+      value={tool} onValueChange={(t) => pickTool((t || tool) as Tool)}>
       {items.map(([t, label, Icon]) => {
         const letter = byId[`tool.${t}`]?.letter
         return (
-          <button key={t} aria-pressed={tool === t} title={letter ? `${label} (${letter.toUpperCase()})` : label} onClick={() => pickTool(t)}
-            className={cn(
-              "flex h-15 flex-col items-center justify-center gap-1.5 rounded-md border text-[11px] leading-none outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              tool === t ? "border-primary bg-primary/12 text-primary" : "hover:bg-accent",
-            )}>
-            <Icon className="size-4" />
-            <span className="max-w-full truncate px-0.5">{label}</span>
-          </button>
+          <ToggleGroupItem key={t} value={t} title={letter ? `${label} (${letter.toUpperCase()})` : label} className="h-14 w-full flex-col gap-1.5 px-0.5 text-[0.625rem]">
+            <Icon />
+            <span className="max-w-full truncate">{label}</span>
+          </ToggleGroupItem>
         )
       })}
-    </div>
+    </ToggleGroup>
   )
 }
 function Sticky() {
@@ -64,7 +63,7 @@ export function CommentTools({ tab }: { tab: Tab }) {
   )
 }
 
-interface StampInfo { id: string; label: string; category: string; color: string }
+interface StampInfo { id: string; label: string; category: string; svg: string }
 function Stamps() {
   const [stamps, setStamps] = useState<StampInfo[]>([])
   const [category, setCategory] = useState("standard")
@@ -78,15 +77,15 @@ function Stamps() {
   return (
     <Section title="Stamps" action={<IconButton icon={ImagePlus} label="Stamp from an image" className="-mr-1.5" onClick={() => void custom()} />}>
       <Choice label="Stamp set" value={category} onChange={setCategory} options={[["standard", "Standard"], ["sign", "Sign here"], ["dynamic", "With name and date"]]} />
-      <div className="grid grid-cols-2 gap-1.5">
+      <ToggleGroup type="single" variant="outline" className="grid w-full grid-cols-2" style={{ gap: 6 }} value={tool === "stamp" ? (pending?.stamp ?? "") : ""}
+        onValueChange={(stamp) => set(stamp ? { tool: "stamp", pending: { stamp } } : { tool: "select", pending: null })}>
         {stamps.filter((s) => s.category === category).map((s) => (
-          <button key={s.id} aria-pressed={tool === "stamp" && pending?.stamp === s.id} onClick={() => set({ tool: "stamp", pending: { stamp: s.id } })}
-            className="hover:bg-accent aria-pressed:ring-ring h-9 rounded-md border-2 px-1 text-[11px] leading-[1.1] font-bold text-balance uppercase outline-none focus-visible:ring-2 aria-pressed:ring-2"
-            style={{ color: s.color, borderColor: s.color }}>
-            {s.label}
-          </button>
+          // The picture is the stamp's real artwork on paper white, so what you pick is what you place.
+          <ToggleGroupItem key={s.id} value={s.id} aria-label={s.label} title={s.label} className="h-12 w-full bg-white! p-2 hover:bg-neutral-100! data-[state=on]:ring-2 data-[state=on]:ring-ring">
+            <img src={`data:image/svg+xml,${encodeURIComponent(s.svg)}`} alt="" draggable={false} className="max-h-full max-w-full" />
+          </ToggleGroupItem>
         ))}
-      </div>
+      </ToggleGroup>
     </Section>
   )
 }
@@ -110,15 +109,14 @@ export function SignTools({ tab }: { tab: Tab }) {
         {!saved.length && <Button variant="outline" className="h-16" onClick={() => openDialog({ kind: "sign-pad" })}><Signature />Add your signature</Button>}
         {saved.map((s) => (
           <div key={s.id} className="group relative">
-            <button onClick={() => useSignature(s)} aria-label={`Place ${s.kind}`} aria-pressed={pending?.image_data === s.image}
-              className="hover:border-primary aria-pressed:border-primary aria-pressed:ring-primary grid h-16 w-full place-items-center rounded-md border bg-white p-2 outline-none focus-visible:ring-2 aria-pressed:ring-1">
+            <Toggle variant="outline" pressed={pending?.image_data === s.image} onPressedChange={() => useSignature(s)} aria-label={`Place ${s.kind}`} className="h-16 w-full bg-white! p-2 data-[state=on]:ring-2 data-[state=on]:ring-ring">
               <img src={`data:image/png;base64,${s.image}`} alt="" className="max-h-full max-w-full object-contain" />
-            </button>
-            <IconButton icon={Trash2} label="Remove" className="absolute top-1 right-1 bg-white text-black opacity-0 group-hover:opacity-100" onClick={() => void removeSignature(s.id).then(setSaved)} />
+            </Toggle>
+            <IconButton icon={Trash2} label="Remove" variant="secondary" className="absolute top-1 right-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100" onClick={() => void removeSignature(s.id).then(setSaved)} />
           </div>
         ))}
-        <p className="text-muted-foreground text-xs text-pretty">Pictures of signatures show intent but prove nothing. For a tamper-evident signature, use a certificate.</p>
-        <Button variant="outline" size="sm" onClick={() => openDialog({ kind: "sign" })}><PenLine />Sign with a certificate</Button>
+        <FieldDescription>Pictures of signatures show intent but prove nothing. For a tamper-evident signature, use a certificate.</FieldDescription>
+        <Button variant="outline" onClick={() => openDialog({ kind: "sign" })}><PenLine />Sign with a certificate</Button>
       </Section>
     </>
   )
@@ -133,7 +131,7 @@ export function MeasureTools({ tab }: { tab: Tab }) {
   return (
     <>
       <Section title="Measure">
-        <div className="[&>div]:grid-cols-3"><ToolGrid items={[["distance", "Distance", MoveHorizontal], ["perimeter", "Perimeter", Spline], ["area", "Area", SquareDashed]]} /></div>
+        <ToolGrid columns={3} items={[["distance", "Distance", MoveHorizontal], ["perimeter", "Perimeter", Spline], ["area", "Area", SquareDashed]]} />
         <Sticky />
       </Section>
       <Section title="Scale">

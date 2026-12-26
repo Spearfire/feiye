@@ -13,7 +13,7 @@ const RIGHT: [RightPanel, LucideIcon][] = [
   ["comment", MessageSquarePlus], ["sign", PenLine], ["edit", SquarePen], ["pages", LayoutGrid], ["form", TextCursorInput],
   ["redact", SquareDashedMousePointer], ["measure", Ruler], ["protect", ShieldCheck], ["export", FileOutput], ["compare", GitCompareArrows],
 ]
-const rail = "bg-background flex w-[var(--rail)] shrink-0 flex-col items-center gap-1 overflow-y-auto py-2 [scrollbar-width:none]"
+const rail = "bg-sidebar flex w-[var(--rail)] shrink-0 flex-col items-center gap-1 overflow-y-auto py-2 [scrollbar-width:none]"
 
 export function LeftRail() {
   const open = useStore((s) => s.prefs.left)

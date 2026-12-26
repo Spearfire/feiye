@@ -187,6 +187,10 @@ impl Desk {
             log::warn!("printers: {e}");
             vec![]
         });
+        // Windows' own PDF printer turns pages into pictures on a fixed paper size. Ours keeps text,
+        // links and the page size, so it takes that printer's place.
+        let theirs = |p: &Printer| p.name.eq_ignore_ascii_case("Microsoft Print to PDF");
+        list.retain(|p| !theirs(p));
         list.push(Printer {
             id: PDF_PRINTER.into(),
             name: "Save as PDF".into(),

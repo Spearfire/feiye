@@ -13,6 +13,7 @@ use feiye_core::{Error, Result};
 use feiye_doc::lopdf::Document;
 use feiye_doc::{structure as st, WorkingDoc};
 use feiye_render::RenderDoc;
+use feiye_security::protect;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -49,6 +50,23 @@ struct File {
     format: Format,
     pages: Pages,
     options: Option<export::Options>,
+    job: Option<String>,
+}
+/// A new PDF made from this one. The open document stays as it is.
+#[derive(Deserialize)]
+struct Pdf {
+    doc: u32,
+    path: PathBuf,
+    pages: Pages,
+    /// "1.4" to "2.0"; the document's own version without it.
+    version: Option<String>,
+    #[serde(default)]
+    flatten: bool,
+    #[serde(default)]
+    sanitize: bool,
+    #[serde(default)]
+    reduce: bool,
+    protect: Option<protect::Request>,
     job: Option<String>,
 }
 #[derive(Deserialize)]
@@ -110,6 +128,7 @@ struct Compare {
 pub fn register(r: &mut Registry) {
     r.json("export.images", images);
     r.json("export.file", file);
+    r.json("export.pdf", pdf);
     r.json("export.extract_images", extract);
     r.json("optimize.audit", |app, a: Doc| {
         app.session(a.doc)?.work(|w| {
@@ -191,6 +210,61 @@ fn file(app: &Arc<App>, a: File) -> Result<Vec<PathBuf>> {
     let source = export::Source { engine: &app.engine, view: &view, doc: &doc, name: &name };
     let options = a.options.unwrap_or_default();
     export::export_file(&source, &a.path, a.format, &pages, &options, &track(app, &a.job))
+}
+
+/// What nobody sees while reading. Comments, links and the text layer of scans stay.
+const HIDDEN: [&str; 7] = ["metadata", "attachments", "scripts", "hidden_layers", "thumbnails", "private_data", "old_revisions"];
+const VERSIONS: [&str; 5] = ["1.4", "1.5", "1.6", "1.7", "2.0"];
+
+fn pdf(app: &Arc<App>, a: Pdf) -> Result<Vec<PathBuf>> {
+    let s = app.session(a.doc)?;
+    // The copy leaves without the original's protection, which is the owner's decision.
+    s.require(Permission::Owner)?;
+    let progress = track(app, &a.job);
+    progress(0, 1)?;
+    let (mut doc, bytes) = s.work(|w| Ok((w.doc()?.clone(), w.bytes())))?;
+    let pages = chosen(a.pages, st::pages(&doc).len())?;
+    let version = a.version.as_deref().filter(|v| *v != doc.version);
+    if version.is_some_and(|v| !VERSIONS.contains(&v)) {
+        return Err(Error::Invalid("Choose a PDF version from 1.4 to 2.0.".into()));
+    }
+    let all = pages.len() == st::pages(&doc).len();
+    let mut scratch = WorkingDoc::open(bytes.to_vec(), None)?;
+    // Untouched bytes keep signatures valid. Without signatures, earlier versions stay behind.
+    let mut out = if st::is_signed(&doc) { bytes.to_vec() } else { scratch.export(feiye_doc::SaveStyle::Compact)? };
+    if a.flatten {
+        scratch.edit("Flatten", |tx| {
+            feiye_forms::flatten(tx, None)?;
+            feiye_annot::flatten(tx, None, true).map(|_| ())
+        })?;
+    }
+    if a.sanitize {
+        let items: Vec<String> = HIDDEN.map(String::from).to_vec();
+        feiye_redact::sanitize::apply(&mut scratch, &app.engine, &items)?;
+    }
+    if a.flatten || a.sanitize {
+        doc = scratch.doc()?.clone();
+        out = scratch.export(feiye_doc::SaveStyle::Compact)?;
+    }
+    if !all {
+        feiye_convert::keep_pages(&mut doc, &pages)?;
+    }
+    if a.reduce {
+        out = optimize::run(&app.engine, doc.clone(), &optimize::Settings::from(optimize::Preset::default()), &progress)?;
+        doc = WorkingDoc::open(out.clone(), None)?.doc()?.clone();
+    }
+    if !all && !a.reduce || version.is_some() {
+        let v = version.map_or_else(|| doc.version.clone(), String::from);
+        out = feiye_convert::write_version(&mut doc, &v)?;
+    }
+    if let Some(p) = a.protect {
+        let mut w = WorkingDoc::open(out, None)?;
+        protect::set(&mut w, p)?;
+        out = protect::seal(&mut w, feiye_doc::SaveStyle::Compact)?;
+    }
+    crate::write_atomic(&a.path, &out)?;
+    progress(1, 1)?;
+    Ok(vec![a.path])
 }
 
 fn extract(app: &Arc<App>, a: Extract) -> Result<Vec<PathBuf>> {

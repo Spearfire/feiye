@@ -15,7 +15,7 @@ const PANELS: Record<Id, (p: { tab: Tab }) => React.ReactNode> = {
 export function LeftPanel({ tab, panel }: { tab: Tab; panel: Id }) {
   const Body = PANELS[panel]
   return (
-    <aside data-panel="left" aria-label={byId[`panel.${panel}`].label} className="bg-background flex w-[var(--panel)] shrink-0 flex-col border-r">
+    <aside data-panel="left" aria-label={byId[`panel.${panel}`].label} className="bg-sidebar flex w-[var(--panel)] shrink-0 flex-col border-r">
       <PanelHeader title={byId[`panel.${panel}`].label} onClose={() => toggleLeft(panel)} />
       <Body key={tab.id} tab={tab} />
     </aside>
@@ -23,8 +23,8 @@ export function LeftPanel({ tab, panel }: { tab: Tab; panel: Id }) {
 }
 export function PanelHeader({ title, onClose }: { title: string; onClose: () => void }) {
   return (
-    <header className="flex h-[var(--bar)] shrink-0 items-center justify-between border-b pr-1.5 pl-4">
-      <h2 className="text-[13px] font-semibold">{title}</h2>
+    <header className="flex h-[var(--tools)] shrink-0 items-center justify-between border-b pr-1.5 pl-4">
+      <h2 className="text-xs font-medium">{title}</h2>
       <IconButton icon={X} label="Close panel" onClick={onClose} />
     </header>
   )

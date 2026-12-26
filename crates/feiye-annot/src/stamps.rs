@@ -21,10 +21,10 @@ pub struct StampInfo {
     pub(crate) sub: &'static str,
 }
 
-const GREEN: &str = "#15803d";
-const RED: &str = "#b91c1c";
-const BLUE: &str = "#1d4ed8";
-const AMBER: &str = "#b45309";
+const GREEN: &str = "#166534";
+const RED: &str = "#b3261e";
+const BLUE: &str = "#1e4594";
+const AMBER: &str = "#a34410";
 
 const fn s(id: &'static str, label: &'static str, category: Category, color: &'static str, sub: &'static str) -> StampInfo {
     StampInfo { id, label, category, color, sub }
@@ -66,6 +66,12 @@ const STAMPS: [StampInfo; 28] = [
 
 pub fn list() -> &'static [StampInfo] {
     &STAMPS
+}
+
+/// A stamp as the picker shows it.
+pub fn preview(s: &StampInfo) -> String {
+    let sub = s.sub.replace("{author}", "Name").replace("{time}", "12:00").replace("{date}", "2030-01-31");
+    crate::appearance::label_svg(&crate::appearance::Label { id: s.id.into(), text: s.label.into(), sub }, s.color)
 }
 
 /// Finds a built-in stamp, including under the names Acrobat gives its own files.

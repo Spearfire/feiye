@@ -52,7 +52,7 @@ export function SelectionMenu({ tab, page, t, text }: { tab: Tab; page: number; 
       onPointerDown={(e) => e.stopPropagation()}
     >
       {items.map((i) => (
-        <Button key={i.label} variant="ghost" size="icon-sm" title={i.label} aria-label={i.label} onClick={() => void i.run()}>
+        <Button key={i.label} variant="ghost" size="icon" title={i.label} aria-label={i.label} onClick={() => void i.run()}>
           <i.icon />
         </Button>
       ))}

@@ -11,7 +11,7 @@ const PANELS: Record<Id, (p: { tab: Tab }) => React.ReactNode> = {
 export function RightPanel({ tab, panel }: { tab: Tab; panel: Id }) {
   const Body = PANELS[panel]
   return (
-    <aside data-panel="right" aria-label={byId[`open.${panel}`].label} className="bg-background flex w-[var(--panel)] shrink-0 flex-col border-l">
+    <aside data-panel="right" aria-label={byId[`open.${panel}`].label} className="bg-sidebar flex w-[var(--panel)] shrink-0 flex-col border-l">
       <PanelHeader title={byId[`open.${panel}`].label} onClose={() => toggleRight(panel)} />
       <div className="min-h-0 flex-1 overflow-y-auto"><Body tab={tab} /></div>
     </aside>

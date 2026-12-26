@@ -1,6 +1,8 @@
-import { CaseSensitive, ChevronDown, ChevronUp, Regex, WholeWord, X } from "lucide-react"
+import { CaseSensitive, ChevronDown, ChevronUp, Regex, Search, WholeWord, X } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
-import { EmptyNote, IconButton, TextInput } from "@/components/parts"
+import { EmptyNote, IconButton } from "@/components/parts"
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
+import { Item } from "@/components/ui/item"
 import { Progress } from "@/components/ui/progress"
 import { clearSearch, show, startSearch, stepHit } from "@/lib/search"
 import type { Tab } from "@/lib/store"
@@ -26,8 +28,9 @@ export function SearchPanel({ tab }: { tab: Tab }) {
   return (
     <>
       <div className="grid gap-2 border-b p-3">
-        <div className="relative">
-          <TextInput id="find" ref={input} placeholder="Find in document" value={text} className="pr-8" onChange={(e) => setText(e.target.value)}
+        <InputGroup>
+          <InputGroupAddon><Search /></InputGroupAddon>
+          <InputGroupInput id="find" ref={input} placeholder="Find in document" value={text} onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 if (text !== s.text) void startSearch({ text })
@@ -35,12 +38,8 @@ export function SearchPanel({ tab }: { tab: Tab }) {
               }
               if (e.key === "Escape") clearSearch()
             }} />
-          {text && (
-            <button aria-label="Clear search" className="text-muted-foreground hover:text-foreground absolute inset-y-0 right-2" onClick={() => (setText(""), clearSearch())}>
-              <X className="size-4" />
-            </button>
-          )}
-        </div>
+          {text && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-xs" aria-label="Clear search" onClick={() => (setText(""), clearSearch())}><X /></InputGroupButton></InputGroupAddon>}
+        </InputGroup>
         <div className="flex items-center justify-between">
           <div className="flex gap-0.5">
             <IconButton icon={CaseSensitive} label="Match case" pressed={s.match_case} onClick={() => toggle("match_case")} />
@@ -55,7 +54,7 @@ export function SearchPanel({ tab }: { tab: Tab }) {
             <IconButton icon={ChevronDown} label="Next result" keys="F3" disabled={!s.hits.length} onClick={() => stepHit(1)} />
           </div>
         </div>
-        {s.running && tab.doc.page_count > 25 && <Progress className="h-1" value={(s.done / tab.doc.page_count) * 100} />}
+        {s.running && tab.doc.page_count > 25 && <Progress value={(s.done / tab.doc.page_count) * 100} />}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-1.5" onScroll={(e) => {
         const el = e.currentTarget
@@ -67,12 +66,15 @@ export function SearchPanel({ tab }: { tab: Tab }) {
           return (
             <div key={i}>
               {header && <h3 className="text-muted-foreground px-2.5 pt-3 pb-1 text-xs font-medium">Page {h.page + 1}</h3>}
-              <button onClick={() => show(i)} aria-current={i === s.current}
-                className={cn("hover:bg-accent w-full rounded-md px-2.5 py-1.5 text-left text-[13px] leading-snug break-words", i === s.current && "bg-accent")}>
+              <Item asChild size="xs" className={cn("hover:bg-muted", i === s.current && "bg-muted")}>
+              <button onClick={() => show(i)} aria-current={i === s.current}>
+                <span className="min-w-0 text-left leading-snug break-words">
                 <span className="text-muted-foreground">{h.before}</span>
                 <mark className="bg-yellow-200 text-black">{h.text}</mark>
                 <span className="text-muted-foreground">{h.after}</span>
+                </span>
               </button>
+              </Item>
             </div>
           )
         })}

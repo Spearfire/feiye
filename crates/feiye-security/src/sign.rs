@@ -55,7 +55,7 @@ pub fn sign(w: &mut WorkingDoc, signer: &dyn Signer, o: &Options) -> Result<Vec<
         if !out.starts_with(&base) && st::is_signed(work.doc()?) {
             return Err(Error::Signature("This file is damaged. Signing it would break the signatures it already has.".into()));
         }
-        match fill(&mut out, room, signer, o)? {
+        match fill(&mut out, room, |a, b| signature(signer, o, a, b))? {
             Ok(()) => {
                 check_result(&out, password.as_deref(), &field)?;
                 return Ok(out);
@@ -228,9 +228,58 @@ fn placeholder(room: usize) -> Dictionary {
         "Contents" => Object::String(vec![0; room], StringFormat::Hexadecimal) }
 }
 
-/// Hashes the file around the placeholder and puts the signature in it.
+/// The CMS message for the file around the placeholder.
+fn signature(signer: &dyn Signer, o: &Options, before: &[u8], after: &[u8]) -> Result<Vec<u8>> {
+    let kind = KeyKind::of(signer.certificate())
+        .ok_or_else(|| Error::Unsupported("Feiye can sign with RSA, P-256 and P-384 keys only.".into()))?;
+    let digest = kind.hash().digest(&[before, after]);
+    let fetch = |signature: &[u8]| timestamp::request(o.timestamp_url.as_deref().unwrap_or_default(), signature);
+    let stamp: Option<cms::Stamp> = o.timestamp_url.as_ref().map(|_| &fetch as cms::Stamp);
+    cms::sign(signer, &digest, o.format, stamp)
+}
+
+/// Adds a document timestamp (ISO 32000-2, 12.8.5): a timestamp authority confirms that this
+/// exact file existed now. It names no signer and needs no certificate.
+pub fn timestamp(w: &mut WorkingDoc, url: &str) -> Result<Vec<u8>> {
+    let password = w.security().map(|s| s.password.clone());
+    let base = protect::seal(w, SaveStyle::Incremental)?;
+    let mut work = WorkingDoc::open(base, password.as_deref())?;
+    if verify::certification(work.doc()?) == Some(1) {
+        return Err(Error::Signature("This document was certified with no changes allowed, so a timestamp cannot be added.".into()));
+    }
+    let mut room = 16 * 1024;
+    for _ in 0..3 {
+        let field = work.edit("Timestamp", |tx| {
+            let catalog = tx.catalog_id()?;
+            let form = tx.child(catalog, "AcroForm", dictionary! { "Fields" => Vec::<Object>::new() })?;
+            let known = fields::all(tx);
+            let name = (1..).map(|i| format!("Timestamp{i}")).find(|n| !known.contains_key(n)).unwrap_or_default();
+            let field = new_field(tx, form, &name, &Options::default())?;
+            let mut d = dictionary! { "Type" => "DocTimeStamp", "Filter" => "Adobe.PPKLite", "SubFilter" => "ETSI.RFC3161" };
+            for (k, v) in placeholder(room).iter() {
+                d.set(k.clone(), v.clone());
+            }
+            let value = tx.add(d);
+            tx.dict_mut(field)?.set("V", value);
+            tx.dict_mut(form)?.set("SigFlags", 3);
+            Ok(name)
+        })?;
+        let mut out = protect::seal(&mut work, SaveStyle::Incremental)?;
+        work.undo()?;
+        match fill(&mut out, room, |a, b| timestamp::request(url, &[a, b].concat()))? {
+            Ok(()) => {
+                check_result(&out, password.as_deref(), &field)?;
+                return Ok(out);
+            }
+            Err(needed) => room = needed + 1024,
+        }
+    }
+    Err(Error::Signature("The timestamp is too large.".into()))
+}
+
+/// Has `make` sign the file around the placeholder and puts the result in it.
 /// `Ok(Err(n))` when the signature needs `n` bytes.
-fn fill(out: &mut [u8], room: usize, signer: &dyn Signer, o: &Options) -> Result<std::result::Result<(), usize>> {
+fn fill(out: &mut [u8], room: usize, make: impl Fn(&[u8], &[u8]) -> Result<Vec<u8>>) -> Result<std::result::Result<(), usize>> {
     let lost = || Error::Signature("The signature could not be placed in the file.".into());
     // The exact bytes the writer produced for the two entries.
     let mut text = Vec::new();
@@ -250,12 +299,7 @@ fn fill(out: &mut [u8], room: usize, signer: &dyn Signer, o: &Options) -> Result
     }
     out[at + open..at + close].copy_from_slice(format!("{range:<width$}").as_bytes());
 
-    let kind = KeyKind::of(signer.certificate())
-        .ok_or_else(|| Error::Unsupported("Feiye can sign with RSA, P-256 and P-384 keys only.".into()))?;
-    let digest = kind.hash().digest(&[&out[..start], &out[end..]]);
-    let fetch = |signature: &[u8]| timestamp::request(o.timestamp_url.as_deref().unwrap_or_default(), signature);
-    let stamp: Option<cms::Stamp> = o.timestamp_url.as_ref().map(|_| &fetch as cms::Stamp);
-    let message = cms::sign(signer, &digest, o.format, stamp)?;
+    let message = make(&out[..start], &out[end..])?;
     if message.len() > room {
         return Ok(Err(message.len()));
     }
