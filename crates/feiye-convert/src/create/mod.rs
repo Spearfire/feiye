@@ -1,4 +1,4 @@
-//! New PDFs from pictures and text files.
+//! New PDFs from pictures.
 
 mod decode;
 pub(crate) use decode::pack;
@@ -9,10 +9,9 @@ use crate::pdfout;
 use decode::Embedded;
 use lopdf::{dictionary, Dictionary, Document, Object, Stream};
 use serde::Deserialize;
-use feiye_content::{append_to_page, Canvas, Font, Layer};
 use feiye_core::{Error, Matrix, Rect, Result};
-use feiye_doc::{structure as st, text, WorkingDoc};
-use std::path::{Path, PathBuf};
+use feiye_doc::{structure as st, text};
+use std::path::PathBuf;
 
 const A4: (f64, f64) = (595.28, 841.89);
 const LETTER: (f64, f64) = (612.0, 792.0);
@@ -169,114 +168,4 @@ fn compressed(d: Dictionary, data: Vec<u8>) -> Stream {
     let mut s = Stream::new(d, data);
     let _ = s.compress();
     s
-}
-
-/// Text files are read as UTF-8 or UTF-16 when they say or prove so, else as Windows-1252.
-fn decode_text(b: &[u8]) -> String {
-    let wide = |b: &[u8], f: fn([u8; 2]) -> u16| {
-        String::from_utf16_lossy(&b.chunks_exact(2).map(|c| f([c[0], c[1]])).collect::<Vec<_>>())
-    };
-    match b {
-        [0xEF, 0xBB, 0xBF, rest @ ..] => String::from_utf8_lossy(rest).into_owned(),
-        [0xFF, 0xFE, rest @ ..] => wide(rest, u16::from_le_bytes),
-        [0xFE, 0xFF, rest @ ..] => wide(rest, u16::from_be_bytes),
-        _ => match std::str::from_utf8(b) {
-            Ok(s) => s.to_string(),
-            Err(_) => {
-                const HIGH: [u16; 32] = [
-                    0x20AC, 0x81, 0x201A, 0x192, 0x201E, 0x2026, 0x2020, 0x2021, 0x2C6, 0x2030, 0x160, 0x2039, 0x152,
-                    0x8D, 0x17D, 0x8F, 0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x2DC, 0x2122,
-                    0x161, 0x203A, 0x153, 0x9D, 0x17E, 0x178,
-                ];
-                let one = |&c: &u8| match c {
-                    0x80..=0x9F => char::from_u32(HIGH[c as usize - 0x80] as u32).unwrap_or(' '),
-                    c => c as char,
-                };
-                b.iter().map(one).collect()
-            }
-        },
-    }
-}
-
-/// A4 pages with one-inch margins. Form feeds start new pages; tabs stop every eight characters.
-pub fn from_text(path: &Path, font: Font, size: f64) -> Result<Vec<u8>> {
-    const MAX_BYTES: u64 = 32 << 20;
-    if std::fs::metadata(path)?.len() > MAX_BYTES {
-        return Err(Error::Invalid("That text file is too large to turn into a PDF (32 MB at most).".into()));
-    }
-    let raw = std::fs::read(path)?;
-    if raw.iter().take(4096).filter(|b| **b == 0).count() > 0
-        && !raw.starts_with(&[0xFF, 0xFE])
-        && !raw.starts_with(&[0xFE, 0xFF])
-    {
-        return Err(Error::Invalid("This does not look like a text file.".into()));
-    }
-    let source = decode_text(&raw);
-    let size = size.clamp(4.0, 72.0);
-    let leading = size * 1.25;
-    let margin = 72.0;
-    let rows = (((A4.1 - 2.0 * margin) / leading).floor() as usize).max(1);
-    let mut pages: Vec<Vec<String>> = vec![];
-    for part in source.replace("\r\n", "\n").split('\u{c}') {
-        let mut lines: Vec<String> = vec![];
-        for line in part.split(['\n', '\r']) {
-            let line = expand_tabs(line);
-            if line.trim().is_empty() {
-                lines.push(String::new());
-            } else {
-                lines.extend(font.wrap(size, &line, A4.0 - 2.0 * margin));
-            }
-        }
-        while lines.len() > 1 && lines.last().is_some_and(String::is_empty) {
-            lines.pop();
-        }
-        pages.extend(lines.chunks(rows).map(<[String]>::to_vec));
-    }
-
-    let mut d = Document::with_version("1.7");
-    let tree = d.new_object_id();
-    let kids: Vec<Object> = pages
-        .iter()
-        .map(|_| {
-            d.add_object(dictionary! {
-            "Type" => "Page", "Parent" => tree, "Resources" => dictionary! {},
-            "MediaBox" => vec![0.into(), 0.into(), st::real(A4.0), st::real(A4.1)] })
-                .into()
-        })
-        .collect();
-    let blank = finish(&mut d, tree, kids, Some(&crate::files::stem(path)))?;
-    let mut w = WorkingDoc::open(blank, None)?;
-    w.edit("Text", |tx| {
-        for (id, lines) in st::pages(tx).into_iter().zip(&pages) {
-            let mut c = Canvas::new();
-            let mut y = A4.1 - margin - font.ascent() * size;
-            for l in lines {
-                if !l.is_empty() {
-                    c.text(font, size, [margin, y], l);
-                }
-                y -= leading;
-            }
-            if !c.is_empty() {
-                append_to_page(tx, id, c, Layer::Over)?;
-            }
-        }
-        Ok(())
-    })?;
-    w.export(feiye_doc::SaveStyle::Compact)
-}
-
-fn expand_tabs(line: &str) -> String {
-    let mut out = String::new();
-    let mut column = 0;
-    for c in line.chars() {
-        if c == '\t' {
-            let n = 8 - column % 8;
-            out.extend(std::iter::repeat_n(' ', n));
-            column += n;
-        } else if c >= ' ' {
-            out.push(c);
-            column += 1;
-        }
-    }
-    out
 }

@@ -20,6 +20,24 @@ fn layout(page: PageSize) -> ImagePages {
     ImagePages { page, orientation: Default::default(), margin: 0.0, fit: Default::default() }
 }
 
+fn page_saying(first: &str, second: &str) -> Vec<u8> {
+    use lopdf::{dictionary, Object, Stream};
+    let mut d = Document::with_version("1.7");
+    let tree = d.new_object_id();
+    let font = d.add_object(dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica" });
+    let text = format!("BT /F 11 Tf 14 TL 72 760 Td ({first}) Tj T* ({second}) Tj ET");
+    let content = d.add_object(Stream::new(Default::default(), text.into_bytes()));
+    let page = d.add_object(dictionary! {
+        "Type" => "Page", "Parent" => tree, "Contents" => content, "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+        "Resources" => dictionary! { "Font" => dictionary! { "F" => font } } });
+    d.set_object(tree, dictionary! { "Type" => "Pages", "Count" => 1, "Kids" => vec![Object::from(page)] });
+    let root = d.add_object(dictionary! { "Type" => "Catalog", "Pages" => tree });
+    d.trailer.set("Root", root);
+    let mut out = vec![];
+    d.save_to(&mut out).unwrap();
+    out
+}
+
 #[test]
 fn text_formats_keep_the_words() {
     let dir = Dir::new("text");
@@ -90,14 +108,9 @@ fn pictures_shrink_and_text_does_not_change() {
 }
 
 #[test]
-fn text_files_become_pages_and_differences_are_found() {
-    let dir = Dir::new("compare");
-    let make = |name: &str, text: &str| {
-        std::fs::write(dir.join(name), text).unwrap();
-        create::from_text(&dir.join(name), feiye_content::Font::SANS, 11.0).unwrap()
-    };
-    let one = make("a.txt", "The brown fox jumps over the lazy dog.\nSecond line stays.\n");
-    let two = make("b.txt", "The brown fox jumps over the sleepy dog.\nSecond line stays.\n");
+fn differences_are_found() {
+    let one = page_saying("The brown fox jumps over the lazy dog.", "Second line stays.");
+    let two = page_saying("The brown fox jumps over the sleepy dog.", "Second line stays.");
     let (da, db) = (Document::load_mem(&one).unwrap(), Document::load_mem(&two).unwrap());
     let geo = |d: &Document| st::pages(d).into_iter().map(|p| st::geometry(d, p)).collect::<Vec<_>>();
     let (va, vb, ga, gb) = (view(&one), view(&two), geo(&da), geo(&db));

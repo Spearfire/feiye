@@ -51,9 +51,6 @@ impl Registry {
             Err(Error::Pdf("Something in this file could not be processed.".into()))
         })
     }
-    pub(crate) fn names(&self) -> Vec<&'static str> {
-        self.handlers.keys().copied().collect()
-    }
 }
 
 fn parse<A: DeserializeOwned>(name: &str, v: Value) -> Result<A> {

@@ -11,7 +11,6 @@ feiye-doc.workspace = true
 feiye-content.workspace = true
 serde.workspace = true
 image.workspace = true
-flate2.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 base64 = "0.22"
 getrandom = { version = "0.4", features = ["sys_rng"] }

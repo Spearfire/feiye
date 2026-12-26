@@ -218,12 +218,6 @@ export const set = useStore.setState
 export const get = useStore.getState
 
 export const useTab = () => useStore((s) => s.tabs.find((t) => t.id === s.active) ?? null)
-/** Subscribe to part of the active tab without re-rendering for unrelated changes. */
-export const useTabPart = <T,>(pick: (t: Tab) => T): T | undefined =>
-  useStore((s) => {
-    const t = s.tabs.find((t) => t.id === s.active)
-    return t ? pick(t) : undefined
-  })
 export const activeTab = () => get().tabs.find((t) => t.id === get().active) ?? null
 export const tabById = (id: number) => get().tabs.find((t) => t.id === id) ?? null
 

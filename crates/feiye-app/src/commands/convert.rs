@@ -6,7 +6,6 @@ use super::document::Doc;
 use crate::session::State;
 use crate::{App, Job, Origin, Permission, Registry, Session};
 use serde::{Deserialize, Serialize};
-use feiye_content::{Family, Font};
 use feiye_convert::export::{self, Format};
 use feiye_convert::{compare, create, optimize, ImageColor, ImageExport, ImageFormat};
 use feiye_core::{Error, Result};
@@ -111,12 +110,6 @@ struct FromImages {
     fit: create::Fit,
 }
 #[derive(Deserialize)]
-struct FromText {
-    path: PathBuf,
-    font: Option<Font>,
-    size: Option<f64>,
-}
-#[derive(Deserialize)]
 struct Compare {
     a: u32,
     b: u32,
@@ -141,12 +134,6 @@ pub fn register(r: &mut Registry) {
         let o = create::ImagePages { page: a.page, orientation: a.orientation, margin: a.margin, fit: a.fit };
         let bytes = create::from_images(&a.paths, &o)?;
         open_new(app, a.paths.first(), bytes)
-    });
-    r.json("create.from_text", |app, a: FromText| {
-        // Plain text is usually aligned with spaces, which needs a fixed-width font.
-        let font = a.font.unwrap_or(Font { family: Family::Mono, ..Font::SANS });
-        let bytes = create::from_text(&a.path, font, a.size.unwrap_or(10.0))?;
-        open_new(app, Some(&a.path), bytes)
     });
     r.json("compare.run", run_compare);
 }

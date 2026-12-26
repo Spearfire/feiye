@@ -33,10 +33,6 @@ struct AddIdentity {
     password: String,
 }
 #[derive(Deserialize)]
-struct IdentityId {
-    id: String,
-}
-#[derive(Deserialize)]
 struct Sign {
     doc: u32,
     identity: String,
@@ -107,11 +103,6 @@ pub fn register(r: &mut Registry) {
         remember(app, &a.path, &a.password)
     });
     r.json("sign.add_identity", |app, a: AddIdentity| remember(app, &a.path, &a.password));
-    r.json("sign.forget_identity", |app, a: IdentityId| {
-        let mut list = known(app);
-        list.retain(|i| i.id != a.id);
-        app.store.put(STORE, &list)
-    });
     r.json("sign.apply", sign);
     r.json("sign.timestamp", |app, a: Stamp| {
         let s = app.session(a.doc)?;
@@ -335,7 +326,6 @@ mod tests {
         assert!(d.call("doc.state", json!({ "doc": doc }))["security"].is_null());
         d.call("doc.save", json!({ "doc": doc, "path": d.path("open.pdf") }));
         assert!(!holds(&d.read("open.pdf"), "/Encrypt"));
-        d.call("sign.forget_identity", json!({ "id": id["id"] }));
     }
 
     #[test]

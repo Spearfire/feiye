@@ -30,17 +30,6 @@ pub trait Shell: Send + Sync {
     /// Opens the system page where the user picks the default PDF program.
     fn choose_default_app(&self) -> Result<()>;
     fn font_dirs(&self) -> Vec<PathBuf>;
-    /// Whether the file carries the mark browsers and mail programs put on downloads.
-    fn is_download(&self, path: &Path) -> bool {
-        let mut stream = path.as_os_str().to_owned();
-        stream.push(":Zone.Identifier");
-        std::fs::read(stream).is_ok_and(|b| zone(&b).is_some_and(|z| z >= 3))
-    }
-}
-
-/// `ZoneId` of a mark-of-the-web: 3 is the internet, 4 is untrusted.
-fn zone(mark: &[u8]) -> Option<u32> {
-    String::from_utf8_lossy(mark).lines().find_map(|l| l.trim().strip_prefix("ZoneId=")?.trim().parse().ok())
 }
 
 /// A document can contain any string as a link, and the system would happily start programs or
@@ -81,11 +70,5 @@ mod tests {
         ] {
             assert!(check_url(bad).is_err(), "{bad}");
         }
-    }
-
-    #[test]
-    fn reads_the_download_mark() {
-        assert_eq!(zone(b"[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=about:internet\r\n"), Some(3));
-        assert_eq!(zone(b"nothing"), None);
     }
 }

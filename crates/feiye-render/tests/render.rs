@@ -71,23 +71,3 @@ fn rejects_garbage_and_makes_plain_copies() {
     let copy = open("report.pdf").plain_copy().unwrap();
     assert_eq!(engine().open(Arc::new(copy), None).unwrap().page_count(), 6);
 }
-
-/// Run with `--ignored --nocapture` and FEIYE_BIG_PDF=path to time a large file.
-#[test]
-#[ignore]
-fn timing() {
-    let b = Arc::new(std::fs::read(std::env::var("FEIYE_BIG_PDF").unwrap()).unwrap());
-    let e = engine();
-    let t = std::time::Instant::now();
-    let d = e.open(b, None).unwrap();
-    let sizes = d.page_sizes();
-    println!("open + {} page sizes: {:?}", sizes.len(), t.elapsed());
-    let t = std::time::Instant::now();
-    for i in 0..20 {
-        d.render(i, &RenderOptions { scale: 1.5, ..Default::default() }).unwrap();
-    }
-    println!("render one page: {:?}", t.elapsed() / 20);
-    let t = std::time::Instant::now();
-    d.search(&SearchQuery { text: "zebra".into(), ..Default::default() }, 0..d.page_count(), 10).unwrap();
-    println!("search all pages: {:?}", t.elapsed());
-}

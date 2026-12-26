@@ -12,5 +12,4 @@ feiye-content.workspace = true
 feiye-render.workspace = true
 serde.workspace = true
 image.workspace = true
-flate2.workspace = true
 getrandom = "0.4"

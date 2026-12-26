@@ -106,7 +106,7 @@ security.set {doc, open_password? ("" removes the one the document has; leaving 
 security.remove {doc}
 sign.identities {} -> {id,name,issuer,email,expires,source:"file"|"windows",path?,expired}[]
 sign.create_identity {name,organization?,unit?,email?,country?,path (.p12),password,bits?=2048,years?=5} -> identity
-sign.add_identity {path,password} -> identity (path remembered, password never stored) ; sign.forget_identity {id}
+sign.add_identity {path,password} -> identity (path remembered, password never stored)
 sign.apply {doc, identity:id, password?, path (output file), page?, rect?, field?, reason?, location?, contact?,
   certify?:1|2|3, timestamp_url?, lock?:bool, appearance?:{show_name,show_date,show_reason,show_location,show_dn,show_labels:bool,image_path?,image_data?}} -> State
 sign.timestamp {doc, path (output file), url} -> State   (document timestamp, RFC 3161; sends only a checksum)
@@ -129,7 +129,6 @@ export.pdf {doc,path,pages?,version?:"1.4"|"1.5"|"1.6"|"1.7"|"2.0" (default: as 
 export.extract_images {doc,dir,pages?,min_size?=16,job?} -> string[]
 optimize.audit {doc} -> {category,bytes}[] ; optimize.run {doc,preset?:"light"|"balanced"|"strong",image_dpi?,image_quality?,gray?,remove_thumbnails?,remove_unused?,flatten_forms?,job?} -> {before,after}
 create.from_images {paths,page?:"image"|"a4"|"letter",orientation?:"auto"|"portrait"|"landscape",margin?=0,fit?:"fit"|"fill"|"actual"} -> State
-create.from_text {path,font?,size?} -> State
 compare.run {a,b,mode:"text"|"visual",job?} -> {summary:{added,removed,changed,pages_added,pages_removed},pages:{a?:number,b?:number,changes:{kind:"added"|"removed"|"changed",a_rects:Rect[],b_rects:Rect[],a_text?,b_text?}[]}[]}
 ```
 

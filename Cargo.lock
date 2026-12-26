@@ -1335,7 +1335,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-annot"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -1351,7 +1351,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-app"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "feiye-annot",
  "feiye-content",
@@ -1374,7 +1374,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-content"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "feiye-core",
  "feiye-doc",
@@ -1388,7 +1388,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-convert"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "fax",
  "feiye-content",
@@ -1408,7 +1408,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-core"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "serde",
  "thiserror 2.0.24",
@@ -1416,12 +1416,11 @@ dependencies = [
 
 [[package]]
 name = "feiye-desktop"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "feiye-app",
  "feiye-core",
  "parking_lot",
- "serde",
  "serde_json",
  "tauri",
  "tauri-build",
@@ -1433,7 +1432,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-devserver"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "feiye-app",
  "serde_json",
@@ -1442,17 +1441,16 @@ dependencies = [
 
 [[package]]
 name = "feiye-doc"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "feiye-core",
  "lopdf",
  "memchr",
- "serde",
 ]
 
 [[package]]
 name = "feiye-edit"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "chrono",
  "feiye-content",
@@ -1468,7 +1466,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-forms"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "feiye-content",
  "feiye-core",
@@ -1482,7 +1480,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-platform"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "feiye-core",
  "serde",
@@ -1491,7 +1489,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-print"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "feiye-content",
  "feiye-core",
@@ -1505,13 +1503,12 @@ dependencies = [
 
 [[package]]
 name = "feiye-redact"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "feiye-content",
  "feiye-core",
  "feiye-doc",
  "feiye-render",
- "flate2",
  "getrandom 0.4.4",
  "image",
  "serde",
@@ -1519,7 +1516,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-render"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "feiye-core",
  "libloading",
@@ -1530,7 +1527,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-security"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "base64 0.22.1",
  "cbc",
@@ -1539,7 +1536,6 @@ dependencies = [
  "feiye-content",
  "feiye-core",
  "feiye-doc",
- "flate2",
  "getrandom 0.4.4",
  "hmac",
  "image",

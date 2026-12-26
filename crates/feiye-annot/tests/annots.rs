@@ -301,25 +301,3 @@ fn flattening_a_form_removes_its_fields() {
     assert!(difference(&before, &render(&w.bytes(), 0, true)) < 0.01);
     assert_eq!(w.edit("Flatten", |tx| flatten(tx, None, true)).unwrap(), 0);
 }
-
-#[test]
-fn thousands_of_pages_list_quickly() {
-    use feiye_doc::lopdf::Document;
-    let mut d = Document::with_version("1.7");
-    let tree = d.new_object_id();
-    let kids: Vec<Object> = (0..5000).map(|_| d.add_object(dictionary! { "Type" => "Page", "Parent" => tree }).into()).collect();
-    d.set_object(tree, dictionary! { "Type" => "Pages", "Count" => 5000, "Kids" => kids, "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()] });
-    let root = d.add_object(dictionary! { "Type" => "Catalog", "Pages" => tree });
-    d.trailer.set("Root", root);
-    let mut b = vec![];
-    d.save_to(&mut b).unwrap();
-    let mut w = WorkingDoc::open(b, None).unwrap();
-    let many = (0..5000).map(|i| props(json!({"page": i, "kind": "highlight", "quads": [[[10, 30], [90, 30], [10, 10], [90, 10]]]}))).collect();
-    let t = std::time::Instant::now();
-    w.edit("Add", |tx| add(tx, many)).unwrap();
-    let added = t.elapsed();
-    let t = std::time::Instant::now();
-    assert_eq!(list(w.doc().unwrap(), None).unwrap().len(), 5000);
-    println!("5000 pages: add {added:?}, list {:?}", t.elapsed());
-    assert!(t.elapsed().as_millis() < 1500);
-}

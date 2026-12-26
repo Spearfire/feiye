@@ -3,7 +3,7 @@
 use super::document::Doc;
 use crate::{App, Permission, Registry};
 use serde::{Deserialize, Serialize};
-use feiye_core::{PageGeometry, Rect, Result};
+use feiye_core::{PageGeometry, Result};
 use feiye_doc::structure as st;
 use feiye_render::{RenderOptions, SearchHit, SearchQuery, Tile};
 use std::sync::Arc;
@@ -78,10 +78,6 @@ pub fn register(r: &mut Registry) {
         let v = s.view();
         let parts: Result<Vec<String>> = a.ranges.iter().map(|&(p, from, to)| Ok(v.text(p)?.range_string(from, to))).collect();
         Ok(parts?.join("\n"))
-    });
-    r.json("text.rects", |app, a: RangeArg| {
-        let v = app.session(a.doc)?.view();
-        a.ranges.iter().map(|&(p, from, to)| Ok(v.text(p)?.range_rects(from, to))).collect::<Result<Vec<Vec<Rect>>>>()
     });
     r.json("search.pages", |app, a: SearchArg| -> Result<Vec<SearchHit>> {
         app.session(a.doc)?.view().search(&a.query, a.from..a.to, a.limit)

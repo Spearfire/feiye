@@ -18,11 +18,6 @@ export function loadText(doc: number, revision: number, page: number): Promise<P
   if (cache.size > MAX) cache.delete(cache.keys().next().value!)
   return p
 }
-export function textNow(doc: number, revision: number, page: number): PageText | null {
-  const hit = cache.get(`${doc}:${revision}:${page}`)
-  return hit && !(hit instanceof Promise) ? hit : null
-}
-
 const isBreak = (c: string) => c === "\r" || c === "\n"
 const isWord = (c: string) => /[\p{L}\p{N}_'’-]/u.test(c)
 

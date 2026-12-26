@@ -66,9 +66,6 @@ impl App {
     pub fn dispatch(self: &Arc<Self>, command: &str, args: Value) -> Result<Reply> {
         self.registry.call(self, command, args)
     }
-    pub fn command_names(&self) -> Vec<&'static str> {
-        self.registry.names()
-    }
 
     pub fn session(&self, id: u32) -> Result<Arc<Session>> {
         let s = self.sessions.read().get(&id).cloned();
