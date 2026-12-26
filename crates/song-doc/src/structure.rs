@@ -134,5 +134,9 @@ pub fn walk_tree<'a>(doc: &'a Document, root: &'a Dictionary, leaf: &str, f: &mu
 
 /// Whether the file holds at least one filled signature (then only incremental saves are safe).
 pub fn is_signed(doc: &Document) -> bool {
-    doc.objects.values().any(|o| as_dict(o).is_some_and(|d| d.has(b"ByteRange") && d.has(b"Contents")))
+    let signature = |d: &Dictionary| d.has(b"ByteRange") && d.has(b"Contents");
+    doc.objects.values().filter_map(as_dict).any(|d| {
+        // Some writers put the signature straight into its field.
+        signature(d) || d.get(b"V").ok().and_then(as_dict).is_some_and(signature)
+    })
 }

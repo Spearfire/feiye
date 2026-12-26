@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.pdf binary
+*.p12 binary
+*.der binary
+*.png binary
+*.ico binary
+*.icns binary

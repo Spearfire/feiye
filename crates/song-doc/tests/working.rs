@@ -139,3 +139,16 @@ fn encrypted_files_report_password_state_and_rights() {
         assert!(!w.bytes().windows(8).any(|b| b == b"/Encrypt"));
     }
 }
+
+#[test]
+fn signatures_are_noticed_wherever_they_are_stored() {
+    let sig = || dictionary! { "Type" => "Sig", "ByteRange" => vec![0.into(), 1.into()], "Contents" => Object::string_literal("x") };
+    for inline in [false, true] {
+        let mut w = WorkingDoc::open(sample(1, false), None).unwrap();
+        assert!(!st::is_signed(w.doc().unwrap()));
+        let mut d = Document::load_mem(&sample(1, false)).unwrap();
+        let v: Object = if inline { sig().into() } else { d.add_object(sig()).into() };
+        d.add_object(dictionary! { "FT" => "Sig", "V" => v });
+        assert!(st::is_signed(&d), "inline: {inline}");
+    }
+}
