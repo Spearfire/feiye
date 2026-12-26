@@ -7,3 +7,12 @@ license.workspace = true
 
 [dependencies]
 song-core.workspace = true
+song-doc.workspace = true
+song-content.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+roxmltree = "0.20"
+
+[dev-dependencies]
+song-render.workspace = true
+image.workspace = true

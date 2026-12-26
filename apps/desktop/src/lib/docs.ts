@@ -95,7 +95,7 @@ async function loadDetails(id: number) {
       ...(geometry && { geometry, exact: true }),
       annots: annots ?? [],
       fields: fields ?? [],
-      selected: t.selected.filter((s) => annots?.some((a) => a.id === s)),
+      selected: t.selected.filter((s) => annots?.some((a) => a.id === s) || fields?.some((f) => s === `field:${f.id}`)),
     }
   })
 }

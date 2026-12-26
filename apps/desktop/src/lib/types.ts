@@ -139,6 +139,8 @@ export interface Field {
 }
 
 export interface OutlineItem {
+  /** Sent back unchanged so the engine keeps details it does not expose. */
+  id?: string
   title: string
   page?: number | null
   y?: number | null

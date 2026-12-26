@@ -7,3 +7,14 @@ license.workspace = true
 
 [dependencies]
 song-core.workspace = true
+song-doc.workspace = true
+song-content.workspace = true
+lopdf.workspace = true
+serde.workspace = true
+regex.workspace = true
+image.workspace = true
+ttf-parser = "0.25"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[dev-dependencies]
+song-render.workspace = true

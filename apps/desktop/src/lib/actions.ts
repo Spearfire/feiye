@@ -44,7 +44,7 @@ export async function deleteSelected() {
   if (!t?.selected.length) return
   const fields = t.selected.filter((s) => s.startsWith("field:")).map((s) => s.slice(6))
   const content = t.selected.filter((s) => s.startsWith("content:")).map((s) => s.slice(8))
-  const annots = t.selected.filter((s) => !s.includes(":") && !t.annots?.find((a) => a.id === s)?.locked)
+  const annots = t.selected.filter((s) => !/^(field|content):/.test(s) && !t.annots?.find((a) => a.id === s)?.locked)
   patchTab(t.id, { selected: [] })
   if (fields.length) await change("form.delete", { ids: fields })
   if (content.length) {
