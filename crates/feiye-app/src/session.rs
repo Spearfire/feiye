@@ -111,7 +111,7 @@ impl Session {
         if w.revision() != before {
             let state = w.state();
             let text = state.text;
-            match self.engine.open_next(w.bytes(), &self.view(), text, move |page| state.look(page)) {
+            match self.engine.open_next(w.display_bytes(), &self.view(), text, move |page| state.look(page)) {
                 Ok(v) => *self.view.write() = Arc::new(v),
                 Err(e) => {
                     let _ = w.undo();

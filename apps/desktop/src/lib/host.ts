@@ -81,7 +81,10 @@ async function tauriHost(): Promise<Host> {
     },
     onClose(cb) {
       void win.onCloseRequested(async (e) => {
-        if (!(await cb())) e.preventDefault()
+        // Tells the window that somebody is dealing with it.
+        void invoke("closing").catch(() => {})
+        // A failure on the way must not leave a window that cannot be closed.
+        if (!(await cb().catch(() => true))) e.preventDefault()
       })
     },
     onDropFiles(cb) {

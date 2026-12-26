@@ -61,6 +61,79 @@ try {
     assert.equal(s.active, first)
     assert.equal(await page.getByTestId("viewer").count(), 1)
   })
+  await test("drawing on while the last edit is still under way", async () => {
+    await open("report.pdf")
+    await page.route("**/cmd/*", async (r) => {
+      if (/annot\.add|form\.create|redact\./.test(r.request().url())) await new Promise((f) => setTimeout(f, 300))
+      await r.continue()
+    })
+    const draw = async (panel, button, count) => {
+      await page.evaluate((right) => feiye.set({ prefs: { ...feiye.get().prefs, right, sticky: true } }), panel)
+      await page.locator("[data-panel]").getByRole("radio", { name: button }).first().click()
+      const p = await page.locator('main [data-page="0"]').first().boundingBox()
+      const v = await page.getByTestId("viewer").boundingBox()
+      for (let i = 0; i < 4; i++) await mouse([[p.x + 60 + i * 100, v.y + 60], [p.x + 140 + i * 100, v.y + 110]])
+      await page.waitForFunction(() => !document.querySelector("[data-testid=preview]"))
+      await settled()
+      assert.equal(await count(), 4, `${button} drew all four`)
+      for (let i = 0; i < 4; i++) await page.keyboard.press("Control+z"), await settled()
+      assert.equal(await count(), 0, `${button} undone`)
+    }
+    const annots = async () => ((await state()).annots ?? []).length - before
+    const before = ((await state()).annots ?? []).length
+    await draw("form", /^Text/, async () => ((await state()).fields ?? []).length)
+    await draw("measure", /^Distance/, annots)
+    await draw("redact", /^Mark area|^Mark$/, annots)
+    await page.unroute("**/cmd/*")
+    await page.evaluate(() => feiye.set({ tool: "select", prefs: { ...feiye.get().prefs, right: null, sticky: false } }))
+  })
+  await test("dragging a thumbnail moves its page", async () => {
+    await page.evaluate(() => feiye.set({ prefs: { ...feiye.get().prefs, left: "pages" } }))
+    await settled()
+    const id = (await state()).active
+    const texts = async () => Promise.all([0, 1, 2].map(async (p) => [...(await t.call("page.text", { doc: id, page: p })).text].slice(0, 9).join("")))
+    const was = await texts()
+    const thumb = (n) => page.locator("[data-panel] button, aside button").filter({ hasText: new RegExp(`^${n}$`) }).first().boundingBox()
+    const [a, c] = [await thumb(1), await thumb(3)]
+    await mouse([[a.x + a.width / 2, a.y + 80], [a.x + a.width / 2, a.y + 200], [c.x + c.width / 2, c.y + 20]])
+    await settled()
+    assert.deepEqual(await texts(), [was[1], was[0], was[2]])
+    await page.keyboard.press("Control+z")
+    await settled()
+    assert.deepEqual(await texts(), was)
+  })
+  await test("read mode has a way out", async () => {
+    await page.getByRole("button", { name: "Read mode" }).first().click()
+    const exit = page.getByRole("button", { name: "Exit read mode" })
+    const b = await exit.boundingBox()
+    near(b.x + b.width / 2, (await page.viewportSize()).width / 2, "on the centre line")
+    await exit.click()
+    assert.equal(await page.evaluate(() => feiye.get().reading), false)
+  })
+  await test("the window's buttons stay in reach while a dialog is open", async () => {
+    await page.keyboard.press("Control+,")
+    await page.getByRole("dialog").waitFor()
+    const hit = await page.evaluate(() => {
+      const b = document.querySelector("[data-window-buttons] [aria-label=Close]").getBoundingClientRect()
+      return !!document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest("[aria-label=Close]")
+    })
+    assert.ok(hit, "the click arrives at the close button")
+    await page.keyboard.press("Escape")
+  })
+  await test("a stamp takes over angle and opacity of the one before", async () => {
+    await page.evaluate(() => {
+      const { prefs } = feiye.get()
+      feiye.set({ prefs: { ...prefs, styles: { ...prefs.styles, stamp: { ...prefs.styles.stamp, rotation: 30, opacity: 0.5 } } }, tool: "stamp", pending: { stamp: "Approved", aspect: 3 } })
+    })
+    await page.keyboard.press("Home")
+    await settled()
+    const p = await page.locator('main [data-page="0"]').first().boundingBox()
+    await mouse([[p.x + 100, p.y + 150], [p.x + 300, p.y + 220]])
+    await settled()
+    const made = (await state()).annots.find((a) => a.kind === "stamp")
+    assert.equal(made.rotation, 30)
+    near(made.opacity, 0.5, "opacity", 0.01)
+  })
   await test("saving with redactions only marked asks first", async () => {
     await open("rotated.pdf")
     const id = (await state()).active

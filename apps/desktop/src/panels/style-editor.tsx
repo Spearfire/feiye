@@ -27,7 +27,8 @@ export function StyleEditor({ tab }: { tab: Tab }) {
   const prefs = useStore((s) => s.prefs)
   const chosen = tab.annots?.filter((a) => tab.selected.includes(a.id)) ?? []
   const one = chosen[0]
-  const kind = one?.kind ?? tool
+  // Signatures are stamps too, but should not lend their look to them.
+  const kind = one?.kind === "stamp" && one.subject === "Signature" ? "signature" : (one?.kind ?? tool)
   if (!one && ["select", "hand", "eraser", "snapshot", "zoom"].includes(tool)) return null
 
   const content = tab.selected.find((s) => s.startsWith("content:"))
@@ -39,7 +40,7 @@ export function StyleEditor({ tab }: { tab: Tab }) {
     ? {
         color: one.color ?? fallback.color, fill: one.fill, opacity: one.opacity, width: one.width, dash: one.dash,
         line_ends: one.line_ends ?? ["none", "none"], font: one.font ?? fallback.font, font_size: one.font_size ?? fallback.font_size,
-        text_color: one.text_color ?? fallback.text_color, align: one.align ?? "left",
+        text_color: one.text_color ?? fallback.text_color, align: one.align ?? "left", rotation: one.rotation ?? 0,
       }
     : fallback
   const apply = async (patch: Partial<Style>) => {
@@ -86,7 +87,7 @@ export function StyleEditor({ tab }: { tab: Tab }) {
       {has(ENDS) && (["Start", "End"] as const).map((l, i) => (
         <Row key={l} label={l}><Choice label={`Line ${l.toLowerCase()}`} value={style.line_ends[i]} onChange={(v) => void apply({ line_ends: i ? [style.line_ends[0], v] : [v, style.line_ends[1]] })} options={END_NAMES} /></Row>
       ))}
-      {one?.kind === "stamp" && <Row label="Angle"><NumberInput label="Angle" unit="°" min={-360} max={360} step={15} value={one.rotation ?? 0} onChange={(rotation) => void change("annot.update", { ids: [one.id], patch: { rotation } })} /></Row>}
+      {has(["stamp", "signature", "initials"]) && <Row label="Angle"><NumberInput label="Angle" unit="°" min={-360} max={360} step={15} value={style.rotation} onChange={(rotation) => void apply({ rotation })} /></Row>}
       {!has(["select", "redact", "note", "file", "caret", "typewriter", "add-text", "edit-content", "add-image", "crop", "link", "date", "check", "cross", "dot"]) && <Opacity value={style.opacity} onChange={(opacity) => void apply({ opacity })} />}
     </Section>
   )

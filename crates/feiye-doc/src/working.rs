@@ -3,7 +3,7 @@ use lopdf::{Dictionary, Document, EncryptionState, LoadOptions, Object, ObjectId
 use feiye_core::{Error, Result};
 use std::collections::BTreeMap;
 use std::ops::Deref;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 const MAX_UNDO: usize = 200;
 
@@ -115,8 +115,25 @@ pub struct WorkingDoc {
     saved_revision: Option<u64>,
     /// Content was destroyed (redaction, sanitising): old revisions must never reach disk.
     purge: bool,
+    /// `bytes` still holds destroyed content in an earlier section.
+    residue: bool,
+    /// What [`WorkingDoc::bytes`] gives out meanwhile, and the revision it belongs to.
+    clean: Mutex<Option<(u64, Arc<Vec<u8>>)>>,
     next_revision: u64,
     state: State,
+}
+
+/// A changed copy of a document, to be checked before it takes over.
+pub struct Draft {
+    doc: Document,
+    bytes: Arc<Vec<u8>>,
+}
+
+impl Draft {
+    /// For looking at it. The content that was removed is still in there, out of use.
+    pub fn display_bytes(&self) -> Arc<Vec<u8>> {
+        self.bytes.clone()
+    }
 }
 
 impl WorkingDoc {
@@ -137,6 +154,8 @@ impl WorkingDoc {
             revision: 0,
             saved_revision: Some(0),
             purge: false,
+            residue: false,
+            clean: Default::default(),
             next_revision: 1,
             state: State::default(),
         };
@@ -184,8 +203,22 @@ impl WorkingDoc {
         Ok(())
     }
 
-    /// Plain (decrypted) bytes of the current state. Cheap to clone.
+    /// Plain (decrypted) bytes of the current state, without anything that was destroyed.
     pub fn bytes(&self) -> Arc<Vec<u8>> {
+        if !self.residue {
+            return self.bytes.clone();
+        }
+        let mut clean = self.clean.lock().unwrap_or_else(|e| e.into_inner());
+        if clean.as_ref().is_none_or(|c| c.0 != self.revision) {
+            let doc = self.parsed.clone().or_else(|| Document::load_mem(&self.bytes).ok());
+            // Nothing is better than what must not get out.
+            let bytes = doc.and_then(|mut d| serialize(&mut d, SaveStyle::Compact).ok()).unwrap_or_default();
+            *clean = Some((self.revision, Arc::new(bytes)));
+        }
+        clean.as_ref().unwrap().1.clone()
+    }
+    /// For drawing only: may still hold destroyed content, out of use. Never write this anywhere.
+    pub fn display_bytes(&self) -> Arc<Vec<u8>> {
         self.bytes.clone()
     }
     /// Changes on every edit, undo and redo.
@@ -290,7 +323,56 @@ impl WorkingDoc {
         Ok(value)
     }
 
-    /// Edits that restructure the whole file (redaction, optimising, sanitising).
+    /// First half of destroying content: `f` works on a copy, which can then be looked at.
+    pub fn draft(&mut self, f: impl FnOnce(&mut Document) -> Result<()>) -> Result<Draft> {
+        self.normalise()?;
+        let now = self.parsed.as_ref().unwrap();
+        let mut doc = now.clone();
+        f(&mut doc)?;
+        // What nothing refers to any more must not linger.
+        doc.prune_objects();
+        let changed = differences(now, &doc);
+        let list: Vec<_> = changed.iter().map(|id| (*id, doc.objects.get(id))).collect();
+        let tail = build_section(&self.bytes, &doc.trailer, &list, doc.max_id, None)?;
+        let mut bytes = Vec::with_capacity(self.bytes.len() + tail.len());
+        bytes.extend_from_slice(&self.bytes);
+        bytes.extend_from_slice(&tail);
+        Ok(Draft { doc, bytes: Arc::new(bytes) })
+    }
+
+    /// Second half: the draft takes over as one undoable step, after `last` has worked on it.
+    /// From now on, previous revisions can never be written to disk again.
+    pub fn adopt(&mut self, label: &str, draft: Draft, last: impl FnOnce(&mut Tx) -> Result<()>) -> Result<()> {
+        let Draft { mut doc, bytes } = draft;
+        drop(bytes);
+        last(&mut Tx { doc: &mut doc, before: BTreeMap::new() })?;
+        let mut old = self.parsed.take().ok_or_else(|| Error::Invalid("The document changed meanwhile.".into()))?;
+        let changed = differences(&old, &doc);
+        let list: Vec<_> = changed.iter().map(|id| (*id, doc.objects.get(id))).collect();
+        let tail = match build_section(&self.bytes, &doc.trailer, &list, doc.max_id, None) {
+            Ok(t) => t,
+            Err(e) => {
+                self.parsed = Some(old);
+                return Err(e);
+            }
+        };
+        let objects = changed.iter().map(|id| (*id, old.objects.remove(id), doc.objects.get(id).cloned())).collect();
+        let change = Change::Delta {
+            base_len: self.bytes.len(),
+            tail: tail.clone(),
+            objects,
+            trailer: (old.trailer, doc.trailer.clone()),
+            max_id: (old.max_id, doc.max_id),
+        };
+        Arc::make_mut(&mut self.bytes).extend_from_slice(&tail);
+        self.parsed = Some(doc);
+        self.purge = true;
+        self.residue = true;
+        self.push(label, change, None);
+        Ok(())
+    }
+
+    /// Edits that restructure the whole file (optimising, sanitising).
     /// With `purge`, previous revisions can never be written to disk again.
     pub fn rewrite<T>(
         &mut self,
@@ -421,6 +503,15 @@ impl WorkingDoc {
     pub fn mark_unsaved(&mut self) {
         self.saved_revision = None;
     }
+}
+
+/// Objects that are new, gone or different.
+fn differences(old: &Document, new: &Document) -> Vec<ObjectId> {
+    let gone = old.objects.keys().filter(|id| !new.objects.contains_key(id));
+    let other = new.objects.iter().filter(|(id, o)| old.objects.get(id) != Some(o)).map(|(id, _)| id);
+    let mut all: Vec<ObjectId> = gone.chain(other).copied().collect();
+    all.sort_unstable();
+    all
 }
 
 /// Pages that were changed themselves or show a comment or field that was.

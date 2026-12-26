@@ -33,7 +33,7 @@ pub fn effect(w: &mut WorkingDoc, engine: &Arc<Engine>, page: usize, rect: Rect,
     let doc = w.doc()?;
     let id = st::page(doc, page)?;
     let geometry = st::geometry(doc, id);
-    let rect = rect
+    let mut rect = rect
         .intersect(&geometry.crop)
         .filter(|r| r.width() >= 1.0 && r.height() >= 1.0)
         .ok_or_else(|| Error::Invalid("The selected area is too small or outside the page.".into()))?;
@@ -42,6 +42,7 @@ pub fn effect(w: &mut WorkingDoc, engine: &Arc<Engine>, page: usize, rect: Rect,
         Effect::Blur | Effect::Pixelate => {
             let strength = f64::from(strength.clamp(1, 100)) / 100.0;
             let cell = CELLS.0 + (CELLS.1 - CELLS.0) * strength;
+            rect = whole_letters(engine, w, page, rect)?.intersect(&geometry.crop).unwrap_or(rect);
             Some(scramble(engine, w, page, &geometry, &rect, cell, effect == Effect::Blur)?)
         }
     };
@@ -71,6 +72,27 @@ pub fn effect(w: &mut WorkingDoc, engine: &Arc<Engine>, page: usize, rect: Rect,
     })
 }
 
+/// Letters are removed whole. The picture has to reach as far, or a white gap is left at its edge.
+fn whole_letters(engine: &Arc<Engine>, w: &WorkingDoc, page: usize, rect: Rect) -> Result<Rect> {
+    let text = engine.open(w.display_bytes(), None)?.text(page)?;
+    let mut all = rect;
+    for (c, b) in text.chars.iter().zip(&text.boxes) {
+        let [x0, y0, x1, y1] = b.map(f64::from);
+        if c.is_whitespace() || x1 <= x0 || y1 <= y0 {
+            continue;
+        }
+        let letter = Rect::new(x0, y0, x1, y1);
+        // The same share of a letter that gets it removed.
+        let taken = rect.intersect(&letter).is_some_and(|o| {
+            o.width() > 0.12 * letter.width().min(rect.width()) && o.height() > 0.2 * letter.height().min(rect.height())
+        });
+        if taken {
+            all = all.union(&letter);
+        }
+    }
+    Ok(all)
+}
+
 /// The region as it looks now, reduced to noisy cells of `cell` points.
 fn scramble(
     engine: &Arc<Engine>,
@@ -92,7 +114,7 @@ fn scramble(
         height: px(rect.height()).max(1) as u32,
     };
     let options = RenderOptions { scale, quarter_turns: turns, tile: Some(tile), ..Default::default() };
-    let b = engine.open(w.bytes(), None)?.render(page, &options)?;
+    let b = engine.open(w.display_bytes(), None)?.render(page, &options)?;
     let rgb: Vec<u8> = b.data.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
     let img = RgbImage::from_raw(b.width, b.height, rgb).ok_or_else(|| Error::Pdf("The area could not be drawn.".into()))?;
 

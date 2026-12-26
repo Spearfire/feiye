@@ -127,7 +127,7 @@ export function FormTools({ tab }: { tab: Tab }) {
       </Section>
       <Section title="Data">
         <div className="grid">
-          <Command icon={Upload} onClick={async () => {
+          <Command icon={Download} onClick={async () => {
             const [path] = await host.pickOpen({ title: "Import form data", filters: [{ name: "Form data", extensions: ["fdf", "xfdf", "csv", "json"] }] })
             if (path) {
               const n = await change<number>("form.import", { path })
@@ -136,7 +136,7 @@ export function FormTools({ tab }: { tab: Tab }) {
           }}>Import data</Command>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" disabled={!list.length} className="-mx-2 justify-start gap-2 font-normal"><Download className="text-muted-foreground" />Export data</Button>
+              <Button variant="ghost" disabled={!list.length} className="-mx-2 justify-start gap-2 font-normal"><Upload className="text-muted-foreground" />Export data</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">{["fdf", "xfdf", "csv", "json", "txt"].map((f) => <DropdownMenuItem key={f} onSelect={() => void exportAs(f)}>{f.toUpperCase()}</DropdownMenuItem>)}</DropdownMenuContent>
           </DropdownMenu>

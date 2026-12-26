@@ -67,6 +67,8 @@ export interface Style {
   font_size: number
   text_color: Color
   align: Align
+  /** Of stamps, in degrees. */
+  rotation: number
 }
 export interface Prefs {
   theme: "system" | "light" | "dark"
@@ -85,7 +87,24 @@ export interface Prefs {
   styles: Partial<Record<string, Partial<Style>>>
   measure: { scale: number; unit: string; precision: number }
   hide_annots: boolean
+  /** Keep the tool after one use. */
+  sticky: boolean
+  /** Dragging a thumbnail moves its page. */
+  drag_pages: boolean
+  colors: Colors
 }
+/** Colours on the page that belong to the app and not to the document. */
+export interface Colors {
+  /** Selected text. */
+  text: Color
+  /** Frames and handles of what is selected or being drawn. */
+  frame: Color
+  /** Form fields waiting to be filled in. */
+  fields: Color
+  /** What a search found. */
+  hits: Color
+}
+export const defaultColors: Colors = { text: "#a7d8cd", frame: "#155dfc", fields: "#8fc7ff", hits: "#fff085" }
 export const defaultPrefs: Prefs = {
   theme: "system",
   paper: "normal",
@@ -103,6 +122,9 @@ export const defaultPrefs: Prefs = {
   styles: {},
   measure: { scale: 0.352778, unit: "mm", precision: 1 },
   hide_annots: false,
+  sticky: false,
+  drag_pages: true,
+  colors: defaultColors,
 }
 
 const base: Style = {
@@ -116,6 +138,7 @@ const base: Style = {
   font_size: 12,
   text_color: "#111827",
   align: "left",
+  rotation: 0,
 }
 const toolDefaults: Partial<Record<string, Partial<Style>>> = {
   highlight: { color: "#fde047" },
@@ -178,8 +201,6 @@ interface State {
    */
   split: { id: number; view: View; side: "left" | "right" } | null
   tool: Tool
-  /** Keep the tool after one use. */
-  sticky: boolean
   prefs: Prefs
   recent: RecentFile[]
   dialog: DialogState
@@ -201,7 +222,6 @@ export const useStore = create<State>(() => ({
   active: null,
   split: null,
   tool: "select",
-  sticky: false,
   prefs: defaultPrefs,
   recent: [],
   dialog: null,

@@ -181,7 +181,7 @@ fn largest_fit(src: &Source, from: usize, limit: usize, guess: usize) -> Result<
     let mut n = guess.clamp(1, most);
     loop {
         let doc = make(n)?;
-        if doc.bytes().len() <= limit {
+        if doc.display_bytes().len() <= limit {
             best = Some((n, doc));
         } else {
             if n == 1 {

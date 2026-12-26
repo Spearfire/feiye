@@ -28,7 +28,7 @@ function Control({ f, t, tint, page }: { f: Field; t: PageTransform; tint: boole
     "aria-required": f.required || undefined,
     className: cn(
       "absolute rounded-[1px] outline-none focus-visible:ring-2 focus-visible:ring-marker",
-      tint && !f.read_only && "bg-[#8fc7ff]/25",
+      tint && !f.read_only && "bg-field/25",
       f.required && !f.value?.length && "ring-destructive/70 ring-1",
     ),
     style: box as React.CSSProperties,

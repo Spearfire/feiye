@@ -48,7 +48,10 @@ export function Modal({ title, note, width = 440, children, action, onAction, di
   }
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onCancel()}>
-      <DialogContent onOpenAutoFocus={(e) => {
+      <DialogContent onInteractOutside={(e) => {
+        // The title bar moves and closes the window; the dialog stays as it is.
+        if ((e.target as Element).closest?.("[data-bar=title]")) e.preventDefault()
+      }} onOpenAutoFocus={(e) => {
         // Start at the first thing to fill in, not at an icon whose tooltip would pop up.
         const el = e.currentTarget as HTMLElement
         e.preventDefault()

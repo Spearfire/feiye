@@ -66,14 +66,7 @@ pub fn register(r: &mut Registry) {
             .map_err(|_| Error::Invalid("This picture could not be read.".into()))?;
         Ok(serde_json::json!({ "width": width, "height": height }))
     });
-    r.json("settings.get", |app, _: serde_json::Value| {
-        let mut s = app.store.settings();
-        // Comments need a name. Settings show it, and it can be changed or cleared there.
-        s.entry("author").or_insert_with(|| {
-            std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default().into()
-        });
-        Ok(s)
-    });
+    r.json("settings.get", |app, _: serde_json::Value| Ok(app.store.settings()));
     r.json("settings.set", |app, s: Settings| app.store.update_settings(s));
     r.json("recent.list", |app, _: serde_json::Value| Ok(app.store.recent()));
     r.json("recent.update", |app, p: RecentPatch| {

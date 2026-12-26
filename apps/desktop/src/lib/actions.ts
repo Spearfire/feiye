@@ -47,6 +47,10 @@ export async function setFullscreen(on: boolean) {
   await host.setFullscreen(on).catch(() => {})
   set({ fullscreen: on, reading: on })
 }
+export async function leaveReading() {
+  if (get().fullscreen) await setFullscreen(false)
+  set({ reading: false })
+}
 export async function deleteSelected() {
   const t = activeTab()
   if (!t?.selected.length) return
@@ -126,7 +130,7 @@ export const actions: Action[] = [
   { id: "view.zoom_in", label: "Zoom in", group: "View", keys: ["Ctrl+=", "Ctrl++"], run: () => zoomStep(1) },
   { id: "view.zoom_out", label: "Zoom out", group: "View", keys: ["Ctrl+-"], run: () => zoomStep(-1) },
   dialog("view.zoom_to", "Zoom to…", { kind: "zoom" }, "View", { keys: ["Ctrl+M"], words: "percent scale magnify" }),
-  { id: "view.actual", label: "Actual size", group: "View", keys: ["Ctrl+1"], run: () => zoomTo(1) },
+  { id: "view.actual", label: "Actual size", group: "View", keys: ["Ctrl+1"], checked: () => activeTab()?.view.fit === "none" && Math.abs((viewer()?.zoom() ?? 0) - 1) < 0.001, run: () => (zoomTo(1), setPrefs({ fit: "none" })) },
   { id: "view.fit_page", label: "Fit page", group: "View", keys: ["Ctrl+0"], checked: () => activeTab()?.view.fit === "page", run: () => {
     patchView({ fit: "page" })
     setPrefs({ fit: "page" })
@@ -283,8 +287,7 @@ export function installShortcuts() {
     if (e.key === "Escape") {
       const s = get()
       if (s.tool !== "select" || s.pending) set({ tool: "select", pending: null })
-      else if (s.fullscreen) void setFullscreen(false)
-      else if (s.reading) set({ reading: false })
+      else if (s.reading || s.fullscreen) void leaveReading()
       const t = activeTab()
       if (t) patchTab(t.id, { selected: [], selection: null })
       return

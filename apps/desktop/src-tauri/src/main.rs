@@ -9,6 +9,7 @@ use serde_json::Value;
 use feiye_app::{App, Paths, Reply};
 use feiye_core::Error;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::ipc::Response;
@@ -17,6 +18,11 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 type Engine<'a> = State<'a, Arc<App>>;
 /// Files from the command line, kept until the interface asks for them.
 struct Launch(Mutex<Vec<PathBuf>>);
+/// The interface has answered the last wish to close the window.
+#[derive(Default)]
+struct Answered(AtomicBool);
+/// Long enough for a busy page, short enough for somebody who wants to leave.
+const PATIENCE: Duration = Duration::from_secs(5);
 
 async fn run(app: Arc<App>, command: String, args: Value) -> Result<Reply, Error> {
     // Document work blocks, so it never runs on the thread that drives the window.
@@ -44,6 +50,23 @@ fn ready(window: WebviewWindow, files: State<'_, Launch>) -> Vec<PathBuf> {
     let _ = window.show();
     let _ = window.set_focus();
     std::mem::take(&mut *files.0.lock())
+}
+/// The interface is about to ask what should happen to unsaved changes.
+#[tauri::command]
+fn closing(answered: State<'_, Answered>) {
+    answered.0.store(true, Ordering::Relaxed);
+}
+/// The close button works even when the interface no longer does. Unsaved work is offered again
+/// at the next start.
+fn close_anyway(window: &tauri::Window) {
+    let window = window.clone();
+    window.state::<Answered>().0.store(false, Ordering::Relaxed);
+    std::thread::spawn(move || {
+        std::thread::sleep(PATIENCE);
+        if !window.state::<Answered>().0.load(Ordering::Relaxed) {
+            let _ = window.destroy();
+        }
+    });
 }
 /// Builds without a signing key have no update channel.
 #[tauri::command]
@@ -88,7 +111,13 @@ fn main() {
         builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     }
     builder
-        .invoke_handler(tauri::generate_handler![dispatch, dispatch_bytes, ready, updates_configured])
+        .invoke_handler(tauri::generate_handler![dispatch, dispatch_bytes, ready, closing, updates_configured])
+        .manage(Answered::default())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                close_anyway(window);
+            }
+        })
         .setup(|app| {
             let cwd = std::env::current_dir().unwrap_or_default();
             app.manage(Launch(Mutex::new(launch::files(std::env::args_os().skip(1), &cwd))));

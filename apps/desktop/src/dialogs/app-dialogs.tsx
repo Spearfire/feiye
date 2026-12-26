@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Wordmark } from "@/components/mark"
-import { Check, Choice, Row, TextInput } from "@/components/parts"
+import { ColorPicker, Check, Choice, Row, TextInput } from "@/components/parts"
 import { Button } from "@/components/ui/button"
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command"
 import { Kbd } from "@/components/ui/kbd"
@@ -11,7 +11,7 @@ import { Separator } from "@/components/ui/separator"
 import { actions, isEnabled } from "@/lib/actions"
 import { attempt, checkForUpdate, closeTabs, setPrefs } from "@/lib/docs"
 import { call, host } from "@/lib/host"
-import { get, useStore, type AskState, type DialogState, type Tab } from "@/lib/store"
+import { defaultColors, get, useStore, type AskState, type DialogState, type Tab } from "@/lib/store"
 import { findPage, pageLabel } from "@/lib/pages"
 import { goTo } from "@/viewer/api"
 import { plural } from "@/lib/utils"
@@ -126,6 +126,7 @@ export function ShortcutsDialog() {
 }
 export function SettingsDialog() {
   const p = useStore((s) => s.prefs)
+  const same = JSON.stringify(p.colors) === JSON.stringify(defaultColors)
   const [isDefault, setDefault] = useState<boolean | null>(null)
   useEffect(() => void call<{ default_pdf_app: boolean }>("platform.info").then((i) => setDefault(i.default_pdf_app), () => {}), [])
   return (
@@ -135,9 +136,16 @@ export function SettingsDialog() {
       <Row label="Open documents in"><Choice label="Page view" value={p.mode} onChange={(mode) => setPrefs({ mode })} options={[["continuous", "Scrolling"], ["single", "Single page"], ["double-continuous", "Two pages, scrolling"], ["double", "Two pages"]]} /></Row>
       <Row label="Zoom to"><Choice label="Zoom" value={p.fit} onChange={(fit) => setPrefs({ fit })} options={[["width", "Fit width"], ["page", "Fit page"], ["none", "Actual size"]]} /></Row>
       <Row label="Units"><Choice label="Units" value={p.units} onChange={(units) => setPrefs({ units })} options={[["mm", "Millimeters"], ["in", "Inches"], ["pt", "Points"]]} /></Row>
-      <Row label="Name on comments"><TextInput aria-label="Name on comments" defaultValue={p.author} onBlur={(e) => setPrefs({ author: e.target.value.trim() })} /></Row>
+      <Row label="Name on comments"><TextInput aria-label="Name on comments" placeholder="No name" defaultValue={p.author} onBlur={(e) => setPrefs({ author: e.target.value.trim() })} /></Row>
+      <Separator />
+      {([["text", "Selected text"], ["frame", "Frames and handles"], ["fields", "Form fields"], ["hits", "Search results"]] as const).map(([k, label]) => (
+        <Row key={k} label={label}><ColorPicker label={label} value={p.colors[k]} onChange={(c) => setPrefs({ colors: { ...p.colors, [k]: c } })} /></Row>
+      ))}
+      <Row label="Colors"><Button type="button" variant="outline" className="w-full" disabled={same} onClick={() => setPrefs({ colors: defaultColors })}>Back to the originals</Button></Row>
       <Separator />
       <div className="grid gap-3">
+        <Check label="Drag page thumbnails to reorder pages" checked={p.drag_pages} onChange={(drag_pages) => setPrefs({ drag_pages })} />
+        <Check label="Keep the tool selected after use" checked={p.sticky} onChange={(sticky) => setPrefs({ sticky })} />
         <Check label="Return to the page I was on" checked={p.restore} onChange={(restore) => setPrefs({ restore })} />
         <Check label="Scroll smoothly" checked={p.smooth} onChange={(smooth) => setPrefs({ smooth })} />
         <Check label="Highlight form fields" checked={p.highlight_fields} onChange={(highlight_fields) => setPrefs({ highlight_fields })} />

@@ -1,8 +1,12 @@
+import { X } from "lucide-react"
 import { useEffect } from "react"
 import { Boundary } from "@/components/boundary"
+import { Button } from "@/components/ui/button"
+import { Kbd } from "@/components/ui/kbd"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { Dialogs } from "@/dialogs"
+import { leaveReading } from "@/lib/actions"
 import { useStore, useTab } from "@/lib/store"
 import { closeTabs } from "@/lib/docs"
 import { host } from "@/lib/host"
@@ -19,6 +23,18 @@ import { CompareView } from "@/tools/compare-view"
 import { OrganizeView } from "@/tools/organize-view"
 import { Viewer } from "@/viewer/viewer"
 
+/** The way out of read mode and full screen, always in sight. */
+function LeaveReading() {
+  const fullscreen = useStore((s) => s.fullscreen)
+  return (
+    <div className="centre-line pointer-events-none absolute inset-x-0 top-3 z-20 [--mid:192px]">
+      <Button variant="outline" className="bg-popover! pointer-events-auto col-start-2 w-full shadow-md" onClick={() => void leaveReading()}>
+        <X />{fullscreen ? "Exit full screen" : "Exit read mode"}<Kbd>Esc</Kbd>
+      </Button>
+    </div>
+  )
+}
+
 export function App() {
   const tab = useTab()
   const reading = useStore((s) => s.reading)
@@ -32,6 +48,11 @@ export function App() {
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark)
   }, [dark])
+  const colors = useStore((s) => s.prefs.colors)
+  useEffect(() => {
+    const s = document.documentElement.style
+    for (const [name, c] of [["--text-mark", colors.text], ["--frame", colors.frame], ["--field-tint", colors.fields], ["--hit-mark", colors.hits]]) s.setProperty(name, c)
+  }, [colors])
   useEffect(() => {
     host.setTitle(tab ? `${tab.doc.dirty ? "• " : ""}${tab.doc.name} - Feiye` : "Feiye")
   }, [tab?.doc.name, tab?.doc.dirty, tab])
@@ -49,7 +70,8 @@ export function App() {
             <div className="flex min-h-0 flex-1">
               {!reading && <LeftRail />}
               {!reading && left && <LeftPanel tab={tab} panel={left} />}
-              <main className="min-w-0 flex-1">
+              <main className="relative min-w-0 flex-1">
+                {reading && <LeaveReading />}
                 {right === "pages" && !reading ? <OrganizeView tab={tab} /> : right === "compare" && !reading ? <CompareView tab={tab} /> : <Viewer />}
               </main>
               {!reading && right && <RightPanel tab={tab} panel={right} />}

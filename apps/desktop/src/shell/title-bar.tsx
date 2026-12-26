@@ -79,7 +79,7 @@ function WindowButtons() {
   const [maximized, setMaximized] = useState(false)
   useEffect(() => host.window.onMaximized(setMaximized), [])
   return (
-    <div className="ml-1 flex h-full">
+    <div className="ml-1 flex h-full" data-window-buttons>
       <Button variant="ghost" aria-label="Minimize" className={windowButton} onClick={() => host.window.minimize()}><Minus /></Button>
       <Button variant="ghost" aria-label={maximized ? "Restore" : "Maximize"} className={windowButton} onClick={() => host.window.toggleMaximize()}>
         {maximized ? <Restore /> : <Square className="size-3!" />}

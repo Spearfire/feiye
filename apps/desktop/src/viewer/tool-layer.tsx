@@ -34,8 +34,11 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
   const prefs = useStore((s) => s.prefs)
   const layer = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<Point[]>([])
+  /** Drawn and on their way into the document. The next one can be drawn meanwhile. */
+  const [sent, setSent] = useState<Sent[]>([])
   const [hover, setHover] = useState<Point | null>(null)
   const mode = useRef<"text" | "box" | "line" | "ink" | "erase" | null>(null)
+  const origin = useRef<Point>([0, 0])
   const pulling = useRef(0)
   const latest = useRef((_x: number, _y: number) => {})
   useEffect(() => () => clearInterval(pulling.current), [])
@@ -115,8 +118,21 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
       }, 16)
   }
 
+  /** Called before waiting for the document, so that the next drag is not cut short. */
   const finished = () => {
-    if (!get().sticky) set({ tool: "select" })
+    // Another tool may have been picked meanwhile.
+    if (!get().prefs.sticky && get().tool === tool) set({ tool: "select" })
+  }
+  /** Leaves what was drawn on the page until the document shows it. */
+  const send = async (shape: Point[], work: () => Promise<unknown>) => {
+    const mine = { id: ++sends, tool, draft: shape, style }
+    setDraft([])
+    setSent((l) => [...l, mine])
+    try {
+      await attempt(work)
+    } finally {
+      setSent((l) => l.filter((x) => x !== mine))
+    }
   }
 
   const down = (e: React.PointerEvent) => {
@@ -151,6 +167,7 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
     if (tool === "ink" || tool === "eraser") mode.current = tool === "ink" ? "ink" : "erase"
     else if (LINES.includes(tool)) mode.current = "line"
     else if (BOXES.includes(tool) || tool === "highlight") mode.current = "box"
+    origin.current = p
     setDraft([p, p])
   }
 
@@ -168,7 +185,8 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
       const more = e.nativeEvent.getCoalescedEvents?.().map(at) ?? []
       return setDraft((d) => [...d, ...(more.length ? more : [p]).map(inside)])
     }
-    setDraft(([a]) => [a, inside(mode.current === "line" ? (e.shiftKey ? snap(a, p) : p) : e.shiftKey ? square(a, p) : p)])
+    const from = origin.current
+    setDraft(([a = from]) => [a, inside(mode.current === "line" ? (e.shiftKey ? snap(a, p) : p) : e.shiftKey ? square(a, p) : p)])
   }
 
   const up = async () => {
@@ -189,20 +207,12 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
       }
       return
     }
-    if (m === "ink") {
-      await addAnnots([ink(d, t, style, page)])
-      return setDraft([])
-    }
-    if (m === "erase") {
-      await change("annot.erase", { page, points: d.map((q) => t.toUser(q)), radius: ERASER / t.scale })
-      return setDraft([])
-    }
+    if (!d[1]) return setDraft([])
+    if (m === "ink") return send(d, () => addAnnots([ink(d, t, style, page)]))
+    if (m === "erase") return send([], () => change("annot.erase", { page, points: d.map((q) => t.toUser(q)), radius: ERASER / t.scale }))
     const [a, b] = d
     const small = Math.hypot(b[0] - a[0], b[1] - a[1]) < 5
-    if (m === "line") {
-      if (!small) await line(a, b)
-      return setDraft([])
-    }
+    if (m === "line") return small ? setDraft([]) : send(d, () => line(a, b))
     let [from, end] = [a, b]
     if (small) {
       const size = CLICK_SIZE[tool]
@@ -212,8 +222,7 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
       const w = size[0] * t.scale
       ;[from, end] = fitted(a, [a[0] + w, a[1] + (aspect ? w / aspect : size[1] * t.scale)])
     }
-    await placeBox(normScreen(from, end), t.userRect(from, end), small)
-    setDraft([])
+    await send([from, end], () => placeBox(normScreen(from, end), t.userRect(from, end)))
   }
 
   const look = {
@@ -223,9 +232,9 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
 
   async function line(a: Point, b: Point) {
     const points = [t.toUser(a), t.toUser(b)]
+    finished()
     if (tool === "calibrate") {
-      void openDialog({ kind: "calibrate", length: Math.hypot(points[1][0] - points[0][0], points[1][1] - points[0][1]) })
-      return finished()
+      return void openDialog({ kind: "calibrate", length: Math.hypot(points[1][0] - points[0][0], points[1][1] - points[0][1]) })
     }
     if (tool === "callout") {
       // Dragging goes from the thing pointed at to where the text box should sit.
@@ -238,8 +247,7 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
       await addAnnots([{
         page, kind: tool as NewAnnot["kind"], ...look, points, line_ends: style.line_ends, rect: boundsOf(points, style.width * 4),
         ...(tool === "distance" && { measure: prefs.measure }),
-      }], !get().sticky)
-    finished()
+      }], !get().prefs.sticky)
   }
 
   async function finishPoly() {
@@ -249,11 +257,11 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
     const closed = tool === "polygon" || tool === "area"
     if (d.length < (closed ? 3 : 2)) return
     const points = d.map((q) => t.toUser(q))
-    await addAnnots([{
+    finished()
+    await send(closed ? [...d, d[0]] : d, () => addAnnots([{
       page, kind: tool as NewAnnot["kind"], ...look, points, line_ends: style.line_ends, rect: boundsOf(points, style.width * 2),
       ...(tool !== "polygon" && tool !== "polyline" && { measure: prefs.measure }),
-    }], !get().sticky)
-    finished()
+    }], !get().prefs.sticky))
   }
 
   async function click(p: Point) {
@@ -288,7 +296,7 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
     finished()
   }
 
-  async function placeBox(screen: { left: number; top: number; width: number; height: number }, rect: Rect, clicked: boolean) {
+  async function placeBox(screen: { left: number; top: number; width: number; height: number }, rect: Rect) {
     if (tool === "zoom") return viewer()?.zoomToRect(page, rect)
     if (tool === "snapshot") {
       if (tab.doc.security && !tab.doc.security.copy) toast.error("The author of this document does not allow copying.")
@@ -316,13 +324,16 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
     }
     if (tool.startsWith("field-")) {
       const kind = tool.slice(6)
-      const names = new Set(tab.fields?.map((f) => f.name))
+      const names = new Set([...(get().tabs.find((o) => o.id === tab.id)?.fields?.map((f) => f.name) ?? []), ...(given.get(tab.id) ?? [])])
       const word = { text: "Text", checkbox: "Check", radio: "Group", combo: "Dropdown", list: "List", button: "Button", signature: "Signature" }[kind]
       let n = 1
       while (names.has(`${word}${n}`)) n++
-      const made = await change<{ id: string }[]>("form.create", { fields: [{ kind, page, rect, name: `${word}${n}`, ...(kind === "combo" || kind === "list" ? { options: [{ value: "Option 1", label: "Option 1" }] } : {}) }] })
+      given.set(tab.id, [...(given.get(tab.id) ?? []), `${word}${n}`])
+      finished()
+      const made = await change<{ id: string }[]>("form.create", { fields: [{ kind, page, rect, name: `${word}${n}`, ...(["text", "combo", "list"].includes(kind) && { border_color: "#737373", border_width: 1 }), ...(kind === "combo" || kind === "list" ? { options: [{ value: "Option 1", label: "Option 1" }] } : {}) }] })
       if (made?.[0]) patchTab(tab.id, { selected: [`field:${made[0].id}`] })
-      return finished()
+      given.set(tab.id, given.get(tab.id)!.filter((x) => x !== `${word}${n}`))
+      return
     }
     const pending = get().pending
     if (tool === "add-image") {
@@ -333,15 +344,15 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
     if (tool === "stamp" || tool === "signature" || tool === "initials") {
       if (!pending) return void toast.info("Choose a stamp or signature first.")
       const { aspect, ...what } = pending
-      await addAnnots([{ page, kind: "stamp", rect: contain(rect, aspect), opacity: 1, ...(!what.stamp && { color: style.color }), ...what, ...(tool !== "stamp" && { subject: "Signature" }) }], true)
-      return finished()
+      finished()
+      await addAnnots([{ page, kind: "stamp", rect: contain(rect, aspect), opacity: style.opacity, rotation: style.rotation, ...(!what.stamp && { color: style.color }), ...what, ...(tool !== "stamp" && { subject: "Signature" }) }], true)
+      return
     }
     if (tool === "highlight") return void (await addAnnots([{ page, kind: "highlight", quads: [quadOf(rect, t.geo.rotate)], rect, color: style.color, opacity: style.opacity }]))
     const extra = tool === "cloud" ? { points: [[rect[0], rect[3]], [rect[2], rect[3]], [rect[2], rect[1]], [rect[0], rect[1]]] as Point[] } : tool === "textbox" ? { ...textLook, contents: "" } : {}
-    const made = await addAnnots([{ page, kind: tool as NewAnnot["kind"], rect, ...look, ...extra }], !get().sticky || tool === "textbox")
-    if (tool === "textbox" && made?.[0]) set({ editing: { page, annot: made[0].id } })
-    void clicked
     finished()
+    const made = await addAnnots([{ page, kind: tool as NewAnnot["kind"], rect, ...look, ...extra }], !get().prefs.sticky || tool === "textbox")
+    if (tool === "textbox" && made?.[0]) set({ editing: { page, annot: made[0].id } })
   }
 
   const selecting = tool === "select" || MARKUP.includes(tool)
@@ -363,12 +374,22 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
       }}
       onDoubleClick={() => POLYS.includes(tool) && void finishPoly()}
     >
+      {sent.map((x) => <Preview key={x.id} tool={x.tool} draft={x.draft} hover={null} style={x.style} scale={t.scale} />)}
       <Preview tool={tool} draft={draft} hover={hover} style={style} scale={t.scale} />
       {tool === "select" && focused && <SelectionMenu tab={tab} page={page} t={t} text={text} />}
     </div>
   )
 }
 
+interface Sent {
+  id: number
+  tool: Tool
+  draft: Point[]
+  style: Style
+}
+let sends = 0
+/** Names of fields on their way into each document. */
+const given = new Map<number, string[]>()
 const ERASER = 9
 const pageHooks = new Map<number, (x: number, y: number) => [number, number] | null>()
 
@@ -440,8 +461,9 @@ function Preview({ tool, draft, hover, style, scale }: { tool: Tool; draft: Poin
         {draft.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={3} fill={style.color} />)}
       </>
     )
-  } else if (LINES.includes(tool)) shape = <line x1={draft[0][0]} y1={draft[0][1]} x2={draft[1][0]} y2={draft[1][1]} {...stroke} />
-  else if (draft[1]) {
+  } else if (!draft[1]) return null
+  else if (LINES.includes(tool)) shape = <line x1={draft[0][0]} y1={draft[0][1]} x2={draft[1][0]} y2={draft[1][1]} {...stroke} />
+  else {
     const b = normScreen(draft[0], draft[1])
     const fill = { fill: style.fill ?? "none", fillOpacity: style.opacity }
     if (tool === "circle") shape = <ellipse cx={b.left + b.width / 2} cy={b.top + b.height / 2} rx={b.width / 2} ry={b.height / 2} {...stroke} {...fill} />
@@ -449,6 +471,9 @@ function Preview({ tool, draft, hover, style, scale }: { tool: Tool; draft: Poin
       shape = <path d={cloudPath([[b.left, b.top], [b.left + b.width, b.top], [b.left + b.width, b.top + b.height], [b.left, b.top + b.height]])} {...stroke} {...fill} />
     else if (tool === "square") shape = <rect x={b.left} y={b.top} width={b.width} height={b.height} {...stroke} {...fill} />
     else if (tool === "highlight") shape = <rect x={b.left} y={b.top} width={b.width} height={b.height} fill={style.color} fillOpacity={0.45} />
+    else if (tool === "blur" || tool === "pixelate")
+      // Softens what is below at once; the document follows a moment later.
+      return <div data-testid="preview" className="pointer-events-none absolute bg-black/5 backdrop-blur-[5px]" style={b} />
     else shape = <rect x={b.left} y={b.top} width={b.width} height={b.height} className="fill-marker/15 stroke-marker" strokeDasharray="4 3" />
   }
   return <svg data-testid="preview" className="pointer-events-none absolute inset-0 size-full overflow-visible">{shape}</svg>

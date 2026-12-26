@@ -108,7 +108,8 @@
 
 @theme inline {
   /* Outlines and handles on the page. Paper is white in both themes, so this never changes. */
-  --color-marker: oklch(0.546 0.215 262.881);
+  --color-marker: var(--frame);
+  --color-field: var(--field-tint);
   --font-sans: "Inter Variable", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -219,4 +220,15 @@
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Dialogs dim the document, not the window's own frame: it can always be moved, minimized and closed. */
+body:has([data-bar="title"]) :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"]) {
+  clip-path: inset(var(--bar) 0 0 0);
+}
+[data-bar="title"] {
+  pointer-events: auto;
+}
+body[style*="pointer-events: none"] [data-bar="title"] button:not([data-window-buttons] *) {
+  pointer-events: none;
 }

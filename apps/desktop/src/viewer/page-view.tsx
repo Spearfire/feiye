@@ -90,12 +90,12 @@ function TextHighlights({ tab, page, t, text }: { tab: Tab; page: number; t: Pag
       {hits.map((h, i) =>
         h.page === page
           ? h.rects.map((r, k) => (
-              <div key={`${i}-${k}`} className={cn("absolute rounded-[2px]", i === current ? "bg-orange-400" : "bg-yellow-200")} style={t.box(r)} />
+              <div key={`${i}-${k}`} className={cn("absolute rounded-[2px]", i === current ? "bg-orange-400" : "bg-(--hit-mark)")} style={t.box(r)} />
             ))
           : null,
       )}
       {selected.map((r, i) => (
-        <div key={i} data-testid="selection" className="absolute bg-[#a7d8cd]" style={t.box(r)} />
+        <div key={i} data-testid="selection" className="absolute bg-(--text-mark)" style={t.box(r)} />
       ))}
     </div>
   )

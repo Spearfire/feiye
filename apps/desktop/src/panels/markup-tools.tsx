@@ -36,8 +36,8 @@ export function ToolGrid({ items }: { items: ToolItem[] }) {
   )
 }
 function Sticky() {
-  const sticky = useStore((s) => s.sticky)
-  return <CheckBox label="Keep the tool selected after use" checked={sticky} onChange={(sticky) => set({ sticky })} />
+  const sticky = useStore((s) => s.prefs.sticky)
+  return <CheckBox label="Keep the tool selected after use" checked={sticky} onChange={(sticky) => setPrefs({ sticky })} />
 }
 
 export function CommentTools({ tab }: { tab: Tab }) {

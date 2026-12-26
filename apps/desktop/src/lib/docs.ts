@@ -41,19 +41,26 @@ export async function withPassword<T>(path: string, run: (password?: string) => 
   }
 }
 
-const running = new Set<Promise<unknown>>()
+/** Changes under way and the document each belongs to. */
+const running = new Map<Promise<unknown>, number>()
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 /** Stores text that is still being typed and waits for changes under way. */
-export async function settle() {
+export async function settle(ms = 15_000) {
   const el = document.activeElement
   if (el instanceof HTMLElement && el.matches("input[data-interactive], textarea[data-interactive]")) el.blur()
-  while (running.size) await Promise.allSettled([...running])
+  if (!running.size) return
+  // Something stuck must not hold up everything after it, least of all closing the window.
+  const patience = pause(ms)
+  let late = false
+  void patience.then(() => (late = true))
+  while (running.size && !late) await Promise.race([Promise.allSettled([...running.keys()]), patience])
 }
 
 export async function loadPrefs() {
   const saved = await call<Partial<Prefs>>("settings.get")
   // These panels replace the page, which is not how a document should greet anyone.
   if (saved.right === "pages" || saved.right === "compare") saved.right = null
-  set({ prefs: { ...defaultPrefs, ...saved } })
+  set({ prefs: { ...defaultPrefs, ...saved, colors: { ...defaultPrefs.colors, ...saved.colors } } })
   await refreshRecent()
 }
 export function setPrefs(patch: Partial<Prefs>) {
@@ -130,7 +137,8 @@ async function loadDetails(id: number) {
 export async function refresh(id: number, state?: DocState) {
   const doc = state ?? (await call<DocState>("doc.state", { doc: id }))
   const before = tabById(id)
-  if (!before) return
+  // With two changes in a row, the answer to the first may come last.
+  if (!before || before.doc.revision > doc.revision) return
   const pagesChanged = before.doc.page_count !== doc.page_count
   if (pagesChanged) {
     const sizes = await call<[number, number][]>("page.sizes", { doc: id })
@@ -156,7 +164,7 @@ export async function change<T = void>(command: string, args: Record<string, unk
     await refresh(t.id)
     return out
   })
-  running.add(work)
+  running.set(work, t.id)
   void work.finally(() => running.delete(work))
   return work
 }
@@ -212,13 +220,20 @@ export async function save(id = get().active, as = false): Promise<boolean> {
   }))
 }
 
+/** Goes in front of any other question, which comes back when the answer is to stay. */
 const askUnsaved = (names: string[]) =>
-  ask<"save" | "discard" | "cancel">((resolve) => ({ kind: "unsaved", names, resolve }))
+  new Promise<"save" | "discard" | "cancel">((resolve) => {
+    const waiting = get().ask
+    set({ ask: { kind: "unsaved", names, resolve: (v) => (set({ ask: waiting }), resolve(v)) } })
+  })
 
 /** Closes tabs, offering to save changes. False when the user backs out. */
 export async function closeTabs(ids: number[]): Promise<boolean> {
-  await settle()
-  const dirty = ids.map(tabById).filter((t) => t?.doc.dirty)
+  // Already being asked: the answer decides.
+  if (get().ask?.kind === "unsaved") return false
+  await settle(3000)
+  const busy = new Set(running.values())
+  const dirty = ids.map(tabById).filter((t) => t && (t.doc.dirty || busy.has(t.id)))
   if (dirty.length) {
     const answer = await askUnsaved(dirty.map((t) => t!.doc.name))
     if (answer === "cancel") return false
@@ -227,8 +242,12 @@ export async function closeTabs(ids: number[]): Promise<boolean> {
   for (const id of ids) {
     const t = tabById(id)
     if (!t) continue
-    if (t.doc.path) await call("recent.update", { path: t.doc.path, page: t.view.page }).catch(() => {})
-    await call("doc.close", { doc: id }).catch(() => {})
+    // Neither may keep a tab or the window open.
+    const tidy = async () => {
+      if (t.doc.path) await call("recent.update", { path: t.doc.path, page: t.view.page }).catch(() => {})
+      await call("doc.close", { doc: id }).catch(() => {})
+    }
+    await Promise.race([tidy(), pause(2000)])
     dropRenders(id)
     set((s) => {
       const i = s.tabs.findIndex((x) => x.id === id)
@@ -239,7 +258,7 @@ export async function closeTabs(ids: number[]): Promise<boolean> {
       return { tabs, split: s.split?.id === id ? null : s.split, active: s.active === id ? (tabs[Math.min(i, tabs.length - 1)]?.id ?? null) : s.active }
     })
   }
-  await refreshRecent()
+  await Promise.race([refreshRecent().catch(() => {}), pause(1000)])
   return true
 }
 

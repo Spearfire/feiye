@@ -7,7 +7,7 @@ use crate::{remains, tags};
 use feiye_core::{Color, Error, Matrix, Rect, Result};
 use feiye_content::{append_to_page, Align, Canvas, Font, Layer, Paint};
 use feiye_doc::lopdf::{Dictionary, Document, Object, ObjectId, Stream};
-use feiye_doc::{structure as st, SaveStyle, Tx, WorkingDoc};
+use feiye_doc::{structure as st, Tx, WorkingDoc};
 use feiye_render::Engine;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
@@ -159,27 +159,16 @@ pub(crate) fn destroy(
     regions: &Regions,
     cover: impl FnOnce(&mut Tx) -> Result<()>,
 ) -> Result<()> {
-    w.doc()?;
-    let plain = w.bytes().as_ref().clone();
     // Positions computed from damaged fonts can be off; the second attempt removes whole strings.
-    let mut clean = None;
     for strict in [false, true] {
-        let mut attempt = WorkingDoc::open(plain.clone(), None)?;
-        attempt.rewrite(label, true, |doc| remove(doc, engine, regions, strict))?;
-        if remains::none(&attempt.bytes(), engine, regions)? {
-            clean = Some(attempt);
-            break;
+        let draft = w.draft(|doc| remove(doc, engine, regions, strict))?;
+        if remains::none(&draft.display_bytes(), engine, regions)? {
+            return w.adopt(label, draft, cover);
         }
     }
-    let Some(mut clean) = clean else {
-        return Err(Error::Unsupported(
-            "Some text in the marked area could not be removed, so nothing was changed. Printing the page to a new PDF first may help.".into(),
-        ));
-    };
-    clean.edit(label, cover)?;
-    let bytes = clean.export(SaveStyle::Compact)?;
-    w.replace_bytes(label, bytes, true);
-    Ok(())
+    Err(Error::Unsupported(
+        "Some text in the marked area could not be removed, so nothing was changed. Printing the page to a new PDF first may help.".into(),
+    ))
 }
 
 fn remove(doc: &mut Document, engine: &Arc<Engine>, regions: &Regions, strict: bool) -> Result<()> {
