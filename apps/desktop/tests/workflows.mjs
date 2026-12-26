@@ -129,7 +129,7 @@ try {
   })
   await test("exports open in other programs", async () => {
     const doc = await open("report.pdf")
-    const images = await run("export.images", { doc, dir: tmp, name: "{name} {page}", format: "png", pages: [0, 1], dpi: 72 })
+    const images = (await run("export.images", { doc, dir: tmp, name: "{name} {page}", format: "png", pages: [0, 1], dpi: 72 })).map((f) => f.replaceAll("\\", "/"))
     assert.equal(images.length, 2)
     assert.match(execFileSync("file", [images[0]], { encoding: "utf8" }), /PNG image data, 59\d x 84\d/)
     for (const format of ["docx", "txt", "html", "md", "rtf", "svg", "pdf_17", "pdf_image"]) {
