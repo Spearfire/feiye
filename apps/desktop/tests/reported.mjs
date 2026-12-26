@@ -1,0 +1,239 @@
+// What people have run into, step by step as they described it.
+// Build first: `npm run build` here and `cargo build -p feiye-devserver` at the root.
+import assert from "node:assert/strict"
+import { copyFileSync, mkdirSync, readdirSync } from "node:fs"
+import { start } from "./harness.mjs"
+
+const t = await start(["report", "form", "rotated", "damaged"])
+const { page, test, open, state, command, settled, mouse, shot, at } = t
+const first = () => page.locator('main [data-page="0"]').first().boundingBox()
+const prefs = (p) => page.evaluate((p) => feiye.set({ tool: "select", prefs: { ...feiye.get().prefs, ...p } }), p)
+const titled = (name) => page.getByRole("dialog", { name })
+const dirty = async () => (await state()).doc.dirty
+async function box(x = 60, y = 60, w = 120, h = 80) {
+  const p = await first()
+  await mouse([[p.x + x, p.y + y], [p.x + x + w, p.y + y + h]])
+  await settled()
+}
+async function menu(x, y, item) {
+  await page.mouse.click(x, y, { button: "right" })
+  await page.getByRole("menuitem", { name: item, exact: true }).click()
+  await page.waitForTimeout(500)
+}
+
+try {
+  await open("report.pdf")
+  await test("undoing everything leaves nothing to save", async () => {
+    await page.keyboard.press("r")
+    await box()
+    assert.equal(await dirty(), true)
+    await page.keyboard.press("Control+z")
+    await settled()
+    assert.equal(await dirty(), false)
+    await page.keyboard.press("Control+y")
+    await settled()
+    assert.equal(await dirty(), true)
+    await command("Revert")
+    await titled(/^Revert/).getByRole("button", { name: "Revert" }).click()
+    await settled()
+    assert.equal(await dirty(), false)
+  })
+  await test("another tool's key in the middle of a drag", async () => {
+    const p = await first()
+    for (const [a, b] of ["ro", "rl", "lr", "rt"]) {
+      await page.keyboard.press(a)
+      await page.mouse.move(p.x + 80, p.y + 80)
+      await page.mouse.down()
+      await page.mouse.move(p.x + 120, p.y + 120)
+      await page.keyboard.press(b)
+      await page.mouse.move(p.x + 200, p.y + 160, { steps: 5 })
+      await page.mouse.up()
+      await settled()
+      assert.equal(await page.getByText("could not be shown").count(), 0)
+      assert.equal((await state()).annots.length, 0, "the drag is dropped")
+      await page.keyboard.press("Escape")
+      await page.keyboard.press("Escape")
+    }
+  })
+  await test("right-click, Type here, then typing", async () => {
+    await prefs({ right: null })
+    const p = await first()
+    await menu(p.x + 300, p.y + 60, "Type here")
+    await page.keyboard.type("hello sir", { delay: 20 })
+    await page.keyboard.press("Control+Enter")
+    await page.mouse.click(p.x + 500, p.y + 30)
+    await settled()
+    const made = (await state()).annots.find((a) => a.kind === "typewriter")
+    assert.equal(made?.contents, "hello sir")
+    await page.keyboard.press("Escape")
+  })
+  await test("right-click, Add a note here, then typing", async () => {
+    const p = await first()
+    await menu(p.x + 400, p.y + 90, "Add a note here")
+    await page.keyboard.type("remember", { delay: 20 })
+    await page.mouse.click(p.x + 600, p.y + 30)
+    await settled()
+    assert.equal((await state()).annots.find((a) => a.kind === "note")?.contents, "remember")
+  })
+  await test("right-click on a handle belongs to the shape", async () => {
+    await prefs({ right: null })
+    await page.keyboard.press("r")
+    await box(60, 200)
+    const h = await page.locator('[data-handle="-1,0"]').boundingBox()
+    await page.mouse.click(h.x + h.width / 2, h.y + h.height / 2, { button: "right" })
+    await page.getByRole("menuitem", { name: "Duplicate", exact: true }).waitFor()
+    assert.equal(await page.getByRole("menuitem", { name: "Delete page" }).count(), 0)
+    await page.keyboard.press("Escape")
+  })
+  await test("fields stay in sight while the next one is drawn", async () => {
+    await prefs({ right: "form" })
+    const pick = (name) => page.locator("[data-panel]").getByRole("radio", { name }).click()
+    await pick(/^Text/)
+    await box(60, 320, 200, 30)
+    await pick(/^Check/)
+    const label = page.locator("[data-field-id]").first()
+    assert.ok(await label.isVisible())
+    // Drawing straight over it makes the next field and does not move this one.
+    const before = await label.boundingBox()
+    await box(80, 325, 20, 20)
+    assert.deepEqual(await label.boundingBox(), before)
+    assert.equal((await state()).fields.length, 2)
+  })
+  await test("page labels: nothing changed, nothing lost", async () => {
+    const id = (await state()).active
+    const ranges = [{ from: 0, style: "roman", start: 1 }, { from: 2, style: "decimal", start: 1 }, { from: 5, style: "none", prefix: "Back" }]
+    await t.call("page.set_labels", { doc: id, ranges })
+    const labels = () => t.call("page.labels", { doc: id })
+    const was = await labels()
+    assert.deepEqual(was, ["i", "ii", "1", "2", "3", "Back"])
+    const apply = () => titled("Page labels").getByRole("button", { name: "Apply" }).click()
+    await command("Page labels")
+    await page.waitForTimeout(200)
+    await shot("labels")
+    await apply()
+    await settled()
+    assert.deepEqual(await labels(), was)
+    // One part changed, the others kept.
+    await command("Page labels")
+    await page.waitForTimeout(200)
+    await titled("Page labels").getByLabel("Part", { exact: true }).click()
+    await page.getByRole("option", { name: "Pages 3 to 5" }).click()
+    await titled("Page labels").getByLabel("Prefix").fill("A-")
+    await apply()
+    await settled()
+    assert.deepEqual(await labels(), ["i", "ii", "A-1", "A-2", "A-3", "Back"])
+  })
+  await test("organize pages: Ctrl+A at once, and every button in a small window", async () => {
+    await page.setViewportSize({ width: 940, height: 600 })
+    await prefs({ right: "pages", left: "pages" })
+    await settled()
+    await page.keyboard.press("Control+a")
+    assert.equal(await page.locator('[role=option][aria-selected=true]').count() > 0, true)
+    await shot("organize-small")
+    const bar = await page.locator("main [data-header]").first().boundingBox()
+    for (const name of ["Rotate left", "Delete pages", "Smaller", "Done"]) {
+      const b = await page.locator("main").getByRole("button", { name }).boundingBox()
+      assert.ok(b.x >= bar.x && b.x + b.width <= bar.x + bar.width && b.y >= bar.y && b.y + b.height <= bar.y + bar.height, `${name} is inside the bar`)
+    }
+    const buttons = await page.locator("main [data-header] button").evaluateAll((l) => l.map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom] }))
+    buttons.forEach((a, i) => buttons.slice(i + 1).forEach((b) => assert.ok(a[1] <= b[0] || b[1] <= a[0] || a[3] <= b[2] || b[3] <= a[2], "no two buttons overlap")))
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await prefs({ right: null })
+  })
+  await test("a file another program has changed is not overwritten unasked", async () => {
+    await open("rotated.pdf")
+    await page.keyboard.press("r")
+    await box()
+    await page.waitForTimeout(50)
+    copyFileSync(at("form.pdf"), at("rotated.pdf"))
+    await page.keyboard.press("Control+s")
+    await titled("Replace the newer file?").waitFor()
+    await shot("changed")
+    await page.getByRole("button", { name: "Cancel" }).click()
+    await settled()
+    assert.equal(await dirty(), true)
+    await page.keyboard.press("Control+s")
+    await titled("Replace the newer file?").getByRole("button", { name: "Replace" }).click()
+    await settled()
+    assert.equal(await dirty(), false)
+    // Its own writing is no reason to ask again.
+    await page.keyboard.press("r")
+    await box(200, 60)
+    await page.keyboard.press("Control+s")
+    await settled()
+    assert.equal(await dirty(), false)
+    t.problems.length = 0
+  })
+  await test("batch: a file nothing can be read from has failed", async () => {
+    mkdirSync(at("out"))
+    const run = (path, steps) => t.call("batch.run", { files: [{ path }], dir: at("out"), name: "{name}", format: "pdf", options: {}, steps })
+    const steps = [{ command: "decor.bates", args: { position: "br", digits: 6 } }]
+    const [bad] = await run(at("damaged.pdf"), steps)
+    assert.match(bad.error ?? "", /damaged/)
+    assert.equal(bad.bates, null)
+    assert.deepEqual(readdirSync(at("out")), [])
+    const [good] = await run(at("report.pdf"), steps)
+    assert.equal(good.error, null)
+  })
+  await test("blurring one spot over and over never gets slower", async () => {
+    await open("report.pdf")
+    const id = (await state()).active
+    const blur = async () => {
+      const from = performance.now()
+      await t.call("redact.effect", { doc: id, page: 0, rect: [100, 100, 200, 180], effect: "blur", strength: 50 })
+      return performance.now() - from
+    }
+    const times = []
+    for (let i = 0; i < 40; i++) times.push(await blur())
+    const typical = (l) => [...l].sort((a, b) => a - b)[l.length >> 1]
+    assert.ok(typical(times.slice(-9)) < 4 * typical(times.slice(0, 9)), times.map(Math.round).join())
+    await t.call("doc.close", { doc: id })
+    await page.reload()
+    await page.locator("h1").waitFor()
+  })
+  await test("closing during an export asks, stops it and leaves nothing half-done", async () => {
+    await open("report.pdf")
+    mkdirSync(at("pictures"))
+    const id = (await state()).active
+    const export_ = () => page.evaluate(([doc, dir]) => {
+      const job = "job-test"
+      feiye.set((s) => ({ jobs: [...s.jobs, { id: job, doc, label: "Exporting", done: 0, total: 0 }] }))
+      void feiye.call("export.images", { doc, dir, name: "{name} {page}", format: "png", dpi: 400, job }).catch(() => {}).then(() => feiye.set((s) => ({ jobs: s.jobs.filter((j) => j.id !== job) })))
+    }, [id, at("pictures")])
+    assert.equal(await dirty(), false)
+    await export_()
+    await page.waitForTimeout(150)
+    await page.keyboard.press("Control+w")
+    const question = titled("Stop what is still running?")
+    await question.waitFor()
+    await shot("stop")
+    await question.getByRole("button", { name: "Cancel" }).click()
+    assert.equal((await state()).active, id, "the tab stays")
+    if (await page.evaluate(() => feiye.get().jobs.length)) {
+      await page.keyboard.press("Control+w")
+      await question.getByRole("button", { name: "Stop" }).click()
+      await page.waitForFunction((id) => !feiye.get().tabs.some((t) => t.id === id), id, { timeout: 15000 })
+      await page.waitForFunction(() => !feiye.get().jobs.length, null, { timeout: 15000 })
+      assert.deepEqual(readdirSync(at("pictures")), [])
+    } else assert.fail("the export was over before it could be stopped")
+    t.problems.length = 0
+  })
+  await test("an answer that never comes stops nothing else", async () => {
+    await open("form.pdf")
+    await page.route("**/cmd/annot.add", async (r) => void (await r.fetch()))
+    await page.keyboard.press("r")
+    await box()
+    assert.equal(await page.getByTestId("preview").count(), 1)
+    await page.getByText("The last change is taking unusually long").waitFor({ timeout: 25000 })
+    await page.getByTestId("preview").waitFor({ state: "detached" })
+    await shot("late")
+    // What was drawn is there all the same.
+    await page.waitForFunction(() => { const s = feiye.get(); return s.tabs.find((t) => t.id === s.active).annots?.some((a) => a.kind === "square") })
+    await page.keyboard.press("Control+s")
+    await settled()
+    assert.equal(await dirty(), false)
+    await page.unroute("**/cmd/annot.add")
+  })
+} finally {
+  await t.finish()
+}

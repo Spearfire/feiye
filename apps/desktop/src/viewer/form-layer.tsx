@@ -10,9 +10,12 @@ export function FormLayer({ tab, page, t, designing }: { tab: Tab; page: number;
   const tool = useStore((s) => s.tool)
   const tint = useStore((s) => s.prefs.highlight_fields)
   const fields = tab.fields?.filter((f) => f.page === page) ?? []
-  if (!["select", "hand"].includes(tool)) return null
-  if (designing) return fields.map((f) => <Designer key={f.id} tab={tab} f={f} t={t} />)
-  return fields.map((f) => <Control key={f.id} f={f} t={t} tint={tint} page={page} />)
+  return (
+    // With a drawing tool they stay in sight and out of the way.
+    <div className="contents" inert={!["select", "hand"].includes(tool)}>
+      {fields.map((f) => (designing ? <Designer key={f.id} tab={tab} f={f} t={t} /> : <Control key={f.id} f={f} t={t} tint={tint} page={page} />))}
+    </div>
+  )
 }
 
 const setValue = (f: Field, value: Field["value"]) => change("form.set", { name: f.name, value })

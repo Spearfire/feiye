@@ -24,6 +24,9 @@ pub enum Error {
     Signature(String),
     #[error("{0}")]
     Io(#[from] std::io::Error),
+    /// Something else wrote to the file since it was read.
+    #[error("{0}")]
+    Changed(String),
     #[error("Cancelled")]
     Cancelled,
 }
@@ -42,6 +45,7 @@ impl Error {
             Error::Print(_) => "print",
             Error::Signature(_) => "signature",
             Error::Io(_) => "io",
+            Error::Changed(_) => "changed",
             Error::Cancelled => "cancelled",
         }
     }

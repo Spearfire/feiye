@@ -52,6 +52,7 @@ export function AnnotLayer({ tab, page, t, interactive }: { tab: Tab; page: numb
     setDrag({ kind: "move", index: 0, from: at(e), to: at(e) })
   }
   const start = (d: Drag, e: React.PointerEvent) => {
+    if (e.button) return
     e.stopPropagation()
     svg.current!.setPointerCapture(e.pointerId)
     setDrag(d)
@@ -145,7 +146,7 @@ export function AnnotLayer({ tab, page, t, interactive }: { tab: Tab; page: numb
         )
       })}
       {canEdit && VERTICES.includes(one.kind) && one.points && (
-        <g className="pointer-events-auto" data-interactive>
+        <g className="pointer-events-auto" data-interactive data-handles-of={one.id}>
           {drag?.kind === "vertex" && (
             <polyline
               points={pts(t, one.points.map((p, i) => (i === drag.index ? t.toUser(drag.to) : p)))}
@@ -164,7 +165,7 @@ export function AnnotLayer({ tab, page, t, interactive }: { tab: Tab; page: numb
         </g>
       )}
       {canEdit && RESIZABLE.includes(one.kind) && !VERTICES.includes(one.kind) && !drag && (
-        <g className="pointer-events-auto" data-interactive>
+        <g className="pointer-events-auto" data-interactive data-handles-of={one.id}>
           {([[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as [number, number][]).filter((h) => one.kind !== "stamp" || (h[0] && h[1])).map((h) => {
             const b = t.box(one.rect)
             const x = b.left - 3 + ((h[0] + 1) / 2) * (b.width + 6)

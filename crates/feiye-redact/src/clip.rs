@@ -9,6 +9,8 @@ pub type Ring = Vec<Point>;
 ///
 /// The plane outside a rectangle splits into four convex bands. Clipping every ring against a
 /// half plane keeps winding numbers intact, so both fill rules still give the same picture.
+/// What does not reach into `r` stays in one piece, and pieces without any area are left out:
+/// otherwise a shape beside an area that is covered again and again doubles every time.
 pub fn cut_fill(rings: &[Ring], r: &Rect) -> Vec<Ring> {
     let left = |p: &Point| r.x0 - p[0];
     let right = |p: &Point| p[0] - r.x1;
@@ -18,14 +20,30 @@ pub fn cut_fill(rings: &[Ring], r: &Rect) -> Vec<Ring> {
     let above = |p: &Point| p[1] - r.y1;
     let mut out = vec![];
     for ring in rings {
+        let b = bounds(ring);
+        if b.x1 <= r.x0 + EDGE || b.x0 >= r.x1 - EDGE || b.y1 <= r.y0 + EDGE || b.y0 >= r.y1 - EDGE {
+            out.push(ring.clone());
+            continue;
+        }
         let middle = half(&half(ring, inside_left), inside_right);
         for part in [half(ring, left), half(ring, right), half(&middle, below), half(&middle, above)] {
-            if part.len() > 2 {
+            let p = bounds(&part);
+            let flat = p.width() < EDGE && b.width() >= EDGE || p.height() < EDGE && b.height() >= EDGE;
+            if part.len() > 2 && !flat {
                 out.push(part);
             }
         }
     }
     out
+}
+
+/// Two edges this close, in points, are the same edge.
+const EDGE: f64 = 1e-4;
+
+fn bounds(ring: &Ring) -> Rect {
+    let of = |i: usize| ring.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| (lo.min(p[i]), hi.max(p[i])));
+    let ((x0, x1), (y0, y1)) = (of(0), of(1));
+    Rect { x0, y0, x1, y1 }
 }
 
 /// Sutherland–Hodgman against one half plane (`side` >= 0 is kept).
@@ -125,5 +143,16 @@ mod tests {
         let l = cut_lines(&[vec![[0.0, 3.0], [10.0, 3.0]]], &hole);
         assert_eq!(l, vec![vec![[0.0, 3.0], [2.0, 3.0]], vec![[5.0, 3.0], [10.0, 3.0]]]);
         assert!(cut_lines(&[vec![[3.0, 3.0], [4.0, 4.0]]], &hole).is_empty());
+        // A line without width inside the area goes too.
+        assert!(cut_fill(&[vec![[3.0, 3.0], [3.0, 4.0], [3.0, 3.0]]], &hole).is_empty());
+    }
+
+    #[test]
+    fn cutting_again_changes_nothing() {
+        let shapes = [vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]], vec![[2.0, 2.0], [9.0, 5.0], [4.0, 14.0]]];
+        for hole in [Rect::new(2.0, 2.0, 5.0, 12.0), Rect::new(0.0, 0.0, 5.0, 5.0), Rect::new(3.0, 3.0, 4.0, 4.0)] {
+            let once = cut_fill(&shapes, &hole);
+            assert_eq!((0..50).fold(once.clone(), |s, _| cut_fill(&s, &hole)), once);
+        }
     }
 }

@@ -1,5 +1,6 @@
+import { Plus, Trash2 } from "lucide-react"
 import { useEffect, useState } from "react"
-import { Check, Choice, ColorPicker, NumberInput, Row, TextInput } from "@/components/parts"
+import { Check, Choice, ColorPicker, IconButton, NumberInput, Row, TextInput } from "@/components/parts"
 import { Button } from "@/components/ui/button"
 import { Opacity } from "@/panels/style-editor"
 import { attempt, change, IMAGES } from "@/lib/docs"
@@ -122,29 +123,41 @@ export function DecorDialog({ tab, what }: { tab: Tab; what: Decor }) {
   )
 }
 
+interface LabelRange { from: number; style: "decimal" | "roman" | "ROMAN" | "alpha" | "ALPHA" | "none"; prefix: string | null; start: number | null }
 export function LabelsDialog({ tab }: { tab: Tab }) {
-  const [style, setStyle] = useState<"decimal" | "roman" | "ROMAN" | "alpha" | "ALPHA" | "none">("decimal")
-  const [front, setFront] = useState(0)
-  const [prefix, setPrefix] = useState("")
-  const [start, setStart] = useState(1)
-  // Continue from what the document has.
+  const n = tab.doc.page_count
+  const [parts, setParts] = useState<LabelRange[]>([{ from: 0, style: "decimal", prefix: null, start: 1 }])
+  const [at, setAt] = useState(0)
   useEffect(() => void attempt(async () => {
-    const ranges = await call<{ from: number; style: typeof style; prefix: string | null; start: number | null }[] | null>("page.label_ranges", { doc: tab.id })
-    const last = ranges?.at(-1)
-    if (!last) return
-    setFront(last.from)
-    setStyle(last.style)
-    setPrefix(last.prefix ?? "")
-    setStart(last.start ?? 1)
+    const found = await call<LabelRange[] | null>("page.label_ranges", { doc: tab.id })
+    if (found?.length) setParts(found)
   }), [tab.id])
-  const main = { from: front, style, prefix: prefix || undefined, start }
+  const part = parts[at]
+  const put = (patch: Partial<LabelRange>) => setParts(parts.map((p, i) => (i === at ? { ...p, ...patch } : p)))
+  // A new part starts at the page being read, or after the last one.
+  const free = [tab.view.page, parts[parts.length - 1].from + 1].find((p) => p > 0 && p < n && parts.every((o) => o.from !== p))
+  const add = () => {
+    const next = [...parts, { from: free!, style: "decimal", prefix: null, start: 1 } as LabelRange].sort((a, b) => a.from - b.from)
+    setParts(next)
+    setAt(next.findIndex((p) => p.from === free))
+  }
+  const remove = () => {
+    setParts(parts.filter((_, i) => i !== at))
+    setAt(at - 1)
+  }
+  const end = (i: number) => parts[i + 1]?.from ?? n
   return (
     <Modal title="Page labels" note="Changes the page numbers shown in the viewer. The pages themselves stay as they are." action="Apply"
-      onAction={async () => closeIf(await change("page.set_labels", { ranges: front ? [{ from: 0, style: "roman", start: 1 }, main] : [main] }))}>
-      <Row label="Pages before the main part" hint="Numbered i, ii, iii"><NumberInput label="Front pages" min={0} max={tab.doc.page_count - 1} value={front} onChange={(v) => setFront(Math.round(v))} /></Row>
-      <Row label="Numbers"><Choice label="Numbers" value={style} onChange={setStyle} options={[["decimal", "1, 2, 3"], ["roman", "i, ii, iii"], ["ROMAN", "I, II, III"], ["alpha", "a, b, c"], ["ALPHA", "A, B, C"], ["none", "None"]]} /></Row>
-      <Row label="Prefix"><TextInput aria-label="Prefix" value={prefix} onChange={(e) => setPrefix(e.target.value)} /></Row>
-      <Row label="Start at"><NumberInput label="Start at" min={1} value={start} onChange={(v) => setStart(Math.round(v))} /></Row>
+      onAction={async () => closeIf(await change("page.set_labels", { ranges: parts }))}>
+      <Row label="Part">
+        <Choice label="Part" className="flex-1" value={at} onChange={setAt} options={parts.map((p, i) => [i, end(i) - p.from > 1 ? `Pages ${p.from + 1} to ${end(i)}` : `Page ${p.from + 1}`] as const)} />
+        <IconButton type="button" icon={Plus} label="Add a part" disabled={free === undefined} onClick={add} />
+        <IconButton type="button" icon={Trash2} label="Remove this part" disabled={!at} onClick={remove} />
+      </Row>
+      <Row label="First page"><NumberInput label="First page" disabled={!at} min={at ? parts[at - 1].from + 2 : 1} max={end(at)} value={part.from + 1} onChange={(v) => put({ from: Math.round(v) - 1 })} /></Row>
+      <Row label="Numbers"><Choice label="Numbers" value={part.style} onChange={(style) => put({ style })} options={[["decimal", "1, 2, 3"], ["roman", "i, ii, iii"], ["ROMAN", "I, II, III"], ["alpha", "a, b, c"], ["ALPHA", "A, B, C"], ["none", "None"]]} /></Row>
+      <Row label="Prefix"><TextInput aria-label="Prefix" value={part.prefix ?? ""} onChange={(e) => put({ prefix: e.target.value || null })} /></Row>
+      <Row label="Start at"><NumberInput label="Start at" min={1} value={part.start ?? 1} onChange={(v) => put({ start: Math.round(v) })} /></Row>
     </Modal>
   )
 }

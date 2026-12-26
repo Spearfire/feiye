@@ -91,6 +91,8 @@ struct Step {
 /// Names what the document contains, so that work done for it can be recognised after an undo.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct State {
+    /// Different after every edit, the same again when it is undone.
+    pub version: u64,
     /// Differs whenever a page might read differently.
     pub text: u64,
     /// Pages that look different from the rest of this state, because only they were changed.
@@ -112,7 +114,8 @@ pub struct WorkingDoc {
     undo: Vec<Step>,
     redo: Vec<Step>,
     revision: u64,
-    saved_revision: Option<u64>,
+    /// The version on disk.
+    saved: Option<u64>,
     /// Content was destroyed (redaction, sanitising): old revisions must never reach disk.
     purge: bool,
     /// `bytes` still holds destroyed content in an earlier section.
@@ -152,7 +155,7 @@ impl WorkingDoc {
             undo: vec![],
             redo: vec![],
             revision: 0,
-            saved_revision: Some(0),
+            saved: Some(0),
             purge: false,
             residue: false,
             clean: Default::default(),
@@ -230,7 +233,7 @@ impl WorkingDoc {
         self.state.clone()
     }
     pub fn is_dirty(&self) -> bool {
-        self.saved_revision != Some(self.revision)
+        self.saved != Some(self.state.version)
     }
     pub fn security(&self) -> Option<&ReuseSecurity> {
         self.security.as_ref()
@@ -406,9 +409,9 @@ impl WorkingDoc {
             Some(list) => {
                 let mut looks = before.looks.clone();
                 Arc::make_mut(&mut looks).extend(list.into_iter().map(|p| (p, new)));
-                State { text: before.text, looks }
+                State { version: new, text: before.text, looks }
             }
-            None => State { text: new, looks: Default::default() },
+            None => State { version: new, text: new, looks: Default::default() },
         };
         self.undo.push(Step { label: label.to_string(), change, before, after: self.state.clone() });
         if self.undo.len() > MAX_UNDO {
@@ -486,13 +489,12 @@ impl WorkingDoc {
     /// Keeps revision numbers increasing when a reopened file takes over from `old`.
     pub fn continue_from(&mut self, old: &WorkingDoc) {
         self.revision = old.next_revision;
-        self.saved_revision = Some(self.revision);
         self.next_revision = self.revision + 1;
     }
 
     /// Call after a successful save. History is kept, so undo still works across saves.
     pub fn mark_saved(&mut self) {
-        self.saved_revision = Some(self.revision);
+        self.saved = Some(self.state.version);
         match self.security.as_mut() {
             Some(ReuseSecurity { change: Some(SecurityChange::Remove), .. }) => self.security = None,
             Some(s) => s.pending = false,
@@ -501,7 +503,7 @@ impl WorkingDoc {
     }
     /// Marks the document as never saved (new or recovered files).
     pub fn mark_unsaved(&mut self) {
-        self.saved_revision = None;
+        self.saved = None;
     }
 }
 

@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Thumb } from "@/components/thumb"
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu"
+import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { pageLabel } from "@/lib/pages"
 import { change } from "@/lib/docs"
 import { useStore, type Tab } from "@/lib/store"
 import { clamp, cn } from "@/lib/utils"
 import { goTo } from "@/viewer/api"
-import { PageItems } from "@/viewer/page-menu"
+import { Menu, PageItems } from "@/viewer/page-menu"
 
 /** The panel less a scrollbar's width on either side. */
 const INNER = 300 - 2 * 12
@@ -97,7 +97,7 @@ export function ThumbsPanel({ tab }: { tab: Tab }) {
             <span className={cn("text-muted-foreground h-4 text-xs tabular-nums", p === tab.view.page && "text-foreground font-medium")}>{pageLabel(tab, p)}</span>
           </button>
           </ContextMenuTrigger>
-          <ContextMenuContent className="min-w-52"><PageItems page={p} count={tab.doc.page_count} /></ContextMenuContent>
+          <Menu><PageItems page={p} count={tab.doc.page_count} /></Menu>
           </ContextMenu>
         ))}
         {drag && <span data-testid="drop-line" className="bg-primary pointer-events-none absolute inset-x-6 h-0.5 rounded" style={{ top: drag.to * ROW + 3 }} />}

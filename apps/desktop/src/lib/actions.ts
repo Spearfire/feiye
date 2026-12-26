@@ -2,6 +2,7 @@
  * Every command the interface offers, once. Menus, the command palette, tooltips and
  * keyboard shortcuts are all generated from this table.
  */
+import { selectAllPages } from "@/tools/page-selection"
 import { copySelection, endEditing, goTo, selectAll, travel, turnPage, viewer, zoomStep, zoomTo } from "@/viewer/api"
 import { canCopyItems, canPasteItems, copyItems, duplicateItems, nudgeItems, pasteItems } from "./clipboard"
 import { adopt, attempt, change, checkForUpdate, closeTabs, confirm, openFiles, save, setPrefs, settle, undo } from "./docs"
@@ -114,7 +115,7 @@ export const actions: Action[] = [
   { id: "edit.copy", label: "Copy", group: "Edit", keys: ["Ctrl+C"], enabled: () => !!activeTab()?.selection || canCopyItems(), run: () => (canCopyItems() ? copyItems() : copySelection()) },
   { id: "edit.paste", label: "Paste", group: "Edit", keys: ["Ctrl+V"], enabled: canPasteItems, run: () => pasteItems() },
   { id: "edit.duplicate", label: "Duplicate", group: "Edit", keys: ["Ctrl+Shift+V"], enabled: canCopyItems, run: duplicateItems },
-  { id: "edit.select_all", label: "Select all text", group: "Edit", keys: ["Ctrl+A"], run: selectAll },
+  { id: "edit.select_all", label: "Select all text", group: "Edit", keys: ["Ctrl+A"], run: () => (get().prefs.right === "pages" ? selectAllPages() : selectAll()) },
   { id: "edit.delete", label: "Delete selected item", group: "Edit", keys: ["Delete", "Backspace"], enabled: () => !!activeTab()?.selected.length, run: deleteSelected },
   {
     id: "edit.find", label: "Find…", group: "Edit", keys: ["Ctrl+F", "Ctrl+Shift+F"],

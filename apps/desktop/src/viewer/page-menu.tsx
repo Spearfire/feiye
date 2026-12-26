@@ -24,10 +24,20 @@ type Under =
   | { kind: "link"; page: number; link: Link }
   | null
 
+let chosen: (() => unknown) | null = null
+/** A menu whose commands run once it has given the focus back, so whatever they focus keeps it. */
+export function Menu({ children }: { children: React.ReactNode }) {
+  return (
+    <ContextMenuContent className="min-w-52" onCloseAutoFocus={() => {
+      const run = chosen
+      chosen = null
+      if (run) setTimeout(() => void run())
+    }}>{children}</ContextMenuContent>
+  )
+}
 export function Item({ children, run, keys, disabled, danger }: { children: React.ReactNode; run: () => unknown; keys?: string; disabled?: boolean; danger?: boolean }) {
   return (
-    // The menu gives focus back first, so whatever the command focuses keeps it.
-    <ContextMenuItem disabled={disabled} variant={danger ? "destructive" : "default"} onSelect={() => setTimeout(() => void run())}>
+    <ContextMenuItem disabled={disabled} variant={danger ? "destructive" : "default"} onSelect={() => (chosen = run)}>
       {children}
       {keys && <ContextMenuShortcut className="tracking-normal">{keys}</ContextMenuShortcut>}
     </ContextMenuItem>
@@ -63,7 +73,7 @@ export function PageMenu({ tab, children }: { tab: Tab; children: React.ReactNod
     const spot = viewer()?.locate(e.clientX, e.clientY)
     const page = spot?.page ?? tab.view.page
     const select = (id: string) => !tab.selected.includes(id) && patchTab(tab.id, { selected: [id] })
-    const annot = find("data-annot")
+    const annot = find("data-annot") ?? find("data-handles-of")
     const field = get().prefs.right === "form" && tab.fields?.find((f) => f.id === find("data-field-id"))
     const content = find("data-content-item")
     const link = find("data-link")
@@ -164,7 +174,7 @@ export function PageMenu({ tab, children }: { tab: Tab; children: React.ReactNod
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild onContextMenu={look}>{children}</ContextMenuTrigger>
-      <ContextMenuContent className="min-w-52">{items()}</ContextMenuContent>
+      <Menu>{items()}</Menu>
     </ContextMenu>
   )
 }

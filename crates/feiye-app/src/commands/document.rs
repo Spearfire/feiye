@@ -32,6 +32,9 @@ struct Save {
     /// Rewrite the file (smaller, drops old revisions) instead of appending changes.
     #[serde(default)]
     compact: bool,
+    /// Save even over what another program has written meanwhile.
+    #[serde(default)]
+    force: bool,
 }
 #[derive(Deserialize)]
 struct RecentPatch {
@@ -131,6 +134,9 @@ fn save(app: &Arc<App>, a: Save) -> Result<State> {
         .clone()
         .or_else(|| s.origin.read().path.clone())
         .ok_or_else(|| Error::Invalid("Choose where to save this document.".into()))?;
+    if !a.force && s.origin.read().path.as_ref() == Some(&target) && s.changed_on_disk() {
+        return Err(Error::Changed(format!("{} was changed by another program after you opened it.", file_name(&target))));
+    }
     s.work(|w| {
         let signed = st::is_signed(w.doc()?);
         // Rewriting would break existing signatures, so signed files always append.
@@ -144,7 +150,7 @@ fn save(app: &Arc<App>, a: Save) -> Result<State> {
     })?;
     if !a.copy {
         super::recovery::forget(app, a.doc);
-        *s.origin.write() = Origin { name: file_name(&target), path: Some(target.clone()) };
+        s.now_at(Origin { name: file_name(&target), path: Some(target.clone()) });
     }
     remember(app, &target)?;
     Ok(s.state())

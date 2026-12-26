@@ -46,6 +46,8 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
   const style = styleFor(prefs, tool)
 
   useEffect(() => {
+    // Picking another tool drops what was being drawn.
+    mode.current = null
     setDraft([])
     setHover(null)
   }, [tool])

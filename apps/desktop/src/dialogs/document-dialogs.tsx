@@ -183,8 +183,8 @@ export function OptimizeDialog({ tab }: { tab: Tab }) {
       {total > 0 && (
         <div className="grid gap-2">
           {audit.filter((a) => a.bytes > 0).sort((a, b) => b.bytes - a.bytes).slice(0, 6).map((a) => (
-            <div key={a.category} className="grid grid-cols-[160px_1fr_64px] items-center gap-3 text-xs/relaxed">
-              <span className="text-muted-foreground truncate first-letter:uppercase">{a.category}</span>
+            <div key={a.category} className="grid grid-cols-[auto_1fr_64px] items-center gap-3 text-xs/relaxed">
+              <span className="text-muted-foreground w-49 first-letter:uppercase">{a.category}</span>
               <span className="bg-muted h-2 overflow-hidden rounded-full"><span className="bg-primary block h-full rounded-full" style={{ width: `${Math.max(1, (a.bytes / total) * 100)}%` }} /></span>
               <span className="text-right text-xs tabular-nums">{formatBytes(a.bytes)}</span>
             </div>

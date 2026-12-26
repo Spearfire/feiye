@@ -133,6 +133,10 @@ fn one(app: &Arc<App>, a: &Batch, file: &Input, next: &mut u64, o: &mut Outcome,
     let hidden = Hidden(app, open(app, file)?);
     let s = &hidden.1;
     o.name = s.origin.read().name.clone();
+    let view = s.view();
+    if !(0..view.page_count()).any(|p| view.text(p).is_ok()) {
+        return Err(Error::Pdf("The file is damaged. None of its pages can be read.".into()));
+    }
     let (signed, marks) = s.read(|d| Ok((st::is_signed(d), redactions(d))))?;
     if signed && !a.steps.is_empty() && a.format == "pdf" {
         return Err(Error::Invalid("This document is signed, and changing it would break the signature.".into()));

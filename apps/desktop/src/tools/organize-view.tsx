@@ -87,9 +87,11 @@ export function OrganizeView({ tab }: { tab: Tab }) {
   const none = !picked.length
   return (
     <div className="flex h-full flex-col">
-      <header className="bg-background centre-line h-[var(--bar)] shrink-0 border-b px-2 [--mid:188px]" data-header data-center-of="">
-        <span className="text-muted-foreground pl-2 text-xs/relaxed">{none ? plural(n, "page") : `${picked.length.toLocaleString()} of ${plural(n, "page")} selected`}</span>
-        <div className="flex gap-1" data-center>
+      {/* In a narrow window the page tools get a row of their own. */}
+      <header className="@container bg-background shrink-0 border-b" data-header>
+        <div className="centre-line h-[calc(var(--bar)-var(--hair))] px-2 [--mid:188px] @max-[440px]:h-auto @max-[440px]:grid-cols-[1fr_auto]! @max-[440px]:py-1 @max-[440px]:gap-y-1" data-center-of="">
+        <span className="text-muted-foreground min-w-0 truncate px-2 text-xs/relaxed">{none ? plural(n, "page") : `${picked.length.toLocaleString()} of ${n.toLocaleString()} selected`}</span>
+        <div className="flex justify-center gap-1 @max-[440px]:order-last @max-[440px]:col-span-2" data-center>
           <IconButton icon={RotateCcw} label="Rotate left" disabled={none} onClick={() => void change("page.rotate", { pages: picked, degrees: -90 })} />
           <IconButton icon={RotateCw} label="Rotate right" disabled={none} onClick={() => void change("page.rotate", { pages: picked, degrees: 90 })} />
           <IconButton icon={CopyPlus} label="Duplicate" disabled={none} onClick={() => void change("page.duplicate", { pages: picked })} />
@@ -101,6 +103,7 @@ export function OrganizeView({ tab }: { tab: Tab }) {
           <IconButton icon={Minus} label="Smaller" disabled={!size} onClick={() => setSize(size - 1)} />
           <IconButton icon={Plus} label="Larger" disabled={size === SIZES.length - 1} onClick={() => setSize(size + 1)} />
           <Button className="w-words" onClick={() => toggleRight("pages")}>Done</Button>
+        </div>
         </div>
       </header>
       <div ref={ref} tabIndex={0} role="listbox" data-shortcuts aria-multiselectable aria-label="Pages" className="bg-desk relative min-h-0 flex-1 overflow-y-auto outline-none"

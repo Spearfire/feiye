@@ -38,6 +38,14 @@ pub struct Session {
     engine: Arc<Engine>,
     work: Mutex<WorkingDoc>,
     view: RwLock<Arc<RenderDoc>>,
+    /// The file as it was when last read or written.
+    seen: Mutex<Option<Stamp>>,
+}
+
+type Stamp = (std::time::SystemTime, u64);
+fn stamp(path: Option<&std::path::Path>) -> Option<Stamp> {
+    let m = std::fs::metadata(path?).ok()?;
+    Some((m.modified().ok()?, m.len()))
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -65,7 +73,8 @@ impl Session {
         };
         let view = engine.open(work.bytes(), None)?;
         view.prepare();
-        Ok(Session { id, origin: RwLock::new(origin), engine, work: Mutex::new(work), view: RwLock::new(Arc::new(view)) })
+        let seen = Mutex::new(stamp(origin.path.as_deref()));
+        Ok(Session { id, seen, origin: RwLock::new(origin), engine, work: Mutex::new(work), view: RwLock::new(Arc::new(view)) })
     }
 
     /// The displayed revision, for rendering, text and search.
@@ -157,8 +166,19 @@ impl Session {
         new.continue_from(&w);
         *w = new;
         *self.view.write() = view;
-        *self.origin.write() = origin;
+        self.now_at(origin);
         Ok(())
+    }
+
+    /// The document has just been written there.
+    pub fn now_at(&self, origin: Origin) {
+        *self.seen.lock() = stamp(origin.path.as_deref());
+        *self.origin.write() = origin;
+    }
+    /// Whether something else has written to the file. One that is gone can simply be written again.
+    pub fn changed_on_disk(&self) -> bool {
+        let now = stamp(self.origin.read().path.as_deref());
+        now.is_some() && now != *self.seen.lock()
     }
 
     pub fn require(&self, p: Permission) -> Result<()> {

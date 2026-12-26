@@ -76,6 +76,7 @@ page.split {doc,dir,prefix?,mode:{every:n}|{max_mb:n}|{bookmarks:true}|{ranges:[
 page.crop {doc,pages?,rect?:Rect|null (null resets),margins?:[top,right,bottom,left]} (margins as displayed)
 page.resize {doc,pages?,width,height,scale_content?}
 page.labels {doc} -> string[] ; page.label_ranges {doc} -> the ranges of page.set_labels, or null ; page.set_labels {doc,ranges:{from,style:"decimal"|"roman"|"ROMAN"|"alpha"|"ALPHA"|"none",prefix?,start?}[]}
+doc.save {doc,path?,copy?,compact?,force?} -> State   (fails with code "changed" when another program wrote to the file meanwhile; `force` saves anyway)
 doc.merge {files:({path,password?}|{doc})&{pages?}[],bookmarks?=true} -> State (new unsaved session; open documents count as they are on screen)
 doc.probe {path,password?} -> {page_count}
 doc.new {width,height,pages?} -> State

@@ -155,6 +155,8 @@ export async function refresh(id: number, state?: DocState) {
   await loadDetails(id)
 }
 
+/** Drawn or typed on the page. Everything else has a dialog that shows it is busy. */
+const ON_PAGE = /^(annot|form|content|link|redact)\./
 /** Runs a command that changes the active document, then refreshes it. */
 export async function change<T = void>(command: string, args: Record<string, unknown> = {}): Promise<T | undefined> {
   const t = activeTab()
@@ -166,7 +168,15 @@ export async function change<T = void>(command: string, args: Record<string, unk
   })
   running.set(work, t.id)
   void work.finally(() => running.delete(work))
-  return work
+  if (!ON_PAGE.test(command)) return work
+  // An answer that never comes must not leave the page waiting. The change itself may well be there.
+  const late = pause(20_000).then(() => {
+    if (!running.delete(work)) return undefined
+    toast.warning("The last change is taking unusually long", { description: "You can go on working and save." })
+    void refresh(t.id).catch(() => {})
+    return undefined
+  })
+  return Promise.race([work, late])
 }
 export async function addAnnots(annots: NewAnnot[], select = false) {
   const author = get().prefs.author
@@ -212,7 +222,12 @@ export async function save(id = get().active, as = false): Promise<boolean> {
     if (!path) return false
   }
   return !!(await attempt(async () => {
-    const doc = await call<DocState>("doc.save", { doc: t.id, path: path ?? undefined })
+    const write = (force?: boolean) => call<DocState>("doc.save", { doc: t.id, path: path ?? undefined, force })
+    const doc = await write().catch(async (e) => {
+      if (!(e instanceof CommandError) || e.code !== "changed") throw e
+      if (await confirm("Replace the newer file?", `${e.message} Saving now removes those changes. Cancel and use Save as to keep both.`, "Replace", true)) return write(true)
+      throw new CommandError("cancelled", "Cancelled")
+    })
     patchTab(t.id, { doc })
     toast.success(`Saved ${doc.name}`)
     await refreshRecent()
@@ -221,21 +236,42 @@ export async function save(id = get().active, as = false): Promise<boolean> {
 }
 
 /** Goes in front of any other question, which comes back when the answer is to stay. */
-const askUnsaved = (names: string[]) =>
-  new Promise<"save" | "discard" | "cancel">((resolve) => {
+const askNow = <T,>(make: (resolve: (v: T) => void) => AskState) =>
+  new Promise<T>((resolve) => {
     const waiting = get().ask
-    set({ ask: { kind: "unsaved", names, resolve: (v) => (set({ ask: waiting }), resolve(v)) } })
+    set({ ask: make((v) => (set({ ask: waiting }), resolve(v))) })
   })
+let leaving = false
 
 /** Closes tabs, offering to save changes. False when the user backs out. */
 export async function closeTabs(ids: number[]): Promise<boolean> {
   // Already being asked: the answer decides.
-  if (get().ask?.kind === "unsaved") return false
+  if (leaving) return false
+  leaving = true
+  try {
+    return await leave(ids)
+  } finally {
+    leaving = false
+  }
+}
+/** Stops work that would go on unseen or be cut off halfway. False when they should finish. */
+async function stopJobs(ids: number[]): Promise<boolean> {
+  const all = get().tabs.every((t) => ids.includes(t.id))
+  const mine = () => get().jobs.filter((j) => all || ids.includes(j.doc!))
+  if (!mine().length) return true
+  const stop = await askNow<boolean>((resolve) => ({ kind: "confirm", title: "Stop what is still running?", body: `${mine().map((j) => j.label).join(", ")}: not finished yet. Nothing half-done is kept.`, action: "Stop", danger: true, resolve }))
+  if (!stop) return false
+  for (const j of mine()) await Promise.race([call("job.cancel", { id: j.id }).catch(() => {}), pause(1000)])
+  for (let i = 0; i < 100 && mine().length; i++) await pause(100)
+  return true
+}
+async function leave(ids: number[]): Promise<boolean> {
   await settle(3000)
+  if (!(await stopJobs(ids))) return false
   const busy = new Set(running.values())
   const dirty = ids.map(tabById).filter((t) => t && (t.doc.dirty || busy.has(t.id)))
   if (dirty.length) {
-    const answer = await askUnsaved(dirty.map((t) => t!.doc.name))
+    const answer = await askNow<"save" | "discard" | "cancel">((resolve) => ({ kind: "unsaved", names: dirty.map((t) => t!.doc.name), resolve }))
     if (answer === "cancel") return false
     if (answer === "save") for (const t of dirty) if (!(await save(t!.id))) return false
   }
@@ -269,7 +305,7 @@ let jobs = 0
 /** Runs a long command with a progress entry the user can cancel. */
 export async function runJob<T>(label: string, command: string, args: Record<string, unknown>): Promise<T | undefined> {
   const id = `job-${++jobs}`
-  set((s) => ({ jobs: [...s.jobs, { id, label, done: 0, total: 0 }] }))
+  set((s) => ({ jobs: [...s.jobs, { id, doc: args.doc as number | undefined, label, done: 0, total: 0 }] }))
   const out = await attempt(() => call<T>(command, { ...args, job: id }))
   set((s) => ({ jobs: s.jobs.filter((j) => j.id !== id) }))
   return out

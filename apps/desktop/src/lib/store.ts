@@ -166,6 +166,8 @@ export const styleFor = (prefs: Prefs, tool: string): Style => ({ ...base, ...to
 
 export interface JobInfo {
   id: string
+  /** The document it works on, if only one. */
+  doc?: number
   label: string
   done: number
   total: number

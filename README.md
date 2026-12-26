@@ -60,8 +60,8 @@ The repository, or at least its releases, must be public for updates to reach pe
 2. Tag it and push the tag:
 
 ```powershell
-git tag v0.5.0
-git push origin v0.5.0
+git tag v0.5.1
+git push origin v0.5.1
 ```
 
 GitHub builds the installer and drafts a release. Publish the draft, and installed copies offer the update.
