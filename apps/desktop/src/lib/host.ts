@@ -1,6 +1,6 @@
 /**
  * Everything the interface needs from its surroundings. Two adapters: Tauri (the app) and
- * plain HTTP (a browser tab talking to song-devserver). Nothing else imports Tauri.
+ * plain HTTP (a browser tab talking to feiye-devserver). Nothing else imports Tauri.
  */
 export interface FileFilter {
   name: string

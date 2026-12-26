@@ -1,6 +1,6 @@
 # Printing, Win32 GDI, Updater, Windows integration
 
-Researched 2026-12-26 for Song PDF Viewer (Rust, Tauri 2, Windows first).
+Researched 2026-12-26 for Feiye (Rust, Tauri 2, Windows first).
 
 **Confidence tags**
 - **[S]** read in a primary source: Microsoft or Tauri docs/source, fetched from their GitHub repos.
@@ -333,7 +333,7 @@ The updater's `installMode` and the NSIS `installMode` are unrelated settings wi
 ### 5.1 File association
 
 ```json
-"fileAssociations": [{ "ext": ["pdf"], "name": "SongPDFViewer.pdf",
+"fileAssociations": [{ "ext": ["pdf"], "name": "Feiye.pdf",
   "description": "PDF Document", "mimeType": "application/pdf", "role": "Editor" }]
 ```
 
@@ -344,12 +344,12 @@ The updater's `installMode` and the NSIS `installMode` are unrelated settings wi
 
 Add through `NSIS_HOOK_POSTINSTALL`, and remove in `POSTUNINSTALL`:
 
-1. `Software\Classes\.pdf\OpenWithProgids` with value `SongPDFViewer.pdf`
-2. `Software\SongPDFViewer\Capabilities` with `ApplicationName`, `ApplicationDescription` and `FileAssociations\.pdf`
-3. `Software\RegisteredApplications` with value `Song PDF Viewer` pointing to that path
+1. `Software\Classes\.pdf\OpenWithProgids` with value `Feiye.pdf`
+2. `Software\Feiye\Capabilities` with `ApplicationName`, `ApplicationDescription` and `FileAssociations\.pdf`
+3. `Software\RegisteredApplications` with value `Feiye` pointing to that path
 4. `!insertmacro UPDATEFILEASSOC` to refresh Explorer icons
 
-A "Make default" button then opens `ms-settings:defaultapps?registeredAppUser=Song%20PDF%20Viewer`. Use `registeredAppMachine` for per-machine installs. The parameter needs Windows 11 with the April 2023 update or later; use plain `ms-settings:defaultapps` elsewhere [S].
+A "Make default" button then opens `ms-settings:defaultapps?registeredAppUser=Feiye`. Use `registeredAppMachine` for per-machine installs. The parameter needs Windows 11 with the April 2023 update or later; use plain `ms-settings:defaultapps` elsewhere [S].
 
 ### 5.2 Opening files
 

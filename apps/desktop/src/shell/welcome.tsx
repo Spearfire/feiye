@@ -20,7 +20,7 @@ export function Welcome() {
       <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-center gap-8 px-6 py-12">
         <div className="flex flex-col items-center gap-4 text-center">
           <Mark className="size-14" />
-          <h1 className="text-2xl font-semibold tracking-tight">Song PDF Viewer</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Feiye</h1>
         </div>
         <div className="grid grid-cols-4 gap-3">
           {([

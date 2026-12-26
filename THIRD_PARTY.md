@@ -11,4 +11,4 @@
 | [lopdf](https://github.com/J-F-Liu/lopdf) | Reading and writing PDF structure | MIT |
 
 The full lists are in `Cargo.lock` and `apps/desktop/package-lock.json`.
-Song PDF Viewer is not affiliated with Adobe. Acrobat is a trademark of Adobe.
+Feiye is not affiliated with Adobe. Acrobat is a trademark of Adobe.

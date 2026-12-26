@@ -1,5 +1,5 @@
 // Drives the real interface against the real engine and checks that it works and lines up.
-// Build first: `npm run build` here and `cargo build -p song-devserver` at the root.
+// Build first: `npm run build` here and `cargo build -p feiye-devserver` at the root.
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { copyFileSync, mkdtempSync, rmSync } from "node:fs"
@@ -10,12 +10,12 @@ import { fileURLToPath } from "node:url"
 
 const { chromium } = createRequire(import.meta.url)("playwright")
 const root = fileURLToPath(new URL("../../..", import.meta.url))
-const tmp = mkdtempSync(join(tmpdir(), "song-ui-"))
+const tmp = mkdtempSync(join(tmpdir(), "feiye-ui-"))
 const shots = process.env.SHOTS
 const port = process.env.PORT ?? "4391"
-const exe = process.env.DEVSERVER ?? join(root, "target/debug/song-devserver")
+const exe = process.env.DEVSERVER ?? join(root, "target/debug/feiye-devserver")
 for (const f of ["report", "form", "rotated"]) copyFileSync(join(root, `tests/fixtures/${f}.pdf`), join(tmp, `${f}.pdf`))
-const server = spawn(exe, ["apps/desktop/dist", port], { cwd: root, env: { ...process.env, SONG_DATA: join(tmp, "data") }, stdio: "ignore" })
+const server = spawn(exe, ["apps/desktop/dist", port], { cwd: root, env: { ...process.env, FEIYE_DATA: join(tmp, "data") }, stdio: "ignore" })
 const browser = await chromium.launch()
 let failed = 0
 const problems = []
@@ -42,11 +42,11 @@ const shot = (name) => shots && page.screenshot({ path: join(shots, `${name}.png
 const box = (s) => page.locator(s).first().boundingBox()
 const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 0.5, `${what}: ${a} and ${b}`)
 const open = async (f) => {
-  await page.evaluate((p) => song.open(p), join(tmp, f))
+  await page.evaluate((p) => feiye.open(p), join(tmp, f))
   await page.locator("main canvas").first().waitFor()
   await page.waitForTimeout(350)
 }
-const state = () => page.evaluate(() => { const s = song.get(); const t = s.tabs.find((t) => t.id === s.active); return { ...t, dialog: s.dialog?.kind, tool: s.tool } })
+const state = () => page.evaluate(() => { const s = feiye.get(); const t = s.tabs.find((t) => t.id === s.active); return { ...t, dialog: s.dialog?.kind, tool: s.tool } })
 const mouse = async (points) => {
   await page.mouse.move(...points[0])
   await page.mouse.down()
@@ -59,7 +59,7 @@ try {
   for (let i = 0; ; i++) {
     try { await page.goto(`http://127.0.0.1:${port}`); break } catch (e) { if (i > 40) throw e; await new Promise((r) => setTimeout(r, 100)) }
   }
-  await page.waitForFunction(() => window.song)
+  await page.waitForFunction(() => window.feiye)
 
   await test("welcome screen is centred", async () => {
     const buttons = await page.locator("main button, [data-welcome] button").evaluateAll((l) => l.map((b) => b.getBoundingClientRect().toJSON()))
@@ -108,7 +108,7 @@ try {
     await page.keyboard.press("Control+f")
     await page.locator("#find").fill("Section 3")
     await page.keyboard.press("Enter")
-    await page.waitForFunction(() => song.get().tabs[0].search.hits.length > 0)
+    await page.waitForFunction(() => feiye.get().tabs[0].search.hits.length > 0)
     await page.waitForTimeout(200)
     assert.equal((await state()).view.page, 2)
     await shot("search")
@@ -133,23 +133,23 @@ try {
     const m = await box("main")
     const [x, y] = [m.x + m.width / 2, m.y + m.height / 2]
     await mouse([[x - 80, y], [x - 20, y - 50], [x + 40, y + 30], [x + 90, y - 20]])
-    await page.waitForFunction(() => song.get().tabs[0].annots?.length === 1)
+    await page.waitForFunction(() => feiye.get().tabs[0].annots?.length === 1)
     await page.keyboard.press("Escape")
     await page.keyboard.press("r")
     await mouse([[x - 100, y + 60], [x + 100, y + 140]])
-    await page.waitForFunction(() => song.get().tabs[0].annots?.length === 2)
+    await page.waitForFunction(() => feiye.get().tabs[0].annots?.length === 2)
     await page.keyboard.press("Escape")
     await shot("drawing")
     await page.keyboard.press("Control+z")
-    await page.waitForFunction(() => song.get().tabs[0].annots?.length === 1)
+    await page.waitForFunction(() => feiye.get().tabs[0].annots?.length === 1)
   })
   await test("fills in a form", async () => {
     await open("form.pdf")
-    await page.waitForFunction(() => song.get().tabs.at(-1).fields?.length > 0)
+    await page.waitForFunction(() => feiye.get().tabs.at(-1).fields?.length > 0)
     const input = page.locator("main input[type=text], main input:not([type]), main textarea").first()
     await input.fill("Ada")
     await input.press("Tab")
-    await page.waitForFunction(() => song.get().tabs.at(-1).fields.some((f) => f.value === "Ada"))
+    await page.waitForFunction(() => feiye.get().tabs.at(-1).fields.some((f) => f.value === "Ada"))
     await shot("form")
   })
   await test("rotated pages", async () => {
@@ -161,7 +161,7 @@ try {
   for (const d of DIALOGS) {
     await test(`dialog: ${d}`, async () => {
       const [kind, what] = d.split(":")
-      await page.evaluate(([kind, what]) => song.dialog({ kind, what }), [kind, what])
+      await page.evaluate(([kind, what]) => feiye.dialog({ kind, what }), [kind, what])
       const el = page.getByRole("dialog")
       await el.waitFor()
       await page.waitForTimeout(kind === "print" ? 1500 : 450)
@@ -179,9 +179,9 @@ try {
     })
   }
   await test("dark theme", async () => {
-    await page.evaluate(() => song.call("settings.set", { theme: "dark" }))
+    await page.evaluate(() => feiye.call("settings.set", { theme: "dark" }))
     await page.reload()
-    await page.waitForFunction(() => window.song)
+    await page.waitForFunction(() => window.feiye)
     await open("report.pdf")
     assert.ok(await page.evaluate(() => document.documentElement.classList.contains("dark")))
     await shot("dark")

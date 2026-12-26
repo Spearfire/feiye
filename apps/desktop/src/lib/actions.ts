@@ -197,7 +197,7 @@ export const actions: Action[] = [
   dialog("help.palette", "Find a command…", { kind: "palette" }, "Help", { keys: ["Ctrl+Shift+P"], always: true }),
   dialog("help.shortcuts", "Keyboard shortcuts", { kind: "shortcuts" }, "Help", { keys: ["F1"], always: true }),
   { id: "help.update", label: "Check for updates", group: "Help", always: true, run: () => checkForUpdate(true) },
-  dialog("help.about", "About Song PDF Viewer", { kind: "about" }, "Help", { always: true }),
+  dialog("help.about", "About Feiye", { kind: "about" }, "Help", { always: true }),
 ]
 export const byId = Object.fromEntries(actions.map((a) => [a.id, a])) as Record<string, Action>
 export const isEnabled = (a: Action) => (a.always || !!activeTab()) && (a.enabled?.() ?? true)

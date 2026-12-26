@@ -2,7 +2,7 @@
 node_modules
 dist
 /vendor/pdfium
-*.song-tmp
+*.feiye-tmp
 /release
 *.key
 *.key.password

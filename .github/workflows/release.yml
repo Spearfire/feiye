@@ -28,7 +28,7 @@ jobs:
         with:
           projectPath: apps/desktop
           tagName: ${{ github.ref_name }}
-          releaseName: Song PDF Viewer ${{ github.ref_name }}
+          releaseName: Feiye ${{ github.ref_name }}
           releaseBody: See the commits for what changed.
           releaseDraft: true
       - name: Check that the update file is signed

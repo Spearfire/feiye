@@ -1,0 +1,325 @@
+mod common;
+use common::*;
+use serde_json::json;
+use feiye_annot::*;
+use feiye_core::Rect;
+use feiye_doc::lopdf::{dictionary, Object};
+use feiye_doc::structure as st;
+use feiye_doc::WorkingDoc;
+
+/// One of everything, laid out in a grid that fits every fixture page.
+fn gallery(page: usize) -> Vec<serde_json::Value> {
+    let q = |x: f64, y: f64, w: f64| json!([[[x, y + 14.0], [x + w, y + 14.0], [x, y], [x + w, y]]]);
+    let m = json!({"scale": 0.0352778, "unit": "cm", "precision": 2});
+    vec![
+        json!({"page": page, "kind": "highlight", "quads": q(60., 640., 120.), "author": "Ann", "contents": "Check this"}),
+        json!({"page": page, "kind": "underline", "quads": q(60., 610., 120.)}),
+        json!({"page": page, "kind": "squiggly", "quads": q(60., 585., 120.), "color": "#dc2626"}),
+        json!({"page": page, "kind": "strikeout", "quads": q(60., 560., 120.)}),
+        json!({"page": page, "kind": "replace", "quads": q(60., 535., 120.), "contents": "new words"}),
+        json!({"page": page, "kind": "redact", "quads": q(60., 505., 120.), "overlay_text": "GONE"}),
+        json!({"page": page, "kind": "caret", "rect": [200, 640, 212, 654]}),
+        json!({"page": page, "kind": "note", "rect": [230, 640, 250, 660], "contents": "Hello"}),
+        json!({"page": page, "kind": "textbox", "rect": [60, 420, 190, 480], "color": "#1d4ed8", "fill": "#eff6ff",
+               "contents": "Text box with naïve wrapping – Zażółć 日本", "font": {"family": "serif", "bold": true, "italic": false}, "font_size": 11}),
+        json!({"page": page, "kind": "callout", "rect": [260, 420, 370, 460], "contents": "Look here", "points": [[215, 400], [240, 440], [260, 440]]}),
+        json!({"page": page, "kind": "typewriter", "rect": [400, 440, 400, 440], "contents": "Typed\ntwo lines", "color": "#7c3aed"}),
+        json!({"page": page, "kind": "ink", "strokes": [[[210, 520], [225, 560], [240, 520], [255, 560], [270, 520]], [[210, 505], [270, 505]]], "opacity": 0.6, "width": 4}),
+        json!({"page": page, "kind": "line", "points": [[300, 560], [380, 520]], "dash": "dashed", "width": 2}),
+        json!({"page": page, "kind": "arrow", "points": [[300, 540], [380, 500]], "width": 2, "color": "#16a34a"}),
+        json!({"page": page, "kind": "square", "rect": [400, 500, 460, 560], "fill": "#fef08a", "width": 3, "dash": "dotted"}),
+        json!({"page": page, "kind": "circle", "rect": [470, 500, 530, 560], "opacity": 0.5, "fill": "#93c5fd"}),
+        json!({"page": page, "kind": "polygon", "points": [[60, 330], [90, 390], [130, 340]], "fill": "#bbf7d0"}),
+        json!({"page": page, "kind": "polyline", "points": [[150, 330], [170, 390], [190, 340], [215, 385]], "line_ends": ["circle", "open_arrow"]}),
+        json!({"page": page, "kind": "cloud", "points": [[240, 330], [240, 390], [330, 390], [330, 330]]}),
+        json!({"page": page, "kind": "stamp", "stamp": "Approved", "rect": [350, 340, 500, 385]}),
+        json!({"page": page, "kind": "stamp", "stamp": "SignHere", "rect": [60, 270, 180, 300]}),
+        json!({"page": page, "kind": "stamp", "stamp": "DynamicReviewed", "author": "Ann Example", "rect": [200, 260, 380, 305]}),
+        json!({"page": page, "kind": "stamp", "stamp": "Confidential", "rotation": -30, "rect": [400, 230, 520, 320]}),
+        json!({"page": page, "kind": "distance", "points": [[60, 230], [200, 200]], "measure": m}),
+        json!({"page": page, "kind": "perimeter", "points": [[220, 200], [260, 240], [360, 210]], "measure": m}),
+        json!({"page": page, "kind": "area", "points": [[400, 160], [400, 215], [500, 215], [520, 160]], "measure": m, "fill": "#fee2e2"}),
+    ]
+}
+
+#[test]
+fn every_kind_survives_a_round_trip_and_draws() {
+    for (file, pages) in [("report.pdf", vec![1]), ("rotated.pdf", vec![0, 1, 2, 3])] {
+        let mut w = fixture(file);
+        let before: Vec<_> = pages.iter().map(|p| render(&w.bytes(), *p, true)).collect();
+        for &page in &pages {
+            let want = gallery(page);
+            let made = w.edit("Add", |tx| add(tx, want.iter().cloned().map(props).collect())).unwrap();
+            assert_eq!(made.len(), want.len());
+            for (a, j) in made.iter().zip(&want) {
+                let a = serde_json::to_value(a).unwrap();
+                for key in ["kind", "contents", "author", "points", "quads", "strokes", "width", "dash", "fill", "line_ends", "font", "stamp", "opacity"] {
+                    let same = j.get(key).is_none_or(|v| {
+                        let n = |v: &serde_json::Value| v.as_f64();
+                        &a[key] == v || (n(&a[key]).is_some() && n(&a[key]) == n(v)) || flat(&a[key]) == flat(v) && !flat(v).is_empty()
+                    });
+                    assert!(same, "{} {key}: {} instead of {}", j["kind"], a[key], j[key]);
+                }
+            }
+        }
+        let again = reread(&w);
+        assert_eq!(again.len(), 26 * pages.len());
+        for (p, before) in pages.iter().zip(&before) {
+            assert!(difference(before, &render(&w.bytes(), *p, true)) > 0.03);
+        }
+        keep(&format!("gallery-{file}"), &w.bytes());
+        keep_picture(&format!("pdfium-{file}.png"), &render(&w.bytes(), 1, true));
+        w.undo().unwrap();
+        assert_eq!(list(w.doc().unwrap(), None).unwrap().len(), 26 * (pages.len() - 1), "adding is one undo step");
+    }
+}
+fn flat(v: &serde_json::Value) -> Vec<f64> {
+    match v {
+        serde_json::Value::Array(a) => a.iter().flat_map(flat).collect(),
+        v => v.as_f64().into_iter().collect(),
+    }
+}
+
+#[test]
+fn listing_matches_the_contract() {
+    let mut w = fixture("report.pdf");
+    let a = add_one(&mut w, json!({"page": 0, "kind": "distance", "points": [[0, 100], [72, 100]], "measure": {"scale": 0.0352778, "unit": "cm", "precision": 2}}));
+    let j = serde_json::to_value(&a).unwrap();
+    assert_eq!(j["measure"]["label"], "2.54 cm");
+    assert_eq!(j["contents"], "2.54 cm");
+    assert_eq!(j["line_ends"], json!(["closed_arrow", "closed_arrow"]));
+    assert_eq!((&j["locked"], &j["hidden"], &j["printable"], &j["editable"]), (&json!(false), &json!(false), &json!(true), &json!(true)));
+    assert!(j["created"].as_str().unwrap().ends_with('Z') && j["rect"].as_array().unwrap().len() == 4);
+    // The value follows the points unless the user wrote something else.
+    let a = change(&mut w, &a.id, json!({"points": [[0, 100], [144, 100]]}));
+    assert_eq!(a.contents, "5.08 cm");
+    change(&mut w, &a.id, json!({"contents": "gap"}));
+    let a = change(&mut w, &a.id, json!({"measure": {"scale": 1.0, "unit": "pt", "precision": 0}}));
+    assert_eq!((a.contents.as_str(), a.measure.unwrap().label.unwrap().as_str()), ("gap", "144 pt"));
+}
+
+#[test]
+fn moving_and_resizing() {
+    let mut w = fixture("report.pdf");
+    let near = |a: Rect, b: [f64; 4]| <[f64; 4]>::from(a).iter().zip(b).all(|(x, y)| (x - y).abs() < 0.6);
+    for j in gallery(1) {
+        let a = add_one(&mut w, j);
+        let r = a.rect;
+        let moved = w.edit("Move", |tx| shift(tx, &[a.id.clone()], 10.0, -5.0)).unwrap().pop().unwrap();
+        assert!(near(moved.rect, [r.x0 + 10., r.y0 - 5., r.x1 + 10., r.y1 - 5.]), "{:?}", a.kind);
+        if let (Some(p), Some(q)) = (&a.points, &moved.points) {
+            assert!((p[0][0] + 10.0 - q[0][0]).abs() < 0.01);
+        }
+        let want = [r.x0, r.y0, r.x1 + 40.0, r.y1 + 20.0];
+        let big = change(&mut w, &a.id, json!({"rect": want}));
+        // Marker overhang and labels follow the text height, not the box.
+        if !matches!(a.kind, Kind::Distance | Kind::Perimeter) && !a.kind.has_quads() {
+            assert!(near(big.rect, want), "{:?}: {:?} instead of {want:?}", a.kind, big.rect);
+        }
+    }
+}
+
+#[test]
+fn replies_status_and_cleanup() {
+    let mut w = fixture("report.pdf");
+    let links = annots_on(&mut w, 2);
+    let a = add_one(&mut w, json!({"page": 2, "kind": "replace", "quads": [[[60, 640], [160, 640], [60, 626], [160, 626]]], "contents": "x"}));
+    let other = add_one(&mut w, json!({"page": 2, "kind": "square", "rect": [10, 10, 50, 50]}));
+    let r = w.edit("Reply", |tx| reply(tx, &a.id, "Agreed ✓", "Bo")).unwrap();
+    let rr = w.edit("Reply", |tx| reply(tx, &r.id, "Thanks", "Ann")).unwrap();
+    for (s, who) in [(Status::Accepted, "Bo"), (Status::Rejected, "Cy"), (Status::Completed, "Bo")] {
+        w.edit("Status", |tx| set_status(tx, &a.id, s, who)).unwrap();
+    }
+    let l = reread(&w);
+    assert_eq!(l.len(), 4);
+    let get = |id: &str| l.iter().find(|x| x.id == id).unwrap();
+    assert_eq!(get(&a.id).status.as_deref(), Some("Completed"));
+    assert_eq!(get(&r.id).reply_to.as_deref(), Some(a.id.as_str()));
+    assert_eq!(get(&rr.id).reply_to.as_deref(), Some(r.id.as_str()));
+    assert!(!get(&r.id).hidden && get(&r.id).contents == "Agreed ✓");
+    // Caret, strikeout, square, two replies and three marks.
+    assert_eq!(annots_on(&mut w, 2), links + 8);
+    w.edit("Status", |tx| set_status(tx, &a.id, Status::None, "Bo")).unwrap();
+    assert_eq!(reread(&w).iter().find(|x| x.id == a.id).unwrap().status, None);
+
+    w.edit("Delete", |tx| delete(tx, &[a.id.clone()])).unwrap();
+    let l = reread(&w);
+    assert_eq!(l.len(), 1);
+    assert_eq!(l[0].id, other.id);
+    assert_eq!(annots_on(&mut w, 2), links + 1, "no strikeout, replies or marks left behind");
+}
+
+#[test]
+fn locked_comments_resist() {
+    let mut w = fixture("report.pdf");
+    let a = add_one(&mut w, json!({"page": 0, "kind": "square", "rect": [10, 10, 50, 50], "locked": true}));
+    assert!(w.edit("x", |tx| delete(tx, &[a.id.clone()])).is_err());
+    assert!(w.edit("x", |tx| update(tx, &a.id, props(json!({"color": "#000000"})))).is_err());
+    assert_eq!(change(&mut w, &a.id, json!({"contents": "still fine"})).contents, "still fine");
+    assert!(!change(&mut w, &a.id, json!({"locked": false})).locked);
+    w.edit("x", |tx| delete(tx, &[a.id.clone()])).unwrap();
+}
+
+/// A page whose comments come from "elsewhere": direct objects, odd keys, no appearances,
+/// a shared /Annots array and an unusual corner order.
+fn foreign() -> WorkingDoc {
+    let mut w = fixture("report.pdf");
+    w.edit("Foreign", |tx| {
+        let mut art = feiye_content::Canvas::new();
+        art.fill_color(feiye_core::Color::parse("#ff00ff")?).rect(&Rect::new(0., 0., 10., 5.)).paint(feiye_content::Paint::Fill);
+        let art = art.into_form(tx, &Rect::new(0., 0., 10., 5.), &feiye_core::Matrix::IDENTITY);
+        let ints = |v: &[i64]| Object::Array(v.iter().map(|i| Object::Integer(*i)).collect());
+        let list = tx.add(vec![
+            Object::Dictionary(dictionary! { "Subtype" => "Highlight", "Rect" => ints(&[60, 600, 160, 614]), "Custom" => 7,
+                "QuadPoints" => ints(&[60, 600, 160, 600, 160, 614, 60, 614]), "C" => vec![0.into(), 1.into(), 0.into(), 0.into()] }),
+            Object::Dictionary(dictionary! { "Subtype" => "Stamp", "Name" => "SBApproved", "Rect" => ints(&[200, 600, 300, 650]),
+                "AP" => dictionary! { "N" => art }, "Vendor" => Object::string_literal("keep me") }),
+            Object::Dictionary(dictionary! { "Subtype" => "Link", "Rect" => ints(&[0, 0, 9, 9]) }),
+            Object::Dictionary(dictionary! { "Subtype" => "FreeText", "Rect" => ints(&[60, 500, 200, 540]),
+                "DA" => Object::string_literal("0 0 1 rg /Helv 14 Tf"), "RC" => Object::string_literal("<body><p>Rich &amp; <b>bold</b></p></body>") }),
+            Object::Dictionary(dictionary! { "Subtype" => "Screen", "Rect" => ints(&[0, 0, 9, 9]) }),
+            Object::Null,
+        ]);
+        for p in 0..2 {
+            let id = st::page(tx, p)?;
+            tx.dict_mut(id)?.set("Annots", list);
+        }
+        Ok(())
+    })
+    .unwrap();
+    w
+}
+
+#[test]
+fn foreign_comments_keep_what_we_do_not_understand() {
+    let mut w = foreign();
+    let l = list(w.doc().unwrap(), Some(0)).unwrap();
+    assert_eq!(l.iter().map(|a| a.kind).collect::<Vec<_>>(), [Kind::Highlight, Kind::Stamp, Kind::Textbox, Kind::Other]);
+    assert_eq!(l[0].quads.as_ref().unwrap()[0], [[60., 614.], [160., 614.], [60., 600.], [160., 600.]]);
+    assert_eq!(l[0].color.unwrap().to_string(), "#ff00ff");
+    assert_eq!(l[2].contents, "Rich & bold");
+    assert!(!l[3].editable);
+
+    let a = change(&mut w, &l[0].id, json!({"color": "#00ff00"}));
+    let s = change(&mut w, &l[1].id, json!({"rotation": 90}));
+    assert!((s.rect.width() - 50.0).abs() < 0.1 && (s.rect.height() - 100.0).abs() < 0.1, "{:?}", s.rect);
+    assert_eq!(s.rotation, Some(90.0));
+    let s = change(&mut w, &s.id, json!({"rotation": 0, "opacity": 0.5}));
+    assert!((s.rect.width() - 100.0).abs() < 0.1 && s.rotation.is_none());
+    let d = w.doc().unwrap();
+    let get = |id: &str| {
+        let n: u32 = id.split(' ').next().unwrap().parse().unwrap();
+        d.get_dictionary((n, 0)).unwrap()
+    };
+    assert_eq!(st::int(d, get(&a.id), "Custom"), Some(7));
+    assert_eq!(st::text(d, get(&s.id), "Vendor").as_deref(), Some("keep me"));
+    assert!(get(&a.id).has(b"AP"));
+    // Page 2 shared the array and must not notice.
+    assert_eq!(list(d, Some(1)).unwrap()[0].id, "@1:0");
+    keep("foreign.pdf", &w.bytes());
+}
+
+#[test]
+fn erasing_splits_strokes() {
+    let mut w = fixture("report.pdf");
+    let a = add_one(&mut w, json!({"page": 0, "kind": "ink", "width": 2, "strokes": [[[100, 100], [200, 100]], [[100, 150], [200, 150]]]}));
+    let hit = w.edit("Erase", |tx| erase(tx, 0, &[[150., 90.], [150., 110.]], 9.0)).unwrap();
+    assert_eq!(hit, [a.id.clone()]);
+    let s = reread(&w)[0].strokes.clone().unwrap();
+    assert_eq!(s.len(), 3);
+    assert!(s[0][0] == [100., 100.] && (s[0][1][0] - 140.0).abs() < 0.3, "{:?}", s[0]);
+    assert!(w.edit("Erase", |tx| erase(tx, 0, &[[400., 400.]], 5.0)).unwrap().is_empty());
+    let undo = w.undo_label().map(String::from);
+    w.edit("Miss", |tx| erase(tx, 0, &[[400., 400.]], 5.0)).unwrap();
+    assert_eq!(w.undo_label().map(String::from), undo, "missing leaves no undo step");
+    w.edit("Erase", |tx| erase(tx, 0, &[[90., 100.], [210., 100.], [210., 150.], [90., 150.]], 9.0)).unwrap();
+    assert!(reread(&w).is_empty());
+}
+
+#[test]
+fn pictures_and_files() {
+    use base64::Engine;
+    let mut w = fixture("report.pdf");
+    let mut png = vec![];
+    let img = image::RgbaImage::from_fn(60, 30, |x, _| if x < 30 { image::Rgba([255, 0, 0, 255]) } else { image::Rgba([0, 0, 255, 0]) });
+    img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+    let mut jpg = vec![];
+    image::RgbImage::from_pixel(40, 40, image::Rgb([0, 160, 0])).write_to(&mut std::io::Cursor::new(&mut jpg), image::ImageFormat::Jpeg).unwrap();
+    let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+    let before = render(&w.bytes(), 1, true);
+    add_one(&mut w, json!({"page": 1, "kind": "stamp", "image_data": format!("data:image/png;base64,{}", b64(&png)), "rect": [300, 20, 420, 80]}));
+    add_one(&mut w, json!({"page": 1, "kind": "stamp", "image_data": b64(&jpg), "rect": [430, 20, 490, 80], "opacity": 0.5}));
+    let after = render(&w.bytes(), 1, true);
+    let px = |b: &feiye_render::Bitmap, x: usize, up: usize| {
+        let i = ((b.height as usize - up) * b.width as usize + x) * 4;
+        [b.data[i], b.data[i + 1], b.data[i + 2]]
+    };
+    assert_eq!(px(&after, 330, 50).iter().max(), Some(&255));
+    assert_ne!(px(&after, 330, 50), px(&before, 330, 50));
+    assert_eq!(px(&after, 390, 50), px(&before, 390, 50), "transparent stays transparent");
+    let green = px(&after, 460, 50);
+    assert!(green[1] > 190 && green[0] > 110 && green[0] < 145, "half faded {green:?}");
+
+    let dir = std::env::temp_dir().join(format!("feiye-annot-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("data é.txt"), "payload").unwrap();
+    let a = add_one(&mut w, json!({"page": 0, "kind": "file", "file_path": dir.join("data é.txt"), "rect": [50, 50, 50, 50]}));
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(a.file_name.as_deref(), Some("data é.txt"));
+    assert_eq!(attachment(w.doc().unwrap(), &a.id).unwrap(), ("data é.txt".into(), b"payload".to_vec()));
+    keep("pictures.pdf", &w.bytes());
+}
+
+#[test]
+fn flattening_looks_the_same_and_leaves_nothing_behind() {
+    for (file, page) in [("report.pdf", 1), ("rotated.pdf", 1), ("rotated.pdf", 3)] {
+        let mut w = fixture(file);
+        // The redaction mark stays: flattening it would only pretend to redact.
+        let all: Vec<_> = gallery(page).into_iter().map(props).collect();
+        w.edit("Add", |tx| add(tx, all)).unwrap();
+        let hidden = add_one(&mut w, json!({"page": page, "kind": "square", "rect": [10, 10, 90, 90], "fill": "#000000", "hidden": true}));
+        let first = list(w.doc().unwrap(), Some(page)).unwrap()[0].id.clone();
+        w.edit("Reply", |tx| reply(tx, &first, "r", "a")).unwrap();
+        let before = render(&w.bytes(), page, true);
+        assert_eq!(w.edit("Flatten", |tx| flatten(tx, Some(&[page]), false)).unwrap(), 25);
+        let left = reread(&w);
+        assert_eq!(left.len(), 2, "{:?}", left.iter().map(|a| a.kind).collect::<Vec<_>>());
+        assert!(left.iter().any(|a| a.id == hidden.id) && left.iter().any(|a| a.kind == Kind::Redact));
+        let d = difference(&before, &render(&w.bytes(), page, true));
+        assert!(d < 0.002, "{file} {page}: {d}");
+        keep(&format!("flat-{page}-{file}"), &w.bytes());
+    }
+}
+
+#[test]
+fn flattening_a_form_removes_its_fields() {
+    let mut w = fixture("form.pdf");
+    let before = render(&w.bytes(), 0, true);
+    let n = w.edit("Flatten", |tx| flatten(tx, None, true)).unwrap();
+    assert!(n > 0);
+    keep("flat-form.pdf", &w.bytes());
+    assert!(difference(&before, &render(&w.bytes(), 0, true)) < 0.01);
+    assert_eq!(w.edit("Flatten", |tx| flatten(tx, None, true)).unwrap(), 0);
+}
+
+#[test]
+fn thousands_of_pages_list_quickly() {
+    use feiye_doc::lopdf::Document;
+    let mut d = Document::with_version("1.7");
+    let tree = d.new_object_id();
+    let kids: Vec<Object> = (0..5000).map(|_| d.add_object(dictionary! { "Type" => "Page", "Parent" => tree }).into()).collect();
+    d.set_object(tree, dictionary! { "Type" => "Pages", "Count" => 5000, "Kids" => kids, "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()] });
+    let root = d.add_object(dictionary! { "Type" => "Catalog", "Pages" => tree });
+    d.trailer.set("Root", root);
+    let mut b = vec![];
+    d.save_to(&mut b).unwrap();
+    let mut w = WorkingDoc::open(b, None).unwrap();
+    let many = (0..5000).map(|i| props(json!({"page": i, "kind": "highlight", "quads": [[[10, 30], [90, 30], [10, 10], [90, 10]]]}))).collect();
+    let t = std::time::Instant::now();
+    w.edit("Add", |tx| add(tx, many)).unwrap();
+    let added = t.elapsed();
+    let t = std::time::Instant::now();
+    assert_eq!(list(w.doc().unwrap(), None).unwrap().len(), 5000);
+    println!("5000 pages: add {added:?}, list {:?}", t.elapsed());
+    assert!(t.elapsed().as_millis() < 1500);
+}

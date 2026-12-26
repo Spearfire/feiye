@@ -10,7 +10,7 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    // `npm run dev` in a plain browser talks to song-devserver.
+    // `npm run dev` in a plain browser talks to feiye-devserver.
     proxy: { "/cmd": "http://127.0.0.1:4317", "/events": "http://127.0.0.1:4317" },
   },
   build: { target: "es2022", chunkSizeWarningLimit: 900 },

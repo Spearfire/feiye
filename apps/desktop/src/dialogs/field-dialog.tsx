@@ -99,7 +99,7 @@ export function FieldDialog({ tab, id }: { tab: Tab; id: string }) {
             <Row label="Value is"><Choice label="Calculation" value={calc} onChange={(c) => put({ calculate: c === "none" ? null : c === "expr" ? { expr: "" } : { op: c, fields: chosen } })} options={[["none", "Typed in"], ["sum", "Sum of"], ["product", "Product of"], ["average", "Average of"], ["min", "Smallest of"], ["max", "Largest of"], ["expr", "A formula"]]} /></Row>
             {calc === "expr" && <><TextInput aria-label="Formula" placeholder="price * quantity" value={(f.calculate as { expr: string }).expr} onChange={(e) => put({ calculate: { expr: e.target.value } })} /><p className="text-muted-foreground text-xs">Use field names with + - * / and brackets.</p></>}
             {calc !== "none" && calc !== "expr" && numbers.map((n) => <Check key={n} label={n} checked={chosen.includes(n)} onChange={(v) => put({ calculate: { op: calc, fields: v ? [...chosen, n] : chosen.filter((x) => x !== n) } })} />)}
-            {f.has_custom_script && <p className="text-muted-foreground text-xs text-pretty">This field carries its own script. Song PDF Viewer does not run scripts it does not recognize.</p>}
+            {f.has_custom_script && <p className="text-muted-foreground text-xs text-pretty">This field carries its own script. Feiye does not run scripts it does not recognize.</p>}
           </TabsContent>
         )}
       </Tabs>

@@ -26,6 +26,6 @@ async function start() {
     if (paths.length) await openFiles(paths)
     if (get().prefs.update_check) setTimeout(() => void checkForUpdate(false), 5000)
   }
-  if (host.kind === "browser") Object.assign(window, { song: { open: (p: string) => openFiles([p]), call, get, dialog: openDialog } })
+  if (host.kind === "browser") Object.assign(window, { feiye: { open: (p: string) => openFiles([p]), call, get, dialog: openDialog } })
 }
 void start()

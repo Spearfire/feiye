@@ -1,6 +1,6 @@
 # Security, redaction and signing: Acrobat feature research
 
-Researched 2026-12-26 for Song PDF Viewer.
+Researched 2026-12-26 for Feiye.
 
 **Evidence labels**
 - **[Sn]**: supported by the search-result summary of that source (list at the end). Adobe hosts were unreachable from the research session, so **no source page was opened directly**; treat exact UI wording as "very likely", not quoted.

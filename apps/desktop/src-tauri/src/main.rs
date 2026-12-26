@@ -1,4 +1,4 @@
-//! Desktop shell. It opens a window, hands commands to `song-app`, and passes on files the
+//! Desktop shell. It opens a window, hands commands to `feiye-app`, and passes on files the
 //! system asks us to open. Nothing here knows what a PDF is.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -6,8 +6,8 @@ mod launch;
 
 use parking_lot::Mutex;
 use serde_json::Value;
-use song_app::{App, Paths, Reply};
-use song_core::Error;
+use feiye_app::{App, Paths, Reply};
+use feiye_core::Error;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -95,7 +95,7 @@ fn main() {
             let handle = app.handle().clone();
             let paths = Paths { engine: engine_path(app), data: app.path().app_config_dir()? };
             let core = App::new(paths, Box::new(move |name, payload| drop(handle.emit(name, payload))))
-                .map_err(|e| format!("Song PDF Viewer could not start: {e}"))?;
+                .map_err(|e| format!("Feiye could not start: {e}"))?;
             app.manage(core);
             // The window stays hidden until it has something to show, but never for long.
             if let Some(w) = app.get_webview_window("main") {
@@ -107,5 +107,5 @@ fn main() {
             Ok(())
         })
         .run(context)
-        .expect("Song PDF Viewer could not start");
+        .expect("Feiye could not start");
 }

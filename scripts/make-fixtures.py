@@ -6,13 +6,13 @@ from reportlab.pdfgen import canvas
 from reportlab.lib.colors import HexColor, white
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "tests", "fixtures")
-LOREM = ("Song is a small, fast reader. It opens documents instantly, keeps them on this "
+LOREM = ("Feiye is a small, fast reader. It opens documents instantly, keeps them on this "
          "computer and gets out of the way. Contact: jane@example.com or 555-010-4477. ")
 
 
 def report():
     c = canvas.Canvas(f"{OUT}/report.pdf", pagesize=A4, invariant=1)
-    c.setTitle("Quarterly report"); c.setAuthor("Song"); c.setSubject("Fixture")
+    c.setTitle("Quarterly report"); c.setAuthor("Feiye"); c.setSubject("Fixture")
     w, h = A4
     for n in range(1, 7):
         c.bookmarkPage(f"p{n}"); c.addOutlineEntry(f"Section {n}", f"p{n}", 0 if n % 2 else 1)

@@ -1325,6 +1325,228 @@ dependencies = [
 ]
 
 [[package]]
+name = "feiye-annot"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "feiye-content",
+ "feiye-core",
+ "feiye-doc",
+ "feiye-render",
+ "image",
+ "quick-xml 0.38.4",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "feiye-app"
+version = "0.1.0"
+dependencies = [
+ "feiye-annot",
+ "feiye-content",
+ "feiye-convert",
+ "feiye-core",
+ "feiye-doc",
+ "feiye-edit",
+ "feiye-forms",
+ "feiye-platform",
+ "feiye-print",
+ "feiye-redact",
+ "feiye-render",
+ "feiye-security",
+ "image",
+ "log",
+ "parking_lot",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "feiye-content"
+version = "0.1.0"
+dependencies = [
+ "feiye-core",
+ "feiye-doc",
+ "lopdf",
+ "serde",
+ "subsetter",
+ "ttf-parser",
+]
+
+[[package]]
+name = "feiye-convert"
+version = "0.1.0"
+dependencies = [
+ "fax",
+ "feiye-content",
+ "feiye-core",
+ "feiye-doc",
+ "feiye-render",
+ "flate2",
+ "image",
+ "jpeg-encoder",
+ "lopdf",
+ "png",
+ "serde",
+ "similar",
+ "tiff",
+ "ttf-parser",
+]
+
+[[package]]
+name = "feiye-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror 2.0.24",
+]
+
+[[package]]
+name = "feiye-desktop"
+version = "0.1.0"
+dependencies = [
+ "feiye-app",
+ "feiye-core",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-process",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-updater",
+]
+
+[[package]]
+name = "feiye-devserver"
+version = "0.1.0"
+dependencies = [
+ "feiye-app",
+ "serde_json",
+ "tiny_http",
+]
+
+[[package]]
+name = "feiye-doc"
+version = "0.1.0"
+dependencies = [
+ "feiye-core",
+ "lopdf",
+ "serde",
+]
+
+[[package]]
+name = "feiye-edit"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "feiye-content",
+ "feiye-core",
+ "feiye-doc",
+ "feiye-render",
+ "image",
+ "lopdf",
+ "regex",
+ "serde",
+ "ttf-parser",
+]
+
+[[package]]
+name = "feiye-forms"
+version = "0.1.0"
+dependencies = [
+ "feiye-content",
+ "feiye-core",
+ "feiye-doc",
+ "feiye-render",
+ "image",
+ "roxmltree",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "feiye-platform"
+version = "0.1.0"
+dependencies = [
+ "feiye-core",
+ "serde",
+ "windows",
+]
+
+[[package]]
+name = "feiye-print"
+version = "0.1.0"
+dependencies = [
+ "feiye-content",
+ "feiye-core",
+ "feiye-doc",
+ "feiye-platform",
+ "feiye-render",
+ "image",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "feiye-redact"
+version = "0.1.0"
+dependencies = [
+ "feiye-content",
+ "feiye-core",
+ "feiye-doc",
+ "feiye-render",
+ "flate2",
+ "getrandom 0.4.4",
+ "image",
+ "serde",
+]
+
+[[package]]
+name = "feiye-render"
+version = "0.1.0"
+dependencies = [
+ "feiye-core",
+ "libloading",
+ "parking_lot",
+ "regex",
+ "serde",
+]
+
+[[package]]
+name = "feiye-security"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "cbc",
+ "chrono",
+ "des",
+ "feiye-content",
+ "feiye-core",
+ "feiye-doc",
+ "flate2",
+ "getrandom 0.4.4",
+ "hmac",
+ "image",
+ "p256",
+ "p384",
+ "pkcs5",
+ "pkcs8",
+ "rc2",
+ "rsa",
+ "serde",
+ "sha1",
+ "sha2",
+ "ureq",
+ "windows",
+ "x509-cert",
+ "zeroize",
+]
+
+[[package]]
 name = "ff"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4114,228 +4336,6 @@ checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "song-annot"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "chrono",
- "image",
- "quick-xml 0.38.4",
- "serde",
- "serde_json",
- "song-content",
- "song-core",
- "song-doc",
- "song-render",
-]
-
-[[package]]
-name = "song-app"
-version = "0.1.0"
-dependencies = [
- "image",
- "log",
- "parking_lot",
- "serde",
- "serde_json",
- "song-annot",
- "song-content",
- "song-convert",
- "song-core",
- "song-doc",
- "song-edit",
- "song-forms",
- "song-platform",
- "song-print",
- "song-redact",
- "song-render",
- "song-security",
-]
-
-[[package]]
-name = "song-content"
-version = "0.1.0"
-dependencies = [
- "lopdf",
- "serde",
- "song-core",
- "song-doc",
- "subsetter",
- "ttf-parser",
-]
-
-[[package]]
-name = "song-convert"
-version = "0.1.0"
-dependencies = [
- "fax",
- "flate2",
- "image",
- "jpeg-encoder",
- "lopdf",
- "png",
- "serde",
- "similar",
- "song-content",
- "song-core",
- "song-doc",
- "song-render",
- "tiff",
- "ttf-parser",
-]
-
-[[package]]
-name = "song-core"
-version = "0.1.0"
-dependencies = [
- "serde",
- "thiserror 2.0.24",
-]
-
-[[package]]
-name = "song-desktop"
-version = "0.1.0"
-dependencies = [
- "parking_lot",
- "serde",
- "serde_json",
- "song-app",
- "song-core",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-process",
- "tauri-plugin-single-instance",
- "tauri-plugin-updater",
-]
-
-[[package]]
-name = "song-devserver"
-version = "0.1.0"
-dependencies = [
- "serde_json",
- "song-app",
- "tiny_http",
-]
-
-[[package]]
-name = "song-doc"
-version = "0.1.0"
-dependencies = [
- "lopdf",
- "serde",
- "song-core",
-]
-
-[[package]]
-name = "song-edit"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "image",
- "lopdf",
- "regex",
- "serde",
- "song-content",
- "song-core",
- "song-doc",
- "song-render",
- "ttf-parser",
-]
-
-[[package]]
-name = "song-forms"
-version = "0.1.0"
-dependencies = [
- "image",
- "roxmltree",
- "serde",
- "serde_json",
- "song-content",
- "song-core",
- "song-doc",
- "song-render",
-]
-
-[[package]]
-name = "song-platform"
-version = "0.1.0"
-dependencies = [
- "serde",
- "song-core",
- "windows",
-]
-
-[[package]]
-name = "song-print"
-version = "0.1.0"
-dependencies = [
- "image",
- "serde",
- "serde_json",
- "song-content",
- "song-core",
- "song-doc",
- "song-platform",
- "song-render",
-]
-
-[[package]]
-name = "song-redact"
-version = "0.1.0"
-dependencies = [
- "flate2",
- "getrandom 0.4.4",
- "image",
- "serde",
- "song-content",
- "song-core",
- "song-doc",
- "song-render",
-]
-
-[[package]]
-name = "song-render"
-version = "0.1.0"
-dependencies = [
- "libloading",
- "parking_lot",
- "regex",
- "serde",
- "song-core",
-]
-
-[[package]]
-name = "song-security"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "cbc",
- "chrono",
- "des",
- "flate2",
- "getrandom 0.4.4",
- "hmac",
- "image",
- "p256",
- "p384",
- "pkcs5",
- "pkcs8",
- "rc2",
- "rsa",
- "serde",
- "sha1",
- "sha2",
- "song-content",
- "song-core",
- "song-doc",
- "ureq",
- "windows",
- "x509-cert",
- "zeroize",
 ]
 
 [[package]]

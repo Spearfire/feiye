@@ -118,7 +118,7 @@ export function SettingsDialog() {
       </div>
       <Separator />
       <div className="flex items-center justify-between gap-4 text-[13px]">
-        <span className="text-muted-foreground text-pretty">{isDefault ? "Song PDF Viewer opens your PDF files." : "Another app opens your PDF files."}</span>
+        <span className="text-muted-foreground text-pretty">{isDefault ? "Feiye opens your PDF files." : "Another app opens your PDF files."}</span>
         <Button type="button" size="sm" variant="outline" disabled={isDefault !== false} onClick={() => void attempt(() => call("platform.set_default_app"))}>Make default</Button>
       </div>
     </Modal>
@@ -131,7 +131,7 @@ export function AboutDialog() {
     <Modal title="About" width={400}>
       <div className="grid justify-items-center gap-3 pb-2 text-center">
         <Mark className="size-16" />
-        <div><div className="text-base font-semibold">Song PDF Viewer</div><div className="text-muted-foreground text-[13px]">Version {version}</div></div>
+        <div><div className="text-base font-semibold">Feiye <span lang="zh-Hans" className="text-muted-foreground font-normal">扉页</span></div><div className="text-muted-foreground text-[13px]">Version {version}</div></div>
         <p className="text-muted-foreground max-w-72 text-[13px] text-pretty">Your documents stay on this computer. There are no accounts and nothing is tracked. The app goes online only to look for updates, and when a signature needs a timestamp.</p>
         <Button type="button" size="sm" variant="outline" onClick={() => (close(), void checkForUpdate(true))}>Check for updates</Button>
         <p className="text-muted-foreground text-xs">Pages are drawn by PDFium. Interface built with shadcn/ui.</p>

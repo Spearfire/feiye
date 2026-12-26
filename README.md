@@ -1,4 +1,6 @@
-# Song PDF Viewer
+# Feiye 扉页
+
+*Say it "fay-yeh". 扉页 (fēiyè) is Chinese for the title page of a book. 飞页, "flying page", would sound exactly the same.*
 
 A fast PDF viewer and editor for Windows, written in Rust. It covers what most people use Adobe Acrobat for, without accounts, AI features, tracking or background services.
 
@@ -67,23 +69,23 @@ The installer is not signed with a Windows code signing certificate, so SmartScr
 
 ## How it is put together
 
-Each part is its own crate with one job. Only `song-platform` and the window in `apps/desktop/src-tauri` know about the operating system, so porting means adding an implementation there.
+Each part is its own crate with one job. Only `feiye-platform` and the window in `apps/desktop/src-tauri` know about the operating system, so porting means adding an implementation there.
 
 ```
 crates/
-  song-core       shared types: colours, rectangles, errors
-  song-doc        the open document, undo, saving
-  song-render     drawing pages, text, search (PDFium)
-  song-content    writing text, shapes and images into pages
-  song-annot      comments and drawings
-  song-forms      form fields
-  song-edit       pages, content, links, bookmarks, watermarks
-  song-security   passwords, certificates, signatures
-  song-redact     redaction, blur, hidden information
-  song-convert    export, import, file size, comparison
-  song-print      print layout and preview, independent of the printer
-  song-platform   Windows printing, text recognition, shell
-  song-app        every command the interface can call
+  feiye-core       shared types: colours, rectangles, errors
+  feiye-doc        the open document, undo, saving
+  feiye-render     drawing pages, text, search (PDFium)
+  feiye-content    writing text, shapes and images into pages
+  feiye-annot      comments and drawings
+  feiye-forms      form fields
+  feiye-edit       pages, content, links, bookmarks, watermarks
+  feiye-security   passwords, certificates, signatures
+  feiye-redact     redaction, blur, hidden information
+  feiye-convert    export, import, file size, comparison
+  feiye-print      print layout and preview, independent of the printer
+  feiye-platform   Windows printing, text recognition, shell
+  feiye-app        every command the interface can call
 apps/
   desktop         the interface (React, shadcn/ui) and its Tauri window
   devserver       the same engine behind a browser tab, for development and tests
@@ -100,7 +102,7 @@ cargo test
 The interface test drives the real app in a browser, including checks that both sides of the window mirror each other to the pixel:
 
 ```powershell
-cargo build -p song-devserver
+cargo build -p feiye-devserver
 cd apps/desktop
 npm run build
 npm run test:ui

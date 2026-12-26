@@ -20,19 +20,19 @@ regex = "1"
 flate2 = "1.1"
 log = "0.4"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff", "bmp", "gif", "webp"] }
-song-core = { path = "crates/song-core" }
-song-doc = { path = "crates/song-doc" }
-song-content = { path = "crates/song-content" }
-song-render = { path = "crates/song-render" }
-song-annot = { path = "crates/song-annot" }
-song-forms = { path = "crates/song-forms" }
-song-edit = { path = "crates/song-edit" }
-song-redact = { path = "crates/song-redact" }
-song-security = { path = "crates/song-security" }
-song-convert = { path = "crates/song-convert" }
-song-print = { path = "crates/song-print" }
-song-platform = { path = "crates/song-platform" }
-song-app = { path = "crates/song-app" }
+feiye-core = { path = "crates/feiye-core" }
+feiye-doc = { path = "crates/feiye-doc" }
+feiye-content = { path = "crates/feiye-content" }
+feiye-render = { path = "crates/feiye-render" }
+feiye-annot = { path = "crates/feiye-annot" }
+feiye-forms = { path = "crates/feiye-forms" }
+feiye-edit = { path = "crates/feiye-edit" }
+feiye-redact = { path = "crates/feiye-redact" }
+feiye-security = { path = "crates/feiye-security" }
+feiye-convert = { path = "crates/feiye-convert" }
+feiye-print = { path = "crates/feiye-print" }
+feiye-platform = { path = "crates/feiye-platform" }
+feiye-app = { path = "crates/feiye-app" }
 
 [profile.release]
 opt-level = 3

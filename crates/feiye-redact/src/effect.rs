@@ -1,0 +1,132 @@
+//! Blur, pixelate and solid covers.
+//!
+//! The content below is destroyed exactly as by a redaction; the effect is a picture put in
+//! its place. **Blur and pixelate are cosmetic.** Even a coarse mosaic can be matched against
+//! guesses rendered the same way, so the picture is averaged over large cells, reduced to few
+//! tones and roughened with random noise. For secrets, use a redaction or a solid cover.
+
+use crate::apply::{destroy, Regions};
+use image::{imageops, imageops::FilterType, Rgb, RgbImage};
+use serde::Deserialize;
+use feiye_content::{append_to_page, Canvas, Layer, Paint};
+use feiye_core::{Color, Error, Rect, Result};
+use feiye_doc::lopdf::{dictionary, Stream};
+use feiye_doc::{structure as st, WorkingDoc};
+use feiye_render::{Engine, RenderOptions, Tile};
+use std::sync::Arc;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Effect {
+    Blur,
+    Pixelate,
+    Blackout,
+    Whiteout,
+}
+
+/// Smallest and largest cell, in points. Body text is about 5 points wide per letter.
+const CELLS: (f64, f64) = (8.0, 36.0);
+const TONES: f32 = 8.0;
+const NOISE: f32 = 12.0;
+
+pub fn effect(w: &mut WorkingDoc, engine: &Arc<Engine>, page: usize, rect: Rect, effect: Effect, strength: u8) -> Result<()> {
+    let doc = w.doc()?;
+    let id = st::page(doc, page)?;
+    let geometry = st::geometry(doc, id);
+    let rect = rect
+        .intersect(&geometry.crop)
+        .filter(|r| r.width() >= 1.0 && r.height() >= 1.0)
+        .ok_or_else(|| Error::Invalid("The selected area is too small or outside the page.".into()))?;
+    let picture = match effect {
+        Effect::Blackout | Effect::Whiteout => None,
+        Effect::Blur | Effect::Pixelate => {
+            let strength = f64::from(strength.clamp(1, 100)) / 100.0;
+            let cell = CELLS.0 + (CELLS.1 - CELLS.0) * strength;
+            Some(scramble(engine, w, page, &geometry, &rect, cell, effect == Effect::Blur)?)
+        }
+    };
+    let label = match effect {
+        Effect::Blur => "Blur area",
+        Effect::Pixelate => "Pixelate area",
+        Effect::Blackout => "Black out area",
+        Effect::Whiteout => "White out area",
+    };
+    destroy(w, engine, label, &Regions::from([(page, vec![rect])]), |tx| {
+        let mut c = Canvas::new();
+        match picture {
+            None => {
+                c.fill_color(if effect == Effect::Blackout { Color::BLACK } else { Color::WHITE }).rect(&rect).paint(Paint::Fill);
+            }
+            Some(p) => {
+                let d = dictionary! {
+                    "Type" => "XObject", "Subtype" => "Image", "Width" => p.width() as i64, "Height" => p.height() as i64,
+                    "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8 };
+                let mut s = Stream::new(d, p.into_raw());
+                let _ = s.compress();
+                let image = tx.add(s);
+                c.image(image, &rect);
+            }
+        }
+        append_to_page(tx, id, c, Layer::Over).map(|_| ())
+    })
+}
+
+/// The region as it looks now, reduced to noisy cells of `cell` points.
+fn scramble(
+    engine: &Arc<Engine>,
+    w: &WorkingDoc,
+    page: usize,
+    geometry: &feiye_core::PageGeometry,
+    rect: &Rect,
+    cell: f64,
+    smooth: bool,
+) -> Result<RgbImage> {
+    // Upright in user space, whatever the page rotation.
+    let turns = ((360 - geometry.rotate) / 90 % 4) as u8;
+    let scale = 1.0f64.min(4000.0 / rect.width().max(rect.height())).max(0.05);
+    let px = |v: f64| (v * scale).round() as i32;
+    let tile = Tile {
+        x: px(rect.x0 - geometry.crop.x0),
+        y: px(geometry.crop.y1 - rect.y1),
+        width: px(rect.width()).max(1) as u32,
+        height: px(rect.height()).max(1) as u32,
+    };
+    let options = RenderOptions { scale, quarter_turns: turns, tile: Some(tile), ..Default::default() };
+    let b = engine.open(w.bytes(), None)?.render(page, &options)?;
+    let rgb: Vec<u8> = b.data.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+    let img = RgbImage::from_raw(b.width, b.height, rgb).ok_or_else(|| Error::Pdf("The area could not be drawn.".into()))?;
+
+    let count = |v: f64| (v / cell).round().max(1.0) as u32;
+    let (nx, ny) = (count(rect.width()), count(rect.height()));
+    let mut noise = vec![0u8; (nx * ny) as usize];
+    getrandom::fill(&mut noise).map_err(|_| Error::Unsupported("No secure random numbers are available.".into()))?;
+    let mut small = RgbImage::new(nx, ny);
+    for y in 0..ny {
+        for x in 0..nx {
+            let range = |i: u32, n: u32, size: u32| (i * size / n, ((i + 1) * size / n).max(i * size / n + 1).min(size));
+            let ((x0, x1), (y0, y1)) = (range(x, nx, img.width()), range(y, ny, img.height()));
+            let mut sum = [0u64; 3];
+            let mut n = 0u64;
+            for py in y0..y1 {
+                for px in x0..x1 {
+                    let p = img.get_pixel(px, py);
+                    (0..3).for_each(|i| sum[i] += p[i] as u64);
+                    n += 1;
+                }
+            }
+            let jitter = (noise[(y * nx + x) as usize] as f32 / 255.0 - 0.5) * 2.0 * NOISE;
+            let tone = |s: u64| {
+                let step = 255.0 / (TONES - 1.0);
+                let v = ((s as f32 / n.max(1) as f32) / step).round() * step;
+                (v + jitter).clamp(0.0, 255.0) as u8
+            };
+            small.put_pixel(x, y, Rgb(sum.map(tone)));
+        }
+    }
+    let grow = |v: f64| ((v / 2.0).ceil() as u32).clamp(1, 1000);
+    Ok(if smooth {
+        imageops::resize(&small, grow(rect.width()).max(nx), grow(rect.height()).max(ny), FilterType::CatmullRom)
+    } else {
+        imageops::resize(&small, nx * 4, ny * 4, FilterType::Nearest)
+    })
+}

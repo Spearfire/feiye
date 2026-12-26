@@ -26,7 +26,7 @@ jobs:
       - run: cargo test --workspace
       - if: runner.os == 'Linux'
         run: |
-          cargo build -p song-devserver
+          cargo build -p feiye-devserver
           npx --yes playwright@1.56 install --with-deps chromium
           npm install --no-save playwright@1.56
           npm run test:ui

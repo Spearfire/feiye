@@ -1,5 +1,5 @@
 // Whole jobs through the command table, checked with independent tools (qpdf, poppler).
-// Needs `cargo build -p song-devserver`, qpdf and poppler-utils.
+// Needs `cargo build -p feiye-devserver`, qpdf and poppler-utils.
 import assert from "node:assert/strict"
 import { execFileSync, spawn } from "node:child_process"
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -8,10 +8,10 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const root = fileURLToPath(new URL("../../..", import.meta.url))
-const tmp = mkdtempSync(join(tmpdir(), "song-flow-"))
+const tmp = mkdtempSync(join(tmpdir(), "feiye-flow-"))
 const at = (n) => join(tmp, n)
 const port = process.env.PORT ?? "4392"
-const server = spawn(process.env.DEVSERVER ?? join(root, "target/debug/song-devserver"), [".", port], { cwd: root, env: { ...process.env, SONG_DATA: at("data") }, stdio: "ignore" })
+const server = spawn(process.env.DEVSERVER ?? join(root, "target/debug/feiye-devserver"), [".", port], { cwd: root, env: { ...process.env, FEIYE_DATA: at("data") }, stdio: "ignore" })
 const post = (c, a) => fetch(`http://127.0.0.1:${port}/cmd/${c}`, { method: "POST", body: JSON.stringify(a ?? {}) })
 async function run(c, a) {
   const r = await post(c, a)
@@ -48,7 +48,7 @@ try {
     check(f)
     const t = text(f)
     assert.ok(!t.includes("jane@"), "address still in the text")
-    assert.ok(t.includes("Song is a small, fast reader"), "other text survived")
+    assert.ok(t.includes("Feiye is a small, fast reader"), "other text survived")
     assert.ok(!raw(f).includes("jane"), "address still somewhere in the file")
   })
   for (const effect of ["blur", "pixelate"])
@@ -135,7 +135,7 @@ try {
     for (const format of ["docx", "txt", "html", "md", "rtf", "svg", "pdf_17", "pdf_image"]) {
       const [f] = await run("export.file", { doc, path: at(`out-${format}.${format.startsWith("pdf") ? "pdf" : format}`), format })
       if (format.startsWith("pdf")) check(f)
-      if (format === "txt") assert.ok(readFileSync(f, "utf8").includes("Song is a small, fast reader"))
+      if (format === "txt") assert.ok(readFileSync(f, "utf8").includes("Feiye is a small, fast reader"))
       if (format === "docx") assert.ok(execFileSync("unzip", ["-p", f, "word/document.xml"], { encoding: "utf8" }).includes("Section 1"))
     }
   })

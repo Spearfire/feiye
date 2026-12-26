@@ -7,7 +7,7 @@ Conventions
 - Pages are 0-based. `pages` is an array of page indexes; omitted or null means all pages.
 - Coordinates are raw PDF user space (points, origin bottom-left, page `/Rotate` **not** applied).
   `Rect = [x0,y0,x1,y1]`, `Point = [x,y]`, `Quad = [TL,TR,BL,BR]` points. Colours are `"#rrggbb"`; null means none.
-- `Font = { family: "sans"|"serif"|"mono", bold, italic }` (`song_content::Font`).
+- `Font = { family: "sans"|"serif"|"mono", bold, italic }` (`feiye_content::Font`).
 - Object ids travel as strings: `"12 0"`.
 - Optional args may be omitted. Every arg below marked `?` is optional and has a sensible default.
 - Commands that change the document return after the display is refreshed. The UI re-reads `doc.state`
@@ -17,7 +17,7 @@ Conventions
 ## Core (done): doc.*, page.sizes/geometry/render/text/web_links, text.*, search.pages, settings.*, recent.*,
 image.size {path} -> {width,height}
 
-## annot (crate song-annot)
+## annot (crate feiye-annot)
 ```
 Annot = { id, page, kind, rect, quads?:Quad[], points?:Point[], strokes?:Point[][],
   color, fill, text_color, opacity, width, dash:"solid"|"dashed"|"dotted",
@@ -46,7 +46,7 @@ annot.stamps  {}                                   -> { id, label, category:"sta
 annot.save_attachment {doc, id, path}
 ```
 
-## form (crate song-forms)
+## form (crate feiye-forms)
 ```
 Field = { id (widget), name, label, kind:"text"|"checkbox"|"radio"|"combo"|"list"|"button"|"signature", page, rect,
   value: string | string[] | null (checkbox/radio: selected on-value or null), on_value?, options:{value,label}[],
@@ -66,7 +66,7 @@ form.update  {doc, id, patch} -> Field ; form.delete {doc, ids}
 form.flatten {doc, pages?} -> count
 ```
 
-## edit (crate song-edit)
+## edit (crate feiye-edit)
 ```
 page.rotate {doc,pages?,degrees} page.delete {doc,pages} page.move {doc,pages,to} page.duplicate {doc,pages}
 page.insert_blank {doc,at,width,height,count?} page.insert_file {doc,at,path,password?,pages?}  (PDF or image) -> count
@@ -96,7 +96,7 @@ content.add_text {doc,page,rect,text,font?,size?,color?,align?} content.add_imag
 content.edit_text {doc,page,id,text,font?,size?,color?} content.move {doc,page,id,rect} content.delete {doc,page,ids} content.replace_image {doc,page,id,path}
 ```
 
-## security (crates song-security, song-redact)
+## security (crates feiye-security, feiye-redact)
 ```
 Permissions = {print:"none"|"low"|"high", change:"none"|"assemble"|"fill"|"comment"|"any", copy:bool, accessibility:bool}
 security.get {doc} -> {protected, has_open_password, has_owner_password, algorithm, permissions, pending:bool}
@@ -117,7 +117,7 @@ redact.patterns {} -> {id,label}[] ; redact.find {doc,patterns:string[],custom?:
 sanitize.inspect {doc} -> {id,label,count,detail}[] ; sanitize.apply {doc,items:string[]} -> {removed}
 ```
 
-## convert (crate song-convert)
+## convert (crate feiye-convert)
 ```
 export.images {doc,dir,name (pattern with {name} {page}),format:"png"|"jpg"|"tiff"|"webp"|"bmp",pages?,dpi?=150,color?:"rgb"|"gray"|"mono",
    quality?=85,multipage?:bool (tiff),transparent?:bool (png/webp),annotations?=true,job?} -> string[]
@@ -129,7 +129,7 @@ create.from_text {path,font?,size?} -> State
 compare.run {a,b,mode:"text"|"visual",job?} -> {summary:{added,removed,changed,pages_added,pages_removed},pages:{a?:number,b?:number,changes:{kind:"added"|"removed"|"changed",a_rects:Rect[],b_rects:Rect[],a_text?,b_text?}[]}[]}
 ```
 
-## print (crates song-print, song-platform)
+## print (crates feiye-print, feiye-platform)
 ```
 print.printers {} -> {id,name,default,status,location}[]     (the last entry is always {id:"pdf"}: "Save as PDF")
 print.capabilities {printer} -> {papers:{id,name,width,height,margins:[t,r,b,l]}[] (points),bins:{id,name}[],duplex,color,collate,max_copies,dpis:number[],default_paper,default_dpi}

@@ -30,7 +30,7 @@ export function App() {
     return () => media.removeEventListener("change", apply)
   }, [theme])
   useEffect(() => {
-    host.setTitle(tab ? `${tab.doc.dirty ? "• " : ""}${tab.doc.name} - Song PDF Viewer` : "Song PDF Viewer")
+    host.setTitle(tab ? `${tab.doc.dirty ? "• " : ""}${tab.doc.name} - Feiye` : "Feiye")
   }, [tab?.doc.name, tab?.doc.dirty, tab])
 
   return (

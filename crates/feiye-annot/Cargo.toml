@@ -1,0 +1,20 @@
+[package]
+name = "feiye-annot"
+description = "Comments and markup: read, write, appearances, FDF/XFDF, summaries."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+feiye-core.workspace = true
+feiye-doc.workspace = true
+feiye-content.workspace = true
+serde.workspace = true
+image.workspace = true
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+quick-xml = "0.38"
+
+[dev-dependencies]
+feiye-render.workspace = true
+serde_json.workspace = true

@@ -25,7 +25,7 @@ mod tests {
 
     #[test]
     fn keeps_existing_files_only() {
-        let dir = std::env::temp_dir().join(format!("song-launch-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("feiye-launch-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("a b.pdf");
         std::fs::write(&f, b"x").unwrap();

@@ -13,7 +13,7 @@ if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? "")) {
 }
 const app = join(fileURLToPath(new URL("..", import.meta.url)), "apps", "desktop")
 // Outside the repository on purpose: whoever holds this key can ship updates to your users.
-const keys = join(homedir(), ".song-pdf-viewer")
+const keys = join(homedir(), ".feiye")
 const key = join(keys, "updater.key")
 mkdirSync(keys, { recursive: true })
 if (existsSync(key)) console.log(`Using the key that is already at ${key}`)

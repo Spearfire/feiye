@@ -1,8 +1,8 @@
-//! `song-devserver [ui-dist-dir] [port]`: the real engine behind a browser tab.
+//! `feiye-devserver [ui-dist-dir] [port]`: the real engine behind a browser tab.
 //! Development only: it binds to localhost and is never shipped.
 
 use serde_json::{json, Value};
-use song_app::{App, Paths, Reply};
+use feiye_app::{App, Paths, Reply};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tiny_http::{Header, Method, Response, Server};
@@ -11,11 +11,11 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let dist = PathBuf::from(args.next().unwrap_or_else(|| "apps/desktop/dist".into()));
     let port = args.next().unwrap_or_else(|| "4317".into());
-    let engine = std::env::var_os("SONG_ENGINE").map(PathBuf::from).unwrap_or_else(|| {
+    let engine = std::env::var_os("FEIYE_ENGINE").map(PathBuf::from).unwrap_or_else(|| {
         let dir = if cfg!(windows) { "win-x64/bin/pdfium.dll" } else { "linux-x64/lib/libpdfium.so" };
         Path::new("vendor/pdfium").join(dir)
     });
-    let data = std::env::var_os("SONG_DATA").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("song-dev"));
+    let data = std::env::var_os("FEIYE_DATA").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("feiye-dev"));
     let events: Arc<Mutex<Vec<Value>>> = Default::default();
     let sink = events.clone();
     let app = App::new(
