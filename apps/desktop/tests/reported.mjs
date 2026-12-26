@@ -6,6 +6,8 @@ import { start } from "./harness.mjs"
 
 const t = await start(["report", "form", "rotated", "damaged"])
 const { page, test, open, state, command, settled, mouse, shot, at } = t
+// Large enough that an export can be stopped before it is over.
+const DPI = Number(process.env.EXPORT_DPI ?? 400)
 const first = () => page.locator('main [data-page="0"]').first().boundingBox()
 const prefs = (p) => page.evaluate((p) => feiye.set({ tool: "select", prefs: { ...feiye.get().prefs, ...p } }), p)
 const titled = (name) => page.getByRole("dialog", { name })
@@ -26,7 +28,8 @@ try {
   await test("undoing everything leaves nothing to save", async () => {
     await page.keyboard.press("r")
     await box()
-    assert.equal(await dirty(), true)
+    // The engine's first edit can take a moment.
+    await page.waitForFunction(() => feiye.get().tabs[0].doc.dirty)
     await page.keyboard.press("Control+z")
     await settled()
     assert.equal(await dirty(), false)
@@ -195,11 +198,11 @@ try {
     await open("report.pdf")
     mkdirSync(at("pictures"))
     const id = (await state()).active
-    const export_ = () => page.evaluate(([doc, dir]) => {
+    const export_ = () => page.evaluate(([doc, dir, dpi]) => {
       const job = "job-test"
       feiye.set((s) => ({ jobs: [...s.jobs, { id: job, doc, label: "Exporting", done: 0, total: 0 }] }))
-      void feiye.call("export.images", { doc, dir, name: "{name} {page}", format: "png", dpi: 400, job }).catch(() => {}).then(() => feiye.set((s) => ({ jobs: s.jobs.filter((j) => j.id !== job) })))
-    }, [id, at("pictures")])
+      void feiye.call("export.images", { doc, dir, name: "{name} {page}", format: "png", dpi, job }).catch(() => {}).then(() => feiye.set((s) => ({ jobs: s.jobs.filter((j) => j.id !== job) })))
+    }, [id, at("pictures"), DPI])
     assert.equal(await dirty(), false)
     await export_()
     await page.waitForTimeout(150)
