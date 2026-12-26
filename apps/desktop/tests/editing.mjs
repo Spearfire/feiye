@@ -322,6 +322,20 @@ try {
     await page.keyboard.press("Escape")
   })
 
+  await test("searching twice marks matches once", async () => {
+    await page.locator("[data-rail=right] button").nth(5).click()
+    const marks = async () => (await annots()).filter((a) => a.kind === "redact").length
+    await page.getByLabel("Words to find").fill("jane")
+    await page.getByRole("button", { name: "Mark matches" }).click()
+    await page.getByText("marked. Review them").waitFor()
+    await settled()
+    const n = await marks()
+    assert.ok(n > 0)
+    await page.getByRole("button", { name: "Mark matches" }).click()
+    await page.waitForTimeout(700)
+    assert.equal(await marks(), n)
+  })
+
   await test("a damaged file still opens", async () => {
     await page.evaluate((p) => feiye.open(p), join(tmp, "damaged.pdf"))
     await settled()

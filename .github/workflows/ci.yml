@@ -30,5 +30,6 @@ jobs:
           npx --yes playwright@1.56 install --with-deps chromium
           npm install --no-save playwright@1.56
           npm run test:ui
+          npm run test:editing
           npm run test:workflows
         working-directory: apps/desktop

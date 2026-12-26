@@ -321,6 +321,9 @@ mod tests {
         assert_eq!((&s[0]["status"], &s[0]["trust"], &s[0]["certified"]), (&json!("unknown"), &json!("self_signed"), &json!(2)));
         assert_eq!((&s[0]["covers_whole_file"], &s[0]["time_source"]), (&json!(true), &json!("claimed")));
 
+        // Certified for filling in only: a comment would break it.
+        let note = json!({ "doc": doc, "annots": [{ "page": 0, "kind": "square", "rect": [10, 10, 60, 60] }] });
+        assert_eq!(d.try_call("annot.add", note).unwrap_err().code(), "not_permitted");
         // Filling a field is allowed afterwards, and survives an ordinary save.
         d.call("form.set", json!({ "doc": doc, "name": "name", "value": "Later" }));
         d.call("doc.save", json!({ "doc": doc }));
