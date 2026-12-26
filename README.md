@@ -20,7 +20,7 @@ Your documents never leave your computer. The app goes online only to look for u
 | Protect | AES-256 passwords and permissions, protected copies, true redaction, blur and pixelate, removal of hidden information |
 | Convert | PDF 1.4 to 2.0, PDF/A, PNG, JPEG, TIFF, WebP, BMP, SVG, Word, RTF, HTML, Markdown, text, CSV, smaller files |
 | Print | Live preview, save ink, grayscale, fit, fill, actual size or any scale, paper as large as the page, several pages per sheet, booklets, posters, both sides |
-| Also | Compare two versions, measure distances and areas, text recognition using what Windows provides |
+| Also | Get unsaved work back after a crash, compare two versions, measure distances and areas, text recognition using what Windows provides |
 
 ## Build it on Windows
 
@@ -99,13 +99,15 @@ More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/COMMANDS.md](docs/CO
 cargo test
 ```
 
-The interface test drives the real app in a browser, including checks that both sides of the window mirror each other to the pixel:
+The interface tests drive the real app in a browser, including checks that both sides of the window mirror each other to the pixel:
 
 ```powershell
 cargo build -p feiye-devserver
 cd apps/desktop
 npm run build
 npm run test:ui
+npm run test:editing
+npm run test:workflows
 ```
 
 It needs Playwright: `npm install --no-save playwright` and `npx playwright install chromium`.
