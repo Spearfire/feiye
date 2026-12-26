@@ -345,7 +345,7 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
       if (!pending) return void toast.info("Choose a stamp or signature first.")
       const { aspect, ...what } = pending
       finished()
-      await addAnnots([{ page, kind: "stamp", rect: contain(rect, aspect), opacity: style.opacity, rotation: style.rotation, ...(!what.stamp && { color: style.color }), ...what, ...(tool !== "stamp" && { subject: "Signature" }) }], true)
+      await addAnnots([{ page, kind: "stamp", rect: turned(contain(rect, aspect), style.rotation), opacity: style.opacity, rotation: style.rotation, ...(!what.stamp && { color: style.color }), ...what, ...(tool !== "stamp" && { subject: "Signature" }) }], true)
       return
     }
     if (tool === "highlight") return void (await addAnnots([{ page, kind: "highlight", quads: [quadOf(rect, t.geo.rotate)], rect, color: style.color, opacity: style.opacity }]))
@@ -414,6 +414,12 @@ export function contain(r: Rect, aspect?: number): Rect {
   const [nw, nh] = w / h > aspect ? [h * aspect, h] : [w, w / aspect]
   const [cx, cy] = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]
   return [cx - nw / 2, cy - nh / 2, cx + nw / 2, cy + nh / 2]
+}
+/** The box a turned stamp needs to stay as large as it was drawn. */
+function turned(r: Rect, degrees: number): Rect {
+  const [w, h, a] = [r[2] - r[0], r[3] - r[1], (degrees * Math.PI) / 180]
+  const [dx, dy] = [(w * Math.abs(Math.cos(a)) + h * Math.abs(Math.sin(a)) - w) / 2, (w * Math.abs(Math.sin(a)) + h * Math.abs(Math.cos(a)) - h) / 2]
+  return [r[0] - dx, r[1] - dy, r[2] + dx, r[3] + dy]
 }
 function ink(d: Point[], t: PageTransform, style: Style, page: number): NewAnnot {
   // Drop points closer than a pixel and a half: smaller files, same curve.

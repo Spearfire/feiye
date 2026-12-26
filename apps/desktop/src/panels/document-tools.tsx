@@ -162,13 +162,13 @@ export function RedactTools({ tab }: { tab: Tab }) {
   const search = async () => {
     const hits = await attempt(() => call<SearchHit[]>("redact.find", { doc: tab.id, patterns: on, custom: custom.split(",").map((s) => s.trim()).filter(Boolean) }))
     if (!hits) return
-    setFound(hits.length)
     // Searching again must not mark the same words twice.
     const marked = tab.annots?.filter((a) => a.kind === "redact") ?? []
     const covered = (page: number, [x0, y0, x1, y1]: Rect) =>
       marked.some((a) => a.page === page && a.rect[0] <= (x0 + x1) / 2 && a.rect[2] >= (x0 + x1) / 2 && a.rect[1] <= (y0 + y1) / 2 && a.rect[3] >= (y0 + y1) / 2)
     const annots: NewAnnot[] = hits.filter((h) => h.rects.length && !h.rects.every((r) => covered(h.page, r))).map((h) => ({ page: h.page, kind: "redact", quads: h.rects.map((r) => quadOf(r, tab.geometry[h.page].rotate)), color: "#dc2626", fill: "#000000" }))
     if (annots.length) await change("annot.add", { annots })
+    setFound(hits.length)
   }
   const apply = async () => {
     if (!(await confirm(`Apply ${plural(marks, "redaction")}?`, "Everything under the marks is permanently removed from the file, not just covered. Save under a new name if you need to keep the original." + (tab.fields?.some((f) => f.signed) ? " The signatures in this document are cleared, because the signed content changes." : ""), "Apply redactions", true))) return

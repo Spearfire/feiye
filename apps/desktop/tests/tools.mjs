@@ -133,6 +133,7 @@ try {
     const made = (await state()).annots.find((a) => a.kind === "stamp")
     assert.equal(made.rotation, 30)
     near(made.opacity, 0.5, "opacity", 0.01)
+    assert.ok(made.rect[3] - made.rect[1] > (70 * 0.75) / 1.25 * 1.5, "turning it does not make it smaller")
   })
   await test("saving with redactions only marked asks first", async () => {
     await open("rotated.pdf")
