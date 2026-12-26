@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import { Mark } from "@/components/mark"
+import { Wordmark } from "@/components/mark"
 import { Check, Choice, Row, TextInput } from "@/components/parts"
 import { Button } from "@/components/ui/button"
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command"
 import { Kbd } from "@/components/ui/kbd"
 import { Progress } from "@/components/ui/progress"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { actions, isEnabled } from "@/lib/actions"
 import { attempt, checkForUpdate, closeTabs, setPrefs } from "@/lib/docs"
@@ -110,7 +111,7 @@ export function ShortcutsDialog() {
       <div className="columns-2 gap-10">
         {[...new Set(list.map((a) => a.group))].map((g) => (
           <section key={g} className="mb-5 break-inside-avoid">
-            <h3 className="mb-1.5 text-xs/relaxed font-semibold">{g}</h3>
+            <h3 className="mb-2 text-xs/relaxed font-semibold">{g}</h3>
             {list.filter((a) => a.group === g).map((a) => (
               <div key={a.id} className="flex h-7 items-center justify-between gap-3 text-xs/relaxed">
                 <span className="truncate">{a.label.replace("…", "")}</span>
@@ -146,7 +147,7 @@ export function SettingsDialog() {
       <Separator />
       <div className="flex items-center justify-between gap-4 text-xs/relaxed">
         <span className="text-muted-foreground text-pretty">{isDefault ? "Feiye opens your PDF files." : "Another app opens your PDF files."}</span>
-        <Button type="button" variant="outline" disabled={isDefault !== false} onClick={() => void attempt(() => call("platform.set_default_app"))}>Make default</Button>
+        <Button type="button" variant="outline" className="w-words" disabled={isDefault !== false} onClick={() => void attempt(() => call("platform.set_default_app"))}>Make default</Button>
       </div>
     </Modal>
   )
@@ -157,10 +158,10 @@ export function AboutDialog() {
   return (
     <Modal title="About" width={400}>
       <div className="grid justify-items-center gap-3 pb-2 text-center">
-        <Mark className="size-16" />
-        <div><div className="text-base font-semibold">Feiye <span lang="zh-Hans" className="text-muted-foreground font-normal">扉页</span></div><div className="text-muted-foreground text-xs/relaxed">Version {version}</div></div>
+        <Wordmark className="mt-2 h-8 w-32" />
+        <div><div lang="zh-Hans" className="text-sm">扉页</div><div className="text-muted-foreground text-xs/relaxed">Version {version}</div></div>
         <p className="text-muted-foreground max-w-72 text-xs/relaxed text-pretty">Your documents stay on this computer. There are no accounts and nothing is tracked. The app goes online only to look for updates, and when a signature needs a timestamp.</p>
-        <Button type="button" variant="outline" onClick={() => (close(), void checkForUpdate(true))}>Check for updates</Button>
+        <Button type="button" variant="outline" className="w-words" onClick={() => (close(), void checkForUpdate(true))}>Check for updates</Button>
         <p className="text-muted-foreground max-w-80 text-xs text-pretty">Copyright © 2026 Feiye contributors. Free software under the GNU GPL v3, with no warranty. Pages are drawn by PDFium. Interface built with shadcn/ui.</p>
       </div>
     </Modal>
@@ -184,7 +185,7 @@ export function UpdateDialog({ version, notes, install }: Of<"update">) {
   }
   return (
     <Modal title={`Version ${version} is ready`} note="The app closes, updates and opens again. You will be asked about unsaved changes first." action={progress === undefined ? "Update now" : "Updating"} cancel="Later" onAction={go}>
-      {notes && <div className="text-muted-foreground max-h-60 overflow-y-auto text-xs/relaxed whitespace-pre-wrap select-text">{notes}</div>}
+      {notes && <ScrollArea className="max-h-60"><div className="text-muted-foreground text-xs/relaxed whitespace-pre-wrap select-text">{notes}</div></ScrollArea>}
       {progress !== undefined && <Progress value={(progress ?? 0) * 100} aria-label="Download progress" />}
     </Modal>
   )

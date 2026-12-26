@@ -1,6 +1,6 @@
 import { Minus, Moon, Search, Settings, Square, Sun, X } from "lucide-react"
 import { useEffect, useState } from "react"
-import { Mark } from "@/components/mark"
+import { Wordmark } from "@/components/mark"
 import { IconButton } from "@/components/parts"
 import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
@@ -19,13 +19,13 @@ const drag = { "data-tauri-drag-region": true }
 /** The window's own frame: menus left, command search on the centre line, window buttons right. */
 export function TitleBar() {
   return (
-    <header {...drag} className="bg-sidebar grid h-[var(--title)] shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b" data-bar="title">
-      <div {...drag} className="flex items-center">
-        <span {...drag} className="flex w-[var(--rail)] justify-center"><Mark className="pointer-events-none size-5" /></span>
+    <header {...drag} className="bg-sidebar centre-line h-[var(--bar)] shrink-0 border-b [--mid:28px] min-[1064px]:[--mid:192px] xl:[--mid:288px]" data-bar="title">
+      <div {...drag} className="flex min-w-0 items-center">
+        <span {...drag} className="flex shrink-0 pr-2 pl-4"><Wordmark start className="pointer-events-none h-3 w-12" /></span>
         <Menubar className="h-7 gap-0 border-0 bg-transparent p-0">
           {GROUPS.map((g) => (
             <MenubarMenu key={g}>
-              <MenubarTrigger className="text-muted-foreground aria-expanded:text-foreground focus-visible:bg-muted">{g}</MenubarTrigger>
+              <MenubarTrigger className="w-words h-7 justify-center py-0 text-muted-foreground aria-expanded:text-foreground focus-visible:bg-muted">{g}</MenubarTrigger>
               <MenubarContent className="max-h-[calc(100vh-4rem)] w-72 overflow-y-auto">
                 {actions.filter((a) => a.group === g).map((a) => <Entry key={a.id} a={a} />)}
               </MenubarContent>
@@ -33,10 +33,10 @@ export function TitleBar() {
           ))}
         </Menubar>
       </div>
-      <Button variant="outline" className="w-48 justify-start font-normal lg:w-72" onClick={() => runAction("help.palette")}>
+      <Button variant="outline" className="w-full justify-start font-normal max-[1063px]:justify-center max-[1063px]:px-0" aria-label="Search commands" data-center onClick={() => runAction("help.palette")}>
         <Search />
-        <span className="flex-1 text-left">Search commands</span>
-        <Kbd>Ctrl K</Kbd>
+        <span className="flex-1 text-left max-[1063px]:hidden">Search commands</span>
+        <Kbd className="max-[1063px]:hidden">Ctrl K</Kbd>
       </Button>
       <div {...drag} className="flex h-full items-center justify-end gap-1">
         <ThemeToggle />
@@ -79,7 +79,7 @@ function WindowButtons() {
   const [maximized, setMaximized] = useState(false)
   useEffect(() => host.window.onMaximized(setMaximized), [])
   return (
-    <div className="flex h-full">
+    <div className="ml-1 flex h-full">
       <Button variant="ghost" aria-label="Minimize" className={windowButton} onClick={() => host.window.minimize()}><Minus /></Button>
       <Button variant="ghost" aria-label={maximized ? "Restore" : "Maximize"} className={windowButton} onClick={() => host.window.toggleMaximize()}>
         {maximized ? <Restore /> : <Square className="size-3!" />}

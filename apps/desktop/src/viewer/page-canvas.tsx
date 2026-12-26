@@ -11,6 +11,9 @@ interface Props {
   page: number
   turns: number
   t: PageTransform
+  /** Size of the paper in CSS px; whole physical pixels. */
+  w: number
+  h: number
   annotations: boolean
   /** Distance from the viewport in pages; 0 is on screen. */
   priority: number
@@ -18,7 +21,7 @@ interface Props {
   visible: { left: number; top: number; right: number; bottom: number } | null
 }
 
-export const PageCanvas = memo(function PageCanvas({ doc, revision, page, turns, t, annotations, priority, visible }: Props) {
+export const PageCanvas = memo(function PageCanvas({ doc, revision, page, turns, t, w, h, annotations, priority, visible }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const tile = useRef<HTMLCanvasElement>(null)
   const drawn = useRef(false)
@@ -27,6 +30,8 @@ export const PageCanvas = memo(function PageCanvas({ doc, revision, page, turns,
   const area = t.width * t.height * dpr * dpr
   const limited = area > MAX_BASE
   const full = t.scale * dpr
+  // Exactly the pixels it covers, so nothing is stretched.
+  const [pw, ph] = [Math.round(w * dpr), Math.round(h * dpr)]
   const scale = limited ? full * Math.sqrt(MAX_BASE / area) : full
 
   useEffect(() => {
@@ -35,7 +40,7 @@ export const PageCanvas = memo(function PageCanvas({ doc, revision, page, turns,
     // While zooming, the previous bitmap is stretched; wait for the gesture to settle.
     const timer = setTimeout(
       () => {
-        ticket = requestRender(revision, { doc, page, scale, turns, annotations }, priority)
+        ticket = requestRender(revision, { doc, page, scale, turns, annotations, ...(!limited && { tile: [0, 0, pw, ph] as const }) }, priority)
         void ticket.bitmap.then((b) => {
           const c = canvas.current
           if (!live || !c) return
@@ -56,7 +61,7 @@ export const PageCanvas = memo(function PageCanvas({ doc, revision, page, turns,
     }
     // Priority only orders the queue; changing it must not restart a render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, revision, page, scale, turns, annotations])
+  }, [doc, revision, page, scale, turns, annotations, pw, ph])
 
   const [l, tp, r, b] = visible
     ? [Math.floor(visible.left * dpr), Math.floor(visible.top * dpr), Math.ceil(visible.right * dpr), Math.ceil(visible.bottom * dpr)]

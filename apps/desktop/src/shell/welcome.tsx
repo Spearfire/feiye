@@ -1,9 +1,11 @@
 import { Combine, FileImage, FilePlus2, FileText, FolderOpen, Pin, PinOff, X } from "lucide-react"
-import { Mark } from "@/components/mark"
+import { Wordmark } from "@/components/mark"
 import { IconButton } from "@/components/parts"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { useMiddle } from "@/lib/pixels"
 import { runAction } from "@/lib/actions"
 import { adopt, attempt, IMAGES, openFiles } from "@/lib/docs"
 import { call, host } from "@/lib/host"
@@ -11,6 +13,7 @@ import { set, useStore } from "@/lib/store"
 import type { DocState, RecentFile } from "@/lib/types"
 
 export function Welcome() {
+  const middle = useMiddle<HTMLDivElement>(48)
   const recent = useStore((s) => s.recent)
   const update = (path: string, patch: object) => attempt(async () => set({ recent: await call<RecentFile[]>("recent.update", { path, ...patch }) }))
   const fromImages = async () => {
@@ -18,13 +21,12 @@ export function Welcome() {
     if (paths.length) await adopt(attempt(() => call<DocState>("create.from_images", { paths })))
   }
   return (
-    <main className="bg-background min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-center gap-8 px-6 py-12">
+    <main className="bg-background min-h-0 flex-1 overflow-y-auto" style={{ scrollbarGutter: "stable both-edges" }}>
+      <div ref={middle} data-center className="flex w-[624px] flex-col gap-10">
         <div className="flex flex-col items-center gap-4 text-center">
-          <Mark className="size-14" />
-          <h1 className="text-xl font-medium tracking-tight">Feiye</h1>
+          <h1><Wordmark className="h-10 w-40" /></h1>
         </div>
-        <div className="grid grid-cols-4 gap-3">
+        <div className="grid grid-cols-4 gap-4">
           {([
             [FolderOpen, "Open", () => openFiles()],
             [Combine, "Combine", () => runAction("file.merge")],
@@ -42,11 +44,11 @@ export function Welcome() {
             <CardHeader>
               <CardTitle>Recent files</CardTitle>
               <CardAction>
-                <Button variant="ghost" size="xs" onClick={() => void attempt(async () => (await call("recent.clear"), set({ recent: await call<RecentFile[]>("recent.list") })))}>Clear</Button>
+                <Button variant="ghost" size="sm" className="w-words" onClick={() => void attempt(async () => (await call("recent.clear"), set({ recent: await call<RecentFile[]>("recent.list") })))}>Clear</Button>
               </CardAction>
             </CardHeader>
             <CardContent>
-              <ItemGroup className="-mx-2 max-h-80 w-auto gap-0! overflow-y-auto">
+              <ScrollArea className="-mx-2 max-h-80"><ItemGroup className="gap-0!">
                 {recent.map((f) => (
                   <div key={f.path} className="group relative">
                     <Item asChild size="xs" className="flex-nowrap pr-20">
@@ -64,7 +66,7 @@ export function Welcome() {
                     </div>
                   </div>
                 ))}
-              </ItemGroup>
+              </ItemGroup></ScrollArea>
             </CardContent>
           </Card>
         )}

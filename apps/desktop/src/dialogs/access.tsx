@@ -77,7 +77,7 @@ export function AccessDialog({ tab }: { tab: Tab }) {
     <Modal title="Accessibility" note="Lets screen readers read this document in the right order." width={560}
       action={report.tagged ? "Save" : "Add tags"} disabled={!language || !title.trim() || (report.tagged ? !changed : report.signed)}
       onAction={async () => (report.tagged ? closeIf(await change("access.set", { language, title, alt, labels })) : tag(false))}>
-      <ItemGroup className="gap-1.5">
+      <ItemGroup className="gap-2">
         {state(report.tagged, "Structure", report.tagged ? (report.headings ? `Tagged, with ${plural(report.headings, "heading")}.` : "Tagged.") : report.signed ? "Not tagged. Tags would break the signature." : "Not tagged. Headings, lists, tables and pictures are found for you.",
           report.tagged && !report.signed && <Button type="button" variant="outline" size="sm" onClick={() => void again()}>Build again</Button>)}
         {silent > 0 && state(false, "Text", `${plural(silent, "page has", "pages have")} no text, only a picture or nothing at all.`,
@@ -91,7 +91,7 @@ export function AccessDialog({ tab }: { tab: Tab }) {
       </div>
       {report.figures.length > 0 && (
         <Labelled label="Picture descriptions">
-          <ItemGroup className="gap-1.5">
+          <ItemGroup className="gap-2">
             {report.figures.map((f, i) => (
               <Item key={f.id} variant="outline" size="xs" role="listitem">
                 <Glimpse tab={tab} page={f.page} rect={f.rect} />

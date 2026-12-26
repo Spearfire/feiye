@@ -1,13 +1,8 @@
-/** App mark: two pages lifting off a spine, a book and a pair of wings, for 页 (page) and 飞 (to fly). */
-export function Mark({ className }: { className?: string }) {
-  const page = "M30.500 53V31.500A20.500 20.500 0 0 0 10 11V32.500A20.500 20.500 0 0 1 30.500 53Z"
+/** The logo: FEIYE set in Tomorrow SemiBold. Drawn as outlines, so its edges are exactly the letters' edges. */
+export function Wordmark({ className, start }: { className?: string; start?: boolean }) {
   return (
-    <svg viewBox="0 0 64 64" className={className} aria-hidden>
-      <rect width="64" height="64" rx="14" className="fill-foreground" />
-      <g className="fill-background">
-        <path d={page} />
-        <path d={page} transform="matrix(-1 0 0 1 64 0)" />
-      </g>
+    <svg viewBox="0 0 2877 737" preserveAspectRatio={start ? "xMinYMid" : undefined} role="img" aria-label="Feiye" className={className} fill="currentColor">
+      <path d="M0 737V0H523V133H156V307H478V435H156V737ZM611 737V0H1143V133H767V291H1108V419H767V604H1143V737ZM1243 737V609H1321V128H1243V0H1551V128H1473L1471 609H1551V737ZM1858 737V473L1821 441L1606 0H1785L1921 331H1951L2086 0H2265L2050 441L2013 473V737ZM2345 737V0H2877V133H2501V291H2842V419H2501V604H2877V737Z" />
     </svg>
   )
 }

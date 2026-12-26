@@ -30,7 +30,7 @@ export async function start(files, port = process.env.PORT ?? "4397") {
   let failed = 0
   const shot = (name) => process.env.SHOTS && page.screenshot({ path: join(process.env.SHOTS, `${name}.png`) })
   return {
-    page, shot, problems,
+    page, shot, problems, browser, url: `http://127.0.0.1:${port}`,
     at: (f) => join(tmp, f),
     call: (name, args) => page.evaluate(async ([n, a]) => (await fetch(`/cmd/${n}`, { method: "POST", body: JSON.stringify(a) })).json(), [name, args]),
     state: () => page.evaluate(() => { const s = feiye.get(); const t = s.tabs.find((t) => t.id === s.active); return { ...t, active: s.active, split: s.split, tabs: s.tabs.length, dialog: s.dialog?.kind, ask: s.ask?.kind, tool: s.tool, prefs: s.prefs } }),
@@ -75,4 +75,24 @@ export async function start(files, port = process.env.PORT ?? "4397") {
       process.exit(failed ? 1 : 0)
     },
   }
+}
+
+/**
+ * A page at a true Windows display scale. Playwright's own deviceScaleFactor only magnifies the picture:
+ * borders are not fitted to physical pixels as they are on a real screen, so measuring it proves nothing.
+ */
+export async function scaledPage(url, scale) {
+  const browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"], args: [`--force-device-scale-factor=${scale}`] })
+  const context = await browser.newContext({ viewport: null })
+  const page = await context.newPage()
+  const cdp = await context.newCDPSession(page)
+  const size = async ([width, height]) => {
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 0, mobile: false })
+    await page.waitForFunction(([w, h]) => Math.abs(innerWidth - w) <= 1 && Math.abs(innerHeight - h) <= 1, [width, height])
+  }
+  await size([1440, 900])
+  page.setDefaultTimeout(15000)
+  await page.goto(url)
+  await page.locator("h1").waitFor()
+  return { page, size, close: () => browser.close() }
 }

@@ -1,3 +1,4 @@
+import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   ArrowUpRight, Check as CheckIcon, Circle, Download, Highlighter, MessageSquare, MoreHorizontal, Paperclip, PenLine, Ruler, Square, Stamp, Strikethrough, Trash2,
   Type, Underline, Upload, type LucideIcon,
@@ -57,15 +58,15 @@ export function CommentsPanel({ tab }: { tab: Tab }) {
   }
   return (
     <>
-      <div className="grid grid-cols-[1fr_6.5rem] gap-2 border-b p-4">
+      <div className="grid grid-cols-2 gap-1 border-b p-4">
         <TextInput placeholder="Filter" aria-label="Filter comments" value={filter} onChange={(e) => setFilter(e.target.value)} />
         <Choice label="Sort by" value={sort} onChange={setSort} options={[["page", "By page"], ["date", "By date"], ["author", "By author"], ["kind", "By type"]]} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5" data-testid="comments">
+      <ScrollArea className="flex-1" data-testid="comments"><div className="p-2">
         {!all.length && <EmptyNote>No comments yet. Pick a tool on the right, or select text to highlight it.</EmptyNote>}
         {all.length > 0 && !threads.length && <EmptyNote>No comments match.</EmptyNote>}
         {threads.map(({ root, replies }) => <Thread key={root.id} tab={tab} root={root} replies={replies} open={tab.selected.includes(root.id)} />)}
-      </div>
+      </div></ScrollArea>
       <PanelFooter>
         <Button variant="outline" className="flex-1" onClick={() => void importFrom()}><Upload />Import</Button>
         <DropdownMenu>
@@ -137,10 +138,10 @@ function Thread({ tab, root, replies, open }: { tab: Tab; root: Annot; replies: 
         </DropdownMenu>
       </div>
       {open && (
-        <div className="grid gap-2 px-2.5 pb-2.5">
+        <div className="grid gap-2 px-3 pb-3">
           <NoteBox key={root.id + root.contents} a={root} />
           {replies.map((r) => (
-            <div key={r.id} className="grid gap-0.5 border-l-2 pl-2.5">
+            <div key={r.id} className="grid gap-1 border-l-2 pl-3">
               <span className="flex items-center gap-1 text-xs font-medium">
                 <span className="truncate">{r.author || "Reply"}</span>
                 <span className="text-muted-foreground flex-1 truncate font-normal">{formatDate(r.modified)}</span>
@@ -149,7 +150,7 @@ function Thread({ tab, root, replies, open }: { tab: Tab; root: Annot; replies: 
               <ReplyText key={r.contents} r={r} />
             </div>
           ))}
-          <div className="flex gap-1.5">
+          <div className="flex gap-2">
             <TextInput placeholder="Reply" aria-label="Reply" value={reply} onChange={(e) => setReply(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void send()} />
             <Button variant="outline" disabled={!reply.trim()} onClick={() => void send()}>Send</Button>
           </div>

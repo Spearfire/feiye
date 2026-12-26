@@ -1,3 +1,4 @@
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { CircleCheck, CircleHelp, CircleX, Download, Eye, EyeOff, Lock, Paperclip, Plus, Trash2 } from "lucide-react"
 import { useEffect, useState } from "react"
 import { EmptyNote, IconButton } from "@/components/parts"
@@ -29,7 +30,7 @@ export function AttachmentsPanel({ tab }: { tab: Tab }) {
   const list = useDocData<Attachment[]>(tab, "attach.list")
   return (
     <>
-      <ItemGroup className="min-h-0 flex-1 justify-start gap-0! overflow-y-auto p-1.5">
+      <ScrollArea className="flex-1"><ItemGroup className="gap-0! p-2">
         {list?.length === 0 && <div className="flex-none"><EmptyNote>No files are attached to this document.</EmptyNote></div>}
         {list?.map((a) => (
           <Item key={a.id} size="xs" className="flex-nowrap">
@@ -47,7 +48,7 @@ export function AttachmentsPanel({ tab }: { tab: Tab }) {
             </ItemActions>
           </Item>
         ))}
-      </ItemGroup>
+      </ItemGroup></ScrollArea>
       <PanelFooter>
         <Button variant="outline" className="w-full" onClick={async () => {
           const paths = await host.pickOpen({ title: "Attach files", multiple: true })
@@ -61,7 +62,7 @@ export function AttachmentsPanel({ tab }: { tab: Tab }) {
 export function LayersPanel({ tab }: { tab: Tab }) {
   const list = useDocData<Layer[]>(tab, "layer.list")
   return (
-    <ul className="min-h-0 flex-1 overflow-y-auto p-1.5">
+    <ScrollArea className="flex-1"><ul className="p-2">
       {list?.length === 0 && <EmptyNote>This document has no layers.</EmptyNote>}
       {list?.map((l) => (
         <li key={l.id}>
@@ -72,7 +73,7 @@ export function LayersPanel({ tab }: { tab: Tab }) {
           </Button>
         </li>
       ))}
-    </ul>
+    </ul></ScrollArea>
   )
 }
 
@@ -85,7 +86,7 @@ export function SignaturesPanel({ tab }: { tab: Tab }) {
   const list = useDocData<Signature[]>(tab, "sign.list")
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      <ScrollArea className="flex-1"><div className="p-2">
         {list?.length === 0 && <EmptyNote>This document has not been signed.</EmptyNote>}
         {list?.map((s) => {
           const [Icon, color, title] = LOOK[s.status]
@@ -101,7 +102,7 @@ export function SignaturesPanel({ tab }: { tab: Tab }) {
                 </CollapsibleTrigger>
               </Item>
               <CollapsibleContent>
-              <dl className="grid gap-1.5 px-2.5 pb-2.5 pl-9 text-xs/relaxed [&_dd]:break-words [&_dt]:text-muted-foreground">
+              <dl className="grid gap-2 px-3 pb-3 pl-9 text-xs/relaxed [&_dd]:break-words [&_dt]:text-muted-foreground">
                 <p>{s.message}</p>
                 {s.changes.map((c) => <p key={c} className="text-amber-700 dark:text-amber-400">{c}</p>)}
                 {([
@@ -117,7 +118,7 @@ export function SignaturesPanel({ tab }: { tab: Tab }) {
             </Collapsible>
           )
         })}
-      </div>
+      </div></ScrollArea>
       <PanelFooter><Button variant="outline" className="w-full" onClick={() => set({ dialog: { kind: "sign" } })}>Sign with a certificate</Button></PanelFooter>
     </>
   )

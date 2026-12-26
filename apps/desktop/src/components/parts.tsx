@@ -59,7 +59,7 @@ export function ActionButton({ id, icon, ...rest }: { id: string } & Partial<Ico
 /** Label left, control right, fixed split so stacked rows line up. */
 export function Row({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return (
-    <Field orientation="horizontal" className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <Field orientation="horizontal" className="grid grid-cols-[minmax(0,1fr)_round(calc((100%_-_8px)*0.6),4px)]">
       <FieldTitle className="font-normal" title={hint}>{label}</FieldTitle>
       <div className="flex min-w-0 items-center gap-2 [&>*]:min-w-0">{children}</div>
     </Field>
@@ -196,7 +196,7 @@ export function ColorPicker({ value, onChange, label, none }: { value: Color | n
 export function SwatchGroup({ value, onChange, colors, label }: { value: Color | null; onChange: (c: any) => void; colors: string[]; label: string }) {
   return (
     <ToggleGroup type="single" aria-label={label} value={value ?? ""} onValueChange={(c) => c && onChange(c)} spacing={1} className={colors.length >= 7 ? "grid grid-cols-7" : undefined}>
-      {colors.map((c) => <ToggleGroupItem key={c} value={c} aria-label={c} className="w-7 px-0"><Swatch color={c} /></ToggleGroupItem>)}
+      {colors.map((c) => <ToggleGroupItem key={c} value={c} aria-label={c} className="size-6 min-w-0 px-0"><Swatch color={c} /></ToggleGroupItem>)}
     </ToggleGroup>
   )
 }

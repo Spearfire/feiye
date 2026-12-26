@@ -1,3 +1,4 @@
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { BookmarkPlus, ChevronRight, MoreHorizontal } from "lucide-react"
 import { useEffect, useState } from "react"
 import { EmptyNote, TextInput } from "@/components/parts"
@@ -51,15 +52,15 @@ export function OutlinePanel({ tab }: { tab: Tab }) {
   const shared = { items: items ?? [], current, renaming, setRenaming, store, page: tab.view.page }
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      <ScrollArea className="flex-1"><div className="p-2">
         {items && !items.length && <EmptyNote>No bookmarks yet. Add one for the page you are on.</EmptyNote>}
         <ul>{items?.map((it, i) => <Node key={`${i}${it.title}`} it={it} siblings={items.length} path={[i]} {...shared} />)}</ul>
-      </div>
+      </div></ScrollArea>
       <PanelFooter><Button variant="outline" className="w-full" onClick={() => void add()}><BookmarkPlus />Add bookmark</Button></PanelFooter>
     </>
   )
 }
-export const PanelFooter = ({ children }: { children: React.ReactNode }) => <footer className="flex shrink-0 gap-2 border-t p-4">{children}</footer>
+export const PanelFooter = ({ children }: { children: React.ReactNode }) => <footer className="flex shrink-0 gap-1 border-t p-4">{children}</footer>
 
 interface Shared {
   items: OutlineItem[]
@@ -98,12 +99,12 @@ function Node({ it, path, siblings, ...shared }: { it: OutlineItem; path: Path; 
     <li>
       <ContextMenu>
       <ContextMenuTrigger asChild>
-      <div className={cn("group hover:bg-muted flex h-7 items-center rounded-md pr-1", key === current && "bg-muted")} style={{ paddingLeft: (path.length - 1) * 14 }}>
-        <Button variant="ghost" size="icon-sm" aria-label={open ? "Collapse" : "Expand"} className={cn(!it.children.length && "invisible")} onClick={() => setOpen(!open)}>
+      <div className={cn("group hover:bg-muted flex h-7 items-center rounded-md", key === current && "bg-muted")} style={{ paddingLeft: (path.length - 1) * 12 }}>
+        <Button variant="ghost" size="icon" aria-label={open ? "Collapse" : "Expand"} className={cn(!it.children.length && "invisible")} onClick={() => setOpen(!open)}>
           <ChevronRight className={cn("transition-transform", open && "rotate-90")} />
         </Button>
         {renaming === key ? (
-          <TextInput autoFocus defaultValue={it.title} aria-label="Bookmark name" className="h-6 flex-1 px-1.5" onFocus={(e) => e.target.select()}
+          <TextInput autoFocus defaultValue={it.title} aria-label="Bookmark name" className="h-6 flex-1 px-2" onFocus={(e) => e.target.select()}
             onBlur={(e) => {
               setRenaming(null)
               const title = e.target.value.trim()
@@ -118,7 +119,7 @@ function Node({ it, path, siblings, ...shared }: { it: OutlineItem; path: Path; 
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-xs" aria-label="Bookmark actions" className="opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"><MoreHorizontal /></Button>
+            <Button variant="ghost" size="icon" aria-label="Bookmark actions" className="opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"><MoreHorizontal /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
             {commands.map(([label, run, off]) => <DropdownMenuItem key={label} disabled={off} variant={label === "Delete" ? "destructive" : "default"} onSelect={run}>{label}</DropdownMenuItem>)}

@@ -1,3 +1,4 @@
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { Accessibility,
   Replace, Scaling, Archive, Clock, FileImage, FileLock, FileText, Globe, LockOpen, Table, Baseline, Droplets, FileDown, FileStack, Hash, ImagePlus, Images, Link2, ListChecks, ListTree, Lock, MousePointerClick, PaintBucket, PanelTop, ScanText, Scissors, SquareCheck,
   CircleDot, SquareDashed, SquarePen, Shrink, Signature, Stamp, TextCursorInput, Type, FileOutput, FileInput, Eraser, EyeOff, Grid2x2, Crop, Trash2, Upload, Download, RotateCcw, FileSearch, PenLine, ShieldCheck, type LucideIcon,
@@ -113,7 +114,7 @@ export function FormTools({ tab }: { tab: Tab }) {
       </Section>
       <Section title={list.length ? plural(list.length, "field") : "Fields"}>
         {!list.length && <FieldDescription>Pick a field type and drag on the page.</FieldDescription>}
-        <ul className="-mx-2 grid max-h-72 overflow-y-auto">
+        <ScrollArea className="-mx-2 max-h-72"><ul className="grid">
           {list.map((f) => (
             <li key={f.id}>
               <Button variant="ghost" className="w-full justify-start font-normal"
@@ -122,7 +123,7 @@ export function FormTools({ tab }: { tab: Tab }) {
               </Button>
             </li>
           ))}
-        </ul>
+        </ul></ScrollArea>
       </Section>
       <Section title="Data">
         <div className="grid">

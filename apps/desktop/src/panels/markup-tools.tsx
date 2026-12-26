@@ -18,15 +18,15 @@ import { StyleEditor } from "./style-editor"
 
 export type ToolItem = [Tool, string, LucideIcon]
 /** Even grid of tools; every cell is the same size in every panel. */
-export function ToolGrid({ items, columns = 4 }: { items: ToolItem[]; columns?: number }) {
+export function ToolGrid({ items }: { items: ToolItem[] }) {
   const tool = useStore((s) => s.tool)
   return (
-    <ToggleGroup type="single" variant="outline" spacing={1.5} className="grid w-full" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: 6 }}
+    <ToggleGroup type="single" variant="outline" spacing={1} className="grid w-full grid-cols-4"
       value={tool} onValueChange={(t) => pickTool((t || tool) as Tool)}>
       {items.map(([t, label, Icon]) => {
         const letter = byId[`tool.${t}`]?.letter
         return (
-          <ToggleGroupItem key={t} value={t} title={letter ? `${label} (${letter.toUpperCase()})` : label} className="h-14 w-full flex-col gap-1.5 px-0.5 text-[0.625rem]">
+          <ToggleGroupItem key={t} value={t} title={letter ? `${label} (${letter.toUpperCase()})` : label} className="h-14 w-full flex-col gap-2 px-1 text-[0.625rem]">
             <Icon />
             <span className="max-w-full truncate">{label}</span>
           </ToggleGroupItem>
@@ -75,9 +75,9 @@ function Stamps() {
     if (image_path) set({ tool: "stamp", pending: { image_path, aspect: await imageAspect(image_path) } })
   }
   return (
-    <Section title="Stamps" action={<IconButton icon={ImagePlus} label="Stamp from an image" className="-mr-2.5" onClick={() => void custom()} />}>
+    <Section title="Stamps" action={<IconButton icon={ImagePlus} label="Stamp from an image" className="-mr-3" onClick={() => void custom()} />}>
       <Choice label="Stamp set" value={category} onChange={setCategory} options={[["standard", "Standard"], ["sign", "Sign here"], ["dynamic", "With name and date"]]} />
-      <ToggleGroup type="single" variant="outline" className="grid w-full grid-cols-2" style={{ gap: 6 }} value={tool === "stamp" ? (pending?.stamp ?? "") : ""}
+      <ToggleGroup type="single" variant="outline" spacing={1} className="grid w-full grid-cols-2" value={tool === "stamp" ? (pending?.stamp ?? "") : ""}
         onValueChange={(stamp) => set(stamp ? { tool: "stamp", pending: { stamp } } : { tool: "select", pending: null })}>
         {stamps.filter((s) => s.category === category).map((s) => (
           // The picture is the stamp's real artwork on paper white, so what you pick is what you place.
@@ -105,7 +105,7 @@ export function SignTools({ tab }: { tab: Tab }) {
         <Sticky />
       </Section>
       <StyleEditor tab={tab} />
-      <Section title="Signatures" action={<IconButton icon={Plus} label="Add a signature" className="-mr-2.5" onClick={() => openDialog({ kind: "sign-pad" })} />}>
+      <Section title="Signatures" action={<IconButton icon={Plus} label="Add a signature" className="-mr-3" onClick={() => openDialog({ kind: "sign-pad" })} />}>
         {!saved.length && <Button variant="outline" className="h-16" onClick={() => openDialog({ kind: "sign-pad" })}><Signature />Add your signature</Button>}
         {saved.map((s) => (
           <div key={s.id} className="group relative">
@@ -132,7 +132,7 @@ export function MeasureTools({ tab }: { tab: Tab }) {
   return (
     <>
       <Section title="Measure">
-        <ToolGrid columns={3} items={[["distance", "Distance", MoveHorizontal], ["perimeter", "Perimeter", Spline], ["area", "Area", SquareDashed]]} />
+        <ToolGrid items={[["distance", "Distance", MoveHorizontal], ["perimeter", "Perimeter", Spline], ["area", "Area", SquareDashed]]} />
         <Sticky />
       </Section>
       <Section title="Scale">

@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react"
 import { TextInput } from "@/components/parts"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { get, set, useTab, type Tab } from "@/lib/store"
@@ -61,9 +62,9 @@ export function Modal({ title, note, width = 440, children, action, onAction, di
             <DialogTitle>{title}</DialogTitle>
             {note && <DialogDescription>{note}</DialogDescription>}
           </DialogHeader>
-          {children && <div className={cn("-mx-4 min-h-0 flex-1 overflow-y-auto", !flush && "grid content-start -my-1.5 gap-4 px-4 py-2")}>{children}</div>}
+          {children && <ScrollArea className={cn("-mx-4 flex-1", !flush && "-my-2")}>{flush ? children : <div className="grid content-start gap-4 px-4 py-2">{children}</div>}</ScrollArea>}
           {(action || extra) && (
-            <DialogFooter className="flex-row items-center">
+            <DialogFooter className="flex-row items-center [&_button]:w-words">
               {extra}
               <span className="flex-1" />
               {action && <Button type="button" variant="outline" className="min-w-20" disabled={busy} onClick={onCancel}>{cancel}</Button>}
@@ -91,9 +92,9 @@ export function Radios<T extends string>({ value, onChange, options, label, row 
   return (
     <RadioGroup aria-label={label} value={value} onValueChange={(v) => onChange(v as T)} className={row ? "flex w-auto gap-4" : undefined}>
       {options.map(([v, l]) => (
-        <Field key={v} orientation="horizontal">
+        <Field key={v} orientation="horizontal" className={row ? "w-auto" : undefined}>
           <RadioGroupItem value={v} id={`${id}${v}`} />
-          <FieldLabel htmlFor={`${id}${v}`} className="font-normal">{l}</FieldLabel>
+          <FieldLabel htmlFor={`${id}${v}`} className={cn("font-normal", row && "w-16")}>{l}</FieldLabel>
         </Field>
       ))}
     </RadioGroup>
@@ -115,8 +116,8 @@ export function usePageRange(tab: Tab, start: "all" | "current" | "some" = "all"
       ["current", `Current page (${tab.view.page + 1})`],
       ["some", (
         <span className="flex items-center gap-2">
-          Pages
-          <TextInput aria-label="Page range" aria-invalid={which === "some" && !!text && !some} placeholder={n > 4 ? `1-3, ${n}` : n > 1 ? `1-${n}` : "1"} className="w-40" value={text}
+          <span className="w-words">Pages</span>
+          <TextInput aria-label="Page range" aria-invalid={which === "some" && !!text && !some} placeholder={n > 4 ? `1-3, ${n}` : n > 1 ? `1-${n}` : "1"} className="h-6 w-40" value={text}
             onFocus={() => setWhich("some")} onChange={(e) => setText(e.target.value)} />
         </span>
       )],

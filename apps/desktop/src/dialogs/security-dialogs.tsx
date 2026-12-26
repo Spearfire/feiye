@@ -1,3 +1,4 @@
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { BadgeCheck, FilePlus2, Plus } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
@@ -87,7 +88,7 @@ export function SanitizeDialog({ tab }: { tab: Tab }) {
       {!found && <p className="text-muted-foreground text-xs/relaxed">Looking through the document</p>}
       {found?.length === 0 && <p className="text-xs/relaxed">Nothing hidden was found.</p>}
       {found?.map((i) => (
-        <div key={i.id} className="grid gap-0.5">
+        <div key={i.id} className="grid gap-1">
           <div className="flex justify-between"><Check label={i.label} checked={on.includes(i.id)} onChange={(v) => setOn(v ? [...on, i.id] : on.filter((x) => x !== i.id))} /><span className="text-muted-foreground text-xs tabular-nums">{i.count}</span></div>
           {i.detail && <p className="text-muted-foreground truncate pl-6 text-xs" title={i.detail}>{i.detail}</p>}
         </div>
@@ -172,7 +173,7 @@ export function SignPadDialog() {
   }
   const ready = how === "draw" ? strokes.length > 0 : how === "type" ? !!text.trim() : !!picture
   return (
-    <Modal title="Add a signature" width={560} action="Add" disabled={!ready} onAction={async () => {
+    <Modal title="Add a signature" width={544} action="Add" disabled={!ready} onAction={async () => {
       const made = how === "draw" ? trimmed(pad.current!) : how === "type" ? typed() : picture
       if (!made) return
       await addSignature({ kind, ...made })
@@ -187,7 +188,7 @@ export function SignPadDialog() {
         </TabsContent>
         <TabsContent value="type" className="grid gap-3 pt-3">
           <TextInput autoFocus aria-label="Your name" placeholder={kind === "signature" ? "Your name" : "Your initials"} maxLength={40} value={text} onChange={(e) => setText(e.target.value)} />
-          <ToggleGroup type="single" variant="outline" className="grid w-full grid-cols-3" style={{ gap: 8 }} value={String(font)} onValueChange={(v) => v && setFont(+v)}>
+          <ToggleGroup type="single" variant="outline" className="grid w-full grid-cols-3" spacing={1} value={String(font)} onValueChange={(v) => v && setFont(+v)}>
             {FONTS.map((f, i) => (
               <ToggleGroupItem key={f} value={String(i)} aria-label={`Style ${i + 1}`} className="h-24 w-full bg-white! text-2xl font-normal data-[state=on]:ring-2 data-[state=on]:ring-ring" style={{ fontFamily: f, color: ink }}><span className="truncate">{text || "Name"}</span></ToggleGroupItem>
             ))}
@@ -253,11 +254,11 @@ export function SignDialog({ tab, page, rect, field, certify }: { tab: Tab; page
     <Modal title={level === "0" ? "Sign with a certificate" : "Certify with a certificate"} width={520} action="Sign" disabled={!one || (one.source === "file" && !password)} onAction={go}
       extra={!!list?.length && <Button type="button" variant="outline" onClick={() => setMaking(true)}><Plus />Add certificate</Button>}>
       {list?.length === 0 && (
-        <div className="grid justify-items-center gap-3 py-4 text-center"><BadgeCheck className="text-muted-foreground size-8" /><p className="text-muted-foreground max-w-80 text-xs/relaxed text-pretty">You need a certificate to sign. Use one you were given, or make your own.</p><Button type="button" onClick={() => setMaking(true)}><FilePlus2 />Add certificate</Button></div>
+        <div className="grid justify-items-center gap-3 py-4 text-center"><BadgeCheck className="text-muted-foreground size-8" /><p className="text-muted-foreground max-w-80 text-xs/relaxed text-pretty">You need a certificate to sign. Use one you were given, or make your own.</p><Button type="button" className="w-words" onClick={() => setMaking(true)}><FilePlus2 />Add certificate</Button></div>
       )}
       {!!list?.length && (
         <>
-          <RadioGroup aria-label="Certificate" value={id} onValueChange={setId} className="max-h-44 overflow-y-auto p-0.5">
+          <ScrollArea className="max-h-44"><RadioGroup aria-label="Certificate" value={id} onValueChange={setId} className="p-1">
             {list.map((i) => (
               <FieldLabel key={i.id}>
                 <Field orientation="horizontal" data-disabled={i.expired}>
@@ -269,7 +270,7 @@ export function SignDialog({ tab, page, rect, field, certify }: { tab: Tab; page
                 </Field>
               </FieldLabel>
             ))}
-          </RadioGroup>
+          </RadioGroup></ScrollArea>
           {one?.source === "file" && <Row label="Certificate password"><TextInput type="password" aria-label="Certificate password" value={password} onChange={(e) => setPassword(e.target.value)} /></Row>}
           <Row label="Reason"><TextInput aria-label="Reason" placeholder="Optional" value={reason} onChange={(e) => setReason(e.target.value)} /></Row>
           <Row label="Location"><TextInput aria-label="Location" placeholder="Optional" value={location} onChange={(e) => setLocation(e.target.value)} /></Row>
@@ -278,7 +279,7 @@ export function SignDialog({ tab, page, rect, field, certify }: { tab: Tab; page
           {visible && (
             <>
               <Row label="Picture"><Choice label="Picture" value={picture} onChange={setPicture} options={[["none", "None"], ...pictures.map((p, i) => [p.id, `${p.kind === "signature" ? "Signature" : "Initials"} ${i + 1}`] as const)]} /></Row>
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-3 gap-x-4 gap-y-3">
                 {([["show_name", "Name"], ["show_date", "Date"], ["show_reason", "Reason"], ["show_location", "Location"], ["show_dn", "Full details"], ["show_labels", "Labels"]] as const).map(([k, l]) => <Check key={k} label={l} checked={look[k]} onChange={(v) => setLook({ ...look, [k]: v })} />)}
               </div>
             </>

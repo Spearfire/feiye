@@ -1,3 +1,4 @@
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { ArrowDown, ArrowUp, FileText, Plus, X } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
@@ -31,7 +32,7 @@ export function PropertiesDialog({ tab }: { tab: Tab }) {
   useEffect(() => void attempt(async () => setInfo(await call<Info>("info.get", { doc: tab.id }))), [tab.id])
   const len = (pt: number) => (units === "mm" ? `${Math.round((pt * 25.4) / 72)}` : units === "in" ? `${+(pt / 72).toFixed(2)}` : `${Math.round(pt)}`)
   const fact = (l: string, v: React.ReactNode) => (
-    <div key={l} className="grid grid-cols-[140px_1fr] gap-3 text-xs/relaxed"><span className="text-muted-foreground">{l}</span><span className="min-w-0 break-words select-text">{v || "None"}</span></div>
+    <div key={l} className="grid grid-cols-[140px_minmax(0,1fr)] gap-3 text-xs/relaxed"><span className="text-muted-foreground">{l}</span><span className="min-w-0 break-words select-text">{v || "None"}</span></div>
   )
   const s = tab.doc.security
   return (
@@ -46,7 +47,7 @@ export function PropertiesDialog({ tab }: { tab: Tab }) {
               ))}
               {Object.entries(info.custom ?? {}).map(([k, v]) => fact(k, String(v)))}
             </TabsContent>
-            <TabsContent value="file" className="grid content-start gap-2.5 overflow-y-auto">
+            <TabsContent value="file" className="flex min-h-0 flex-col"><ScrollArea><div className="grid content-start gap-3">
               {fact("Location", tab.doc.path ?? "Not saved yet")}
               {fact("Size", formatBytes(info.file_size))}
               {fact("Pages", tab.doc.page_count.toLocaleString())}
@@ -60,14 +61,14 @@ export function PropertiesDialog({ tab }: { tab: Tab }) {
               {fact("Fast web view", info.linearized ? "Yes" : "No")}
               {fact("Tagged for accessibility", info.tagged ? "Yes" : "No")}
               {fact("Contains", [info.has_form && "form fields", info.signed && "signatures", info.has_javascript && "scripts (never run)"].filter(Boolean).join(", "))}
-            </TabsContent>
-            <TabsContent value="fonts" className="min-h-0 overflow-y-auto">
+            </div></ScrollArea></TabsContent>
+            <TabsContent value="fonts" className="flex min-h-0 flex-col"><ScrollArea>
               {!info.fonts.length && <p className="text-muted-foreground text-xs/relaxed">This document uses no fonts.</p>}
               {info.fonts.map((f, i) => (
                 <div key={i} className="flex h-9 items-center justify-between gap-4 border-b text-xs/relaxed last:border-0"><span className="truncate select-text">{f.name}</span><span className="text-muted-foreground shrink-0 text-xs">{f.type}{f.embedded ? (f.subset ? ", embedded subset" : ", embedded") : ", not embedded"}</span></div>
               ))}
-            </TabsContent>
-            <TabsContent value="security" className="grid content-start gap-2.5">
+            </ScrollArea></TabsContent>
+            <TabsContent value="security" className="grid content-start gap-3">
               {fact("Protection", s ? "Password" : "None")}
               {([["Printing", "print"], ["Changing", "modify"], ["Copying text", "copy"], ["Commenting", "annotate"], ["Filling in forms", "fill_forms"], ["Organizing pages", "assemble"]] as const).map(([l, k]) => fact(l, !s || s.owner || s[k] ? "Allowed" : "Not allowed"))}
             </TabsContent>
@@ -184,7 +185,7 @@ export function OptimizeDialog({ tab }: { tab: Tab }) {
           {audit.filter((a) => a.bytes > 0).sort((a, b) => b.bytes - a.bytes).slice(0, 6).map((a) => (
             <div key={a.category} className="grid grid-cols-[160px_1fr_64px] items-center gap-3 text-xs/relaxed">
               <span className="text-muted-foreground truncate first-letter:uppercase">{a.category}</span>
-              <span className="bg-muted h-1.5 overflow-hidden rounded-full"><span className="bg-primary block h-full rounded-full" style={{ width: `${Math.max(1, (a.bytes / total) * 100)}%` }} /></span>
+              <span className="bg-muted h-2 overflow-hidden rounded-full"><span className="bg-primary block h-full rounded-full" style={{ width: `${Math.max(1, (a.bytes / total) * 100)}%` }} /></span>
               <span className="text-right text-xs tabular-nums">{formatBytes(a.bytes)}</span>
             </div>
           ))}
@@ -225,12 +226,12 @@ export function MergeDialog() {
       if (await adopt(attempt(() => call<DocState>("doc.merge", { files, bookmarks })))) close()
     }}>
       {!parts.length && <FieldDescription>Add at least two files. Pictures become pages.</FieldDescription>}
-      <ItemGroup className="gap-1.5">
+      <ItemGroup className="gap-2">
         {parts.map((p, i) => (
           <Item key={`${p.doc ?? p.path}${i}`} variant="outline" size="xs" role="listitem">
             <ItemMedia variant="icon"><FileText /></ItemMedia>
             <ItemContent className="min-w-0"><ItemTitle className="block w-full truncate" title={p.path ?? p.name}>{p.name}</ItemTitle></ItemContent>
-            <ItemActions className="gap-0.5">
+            <ItemActions className="gap-1">
               <TextInput aria-label={`Pages of ${p.name}`} aria-invalid={pages[i] === null} className="w-28" placeholder={p.count > 1 ? `All ${p.count} pages` : "1 page"} disabled={p.count < 2} value={p.text} onChange={(e) => patch(i, { text: e.target.value })} />
               <IconButton type="button" icon={ArrowUp} label="Move up" disabled={!i} onClick={() => move(i, -1)} />
               <IconButton type="button" icon={ArrowDown} label="Move down" disabled={i === parts.length - 1} onClick={() => move(i, 1)} />

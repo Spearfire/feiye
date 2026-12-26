@@ -66,7 +66,7 @@ export function useDecor(what: Decor) {
               </div>
             </Labelled>
           ))}
-          <div className="grid grid-cols-5 gap-2">
+          <div className="grid grid-cols-5 gap-3">
             {[["{page}", "Page"], ["{pages}", "Page count"], ["{date}", "Date"], ["{title}", "Title"], ["{file}", "File name"]].map(([t, l]) => (
               <Button key={t} type="button" variant="outline" className="px-0 text-xs font-normal" onClick={() => setTexts({ ...texts, [last]: texts[last] + t })}>{l}</Button>
             ))}

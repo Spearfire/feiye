@@ -1,3 +1,4 @@
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { ChevronLeft, ChevronRight, Settings2 } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
@@ -146,12 +147,12 @@ export function PrintDialog({ tab }: { tab: Tab }) {
   const blocked = tab.doc.security && !tab.doc.security.print
   const paper = own ? undefined : caps?.papers.find((p) => p.id === o.paper)
   return (
-    <Modal title="Print" width={920} flush action={pdf ? "Save as PDF" : "Print"} onAction={print} disabled={!!blocked || !range.ok || !!problem || !layout || !o.printer}
+    <Modal title="Print" width={912} flush action={pdf ? "Save as PDF" : "Print"} onAction={print} disabled={!!blocked || !range.ok || !!problem || !layout || !o.printer}
       extra={<span className="text-muted-foreground truncate text-xs/relaxed" aria-live="polite">
         {blocked ? "The author of this document does not allow printing." : !range.ok ? "This page range is not possible." : problem ?? (layout ? `${plural(layout.sheets * o.copies, "sheet")}${paper ? ` of ${paper.name}` : ""}` : "")}
       </span>}>
-      <div className="grid h-[min(620px,calc(100vh-10rem))] grid-cols-2 border-y">
-        <div className="overflow-y-auto border-r">
+      <div className="grid h-[min(620px,calc(100vh-10rem))] relative grid-cols-2 border-y before:absolute before:inset-y-0 before:left-1/2 before:z-10 before:w-(--hair) before:bg-border">
+        <ScrollArea>
           <Section>
             <Row label="Printer">
               <Choice label="Printer" value={o.printer} onChange={(printer) => patch({ printer, own_size: null })} options={printers.map((p) => [p.id, p.name] as const)} />
@@ -228,7 +229,7 @@ export function PrintDialog({ tab }: { tab: Tab }) {
             <Row label="Print"><Choice label="What to print" value={o.content} onChange={(content) => patch({ content })} options={[["markups", "Document and comments"], ["document", "Document only"], ["stamps", "Document and stamps"], ["forms_only", "Form answers only"]]} /></Row>
             <Row label="Quality"><Choice label="Quality" value={o.dpi} onChange={(dpi) => patch({ dpi })} options={[...new Set([150, 300, 600, o.dpi, ...(caps?.dpis ?? []).filter((d) => d <= 1200)])].sort((a, b) => a - b).map((d) => [d, `${d} dpi`] as const)} /></Row>
           </Section>
-        </div>
+        </ScrollArea>
         <Preview tab={tab} settings={settings} side={side} sides={layout?.sides ?? 0} setSide={setSide} ready={!!layout && !problem && range.ok} scale={layout?.scale ?? null} />
       </div>
     </Modal>
@@ -270,11 +271,11 @@ function Preview({ tab, settings, side, sides, setSide, ready, scale }: { tab: T
         <canvas ref={ref} aria-label="Print preview" className="absolute inset-0 m-auto max-h-[calc(100%-2.5rem)] max-w-[calc(100%-3rem)] bg-white shadow-[0_0_0_1px_var(--page-edge),0_8px_24px_-12px_rgb(0_0_0/.35)]" style={{ visibility: "hidden", opacity: busy ? 0.4 : 1 }} />
         {busy && <Spinner className="absolute inset-0 m-auto size-5" />}
       </div>
-      <div className="grid h-10 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-4 text-xs/relaxed">
+      <div className="centre-line h-11 shrink-0 px-4 [--mid:152px] text-xs/relaxed">
         <span className="text-muted-foreground">{scale ? `${Math.round(scale)}%` : ""}</span>
         <div className="flex items-center gap-2">
           <Button type="button" variant="ghost" size="icon" aria-label="Previous side" disabled={!side} onClick={() => setSide(side - 1)}><ChevronLeft /></Button>
-          <span className="min-w-20 text-center tabular-nums">{sides ? `${side + 1} of ${sides}` : "Nothing"}</span>
+          <span className="w-20 text-center">{sides ? `${side + 1} of ${sides}` : "Nothing"}</span>
           <Button type="button" variant="ghost" size="icon" aria-label="Next side" disabled={side + 1 >= sides} onClick={() => setSide(side + 1)}><ChevronRight /></Button>
         </div>
         <span />

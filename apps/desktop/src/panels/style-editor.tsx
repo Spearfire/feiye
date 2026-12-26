@@ -52,7 +52,7 @@ export function StyleEditor({ tab }: { tab: Tab }) {
   const title = one ? (chosen.length > 1 ? `${chosen.length} items` : KIND[one.kind][0]) : "Appearance"
   return (
     <Section title={title} action={one && (
-      <div className="-mr-2.5 flex">
+      <div className="-mr-3 flex">
         <IconButton icon={one.locked ? Lock : LockOpen} label={one.locked ? "Unlock" : "Lock"} onClick={async () => {
           await change("annot.update", { ids: chosen.map((a) => a.id), patch: { locked: !one.locked } })
         }} />

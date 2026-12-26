@@ -1,4 +1,5 @@
 import { CopyPlus, FileInput, FileOutput, Minus, Plus, RotateCcw, RotateCw, Trash2 } from "lucide-react"
+import { snapDown, watchSize } from "@/lib/pixels"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { IconButton } from "@/components/parts"
 import { Thumb } from "@/components/thumb"
@@ -25,9 +26,7 @@ export function OrganizeView({ tab }: { tab: Tab }) {
 
   useLayoutEffect(() => {
     const el = ref.current!
-    const ro = new ResizeObserver(() => setView((v) => ({ ...v, width: el.clientWidth, height: el.clientHeight })))
-    ro.observe(el)
-    return () => ro.disconnect()
+    return watchSize(el, (width, height) => setView((v) => ({ ...v, width, height })))
   }, [])
   useEffect(() => {
     if (picked.some((p) => p >= n)) pick(picked.filter((p) => p < n))
@@ -36,7 +35,7 @@ export function OrganizeView({ tab }: { tab: Tab }) {
   const box = SIZES[size]
   const cell = { w: box + 32, h: box + 56 }
   const cols = Math.max(1, Math.floor((view.width - 32) / cell.w))
-  const left = (view.width - cols * cell.w) / 2
+  const left = snapDown((view.width - cols * cell.w) / 2)
   const rows = Math.ceil(n / cols)
   const from = Math.max(0, Math.floor((view.top - 16) / cell.h) - 1) * cols
   const to = Math.min(n, (Math.ceil((view.top + view.height) / cell.h) + 1) * cols)
@@ -88,9 +87,9 @@ export function OrganizeView({ tab }: { tab: Tab }) {
   const none = !picked.length
   return (
     <div className="flex h-full flex-col">
-      <header className="bg-background grid h-[var(--tools)] shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b px-2">
+      <header className="bg-background centre-line h-[var(--bar)] shrink-0 border-b px-2 [--mid:188px]" data-header data-center-of="">
         <span className="text-muted-foreground pl-2 text-xs/relaxed">{none ? plural(n, "page") : `${picked.length.toLocaleString()} of ${plural(n, "page")} selected`}</span>
-        <div className="flex gap-1">
+        <div className="flex gap-1" data-center>
           <IconButton icon={RotateCcw} label="Rotate left" disabled={none} onClick={() => void change("page.rotate", { pages: picked, degrees: -90 })} />
           <IconButton icon={RotateCw} label="Rotate right" disabled={none} onClick={() => void change("page.rotate", { pages: picked, degrees: 90 })} />
           <IconButton icon={CopyPlus} label="Duplicate" disabled={none} onClick={() => void change("page.duplicate", { pages: picked })} />
@@ -101,7 +100,7 @@ export function OrganizeView({ tab }: { tab: Tab }) {
         <div className="flex justify-end gap-1">
           <IconButton icon={Minus} label="Smaller" disabled={!size} onClick={() => setSize(size - 1)} />
           <IconButton icon={Plus} label="Larger" disabled={size === SIZES.length - 1} onClick={() => setSize(size + 1)} />
-          <Button onClick={() => toggleRight("pages")}>Done</Button>
+          <Button className="w-words" onClick={() => toggleRight("pages")}>Done</Button>
         </div>
       </header>
       <div ref={ref} tabIndex={0} role="listbox" data-shortcuts aria-multiselectable aria-label="Pages" className="bg-desk relative min-h-0 flex-1 overflow-y-auto outline-none"
@@ -130,7 +129,7 @@ export function OrganizeView({ tab }: { tab: Tab }) {
                 onDoubleClick={() => (toggleRight("pages"), goTo(p))}
                 className={cn("absolute flex flex-col items-center justify-center gap-2 rounded-lg", on ? "bg-primary/15" : "hover:bg-foreground/5")}
                 style={{ left: left + (p % cols) * cell.w + 4, top: 16 + Math.floor(p / cols) * cell.h + 4, width: cell.w - 8, height: cell.h - 8 }}>
-                <span className="grid place-items-center" style={{ height: box }}>
+                <span className="flex items-center" style={{ height: box }}>
                   <span className={cn("rounded-[2px]", on && "ring-primary ring-2")}><Thumb doc={tab.id} revision={tab.doc.revision} page={p} geo={tab.geometry[p]} box={box} /></span>
                 </span>
                 <span className={cn("text-muted-foreground text-xs tabular-nums", on && "text-primary font-semibold")}>{pageLabel(tab, p)}</span>

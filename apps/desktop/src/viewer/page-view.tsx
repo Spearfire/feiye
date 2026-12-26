@@ -18,6 +18,8 @@ interface Props {
   t: PageTransform
   x: number
   y: number
+  w: number
+  h: number
   visible: { left: number; top: number; right: number; bottom: number } | null
   priority: number
   selectionBounds: Rect | null
@@ -26,7 +28,7 @@ interface Props {
   focused: boolean
 }
 
-export const PageView = memo(function PageView({ tab, page, t, x, y, visible, priority, smooth, focused }: Props) {
+export const PageView = memo(function PageView({ tab, page, t, x, y, w, h, visible, priority, smooth, focused }: Props) {
   const text = usePageText(tab.id, tab.doc.revision, page, !!visible)
   const tool = useStore((s) => s.tool)
   const hide = useStore((s) => s.prefs.hide_annots)
@@ -37,7 +39,7 @@ export const PageView = memo(function PageView({ tab, page, t, x, y, visible, pr
       data-page={page}
       aria-label={`Page ${page + 1}`}
       className={cn("absolute bg-white shadow-[0_0_0_1px_var(--page-edge),0_2px_10px_-2px_var(--page-edge)]", !smooth && "[image-rendering:pixelated]")}
-      style={{ left: x, top: y, width: t.width, height: t.height }}
+      style={{ left: x, top: y, width: w, height: h }}
     >
       <PageCanvas
         doc={tab.id}
@@ -45,6 +47,8 @@ export const PageView = memo(function PageView({ tab, page, t, x, y, visible, pr
         page={page}
         turns={tab.view.turns}
         t={t}
+        w={w}
+        h={h}
         annotations={!hide}
         priority={priority}
         visible={visible}

@@ -6,10 +6,12 @@ import { installShortcuts, openDialog } from "./lib/actions"
 import { checkForUpdate, closeTabs, loadPrefs, openFiles, refresh, watchJobs } from "./lib/docs"
 import { call, host, initHost } from "./lib/host"
 import { keepCopies, offerRecovery } from "./lib/recovery"
-import { get } from "./lib/store"
+import { get, patchView, set } from "./lib/store"
+import { watchPixels } from "./lib/pixels"
 import { isDark } from "./lib/theme"
 
 async function start() {
+  watchPixels()
   await initHost()
   await loadPrefs().catch(() => {})
   // Before the first paint, so a dark window never starts white.
@@ -30,7 +32,7 @@ async function start() {
     if (paths.length) await openFiles(paths)
     if (get().prefs.update_check) setTimeout(() => void checkForUpdate(false), 5000)
   }
-  if (host.kind === "browser") Object.assign(window, { feiye: { open: (p: string) => openFiles([p]), call, get, refresh, dialog: openDialog } })
+  if (host.kind === "browser") Object.assign(window, { feiye: { open: (p: string) => openFiles([p]), call, get, refresh, dialog: openDialog, set, view: patchView } })
   keepCopies()
   await offerRecovery()
 }

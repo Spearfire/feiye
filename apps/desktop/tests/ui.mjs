@@ -95,6 +95,26 @@ try {
     near(c.x + c.width / 2, 720, "centre group")
     near(new Set(bars.flat().map((b) => Math.round(b[2] * 2))).size, 1, "one baseline")
   })
+  await test("the zoom shown is the zoom on the page", async () => {
+    const label = async () => parseInt(await page.getByLabel("Zoom", { exact: true }).innerText())
+    const real = () => page.evaluate(() => { const t = feiye.get().tabs[0]; const p = document.querySelector("[data-page]"); return (p.getBoundingClientRect().width / t.geometry[+p.dataset.page].width / (96 / 72)) * 100 })
+    // Growing the window grows a fitted page, and the number has to follow at once, not at the next scroll.
+    for (const [width, height] of [[1000, 700], [1900, 1000], [1440, 900]]) {
+      await page.setViewportSize({ width, height })
+      await page.waitForTimeout(150)
+      assert.ok(Math.abs((await label()) - (await real())) < 1, `${await label()}% is shown, ${await real()}% is real`)
+    }
+  })
+  await test("zooming out and in by the buttons", async () => {
+    const zoom = async () => parseInt(await page.getByLabel("Zoom", { exact: true }).innerText())
+    const before = await zoom()
+    await page.getByRole("button", { name: "Zoom out", exact: true }).click()
+    const less = await zoom()
+    assert.ok(less < before, `${before}% became ${less}%`)
+    await page.getByRole("button", { name: "Zoom in", exact: true }).click()
+    assert.ok((await zoom()) > less)
+    await page.evaluate(() => feiye.view({ fit: "width" }))
+  })
   await test("rail icons share one grid", async () => {
     const ys = await page.evaluate(() => ["left", "right"].map((s) => [...document.querySelectorAll(`[data-rail=${s}] button`)].map((b) => b.getBoundingClientRect().top)))
     ys[0].forEach((y, i) => near(y, ys[1][i], `row ${i}`))

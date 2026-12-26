@@ -1,7 +1,8 @@
 /** Handle to the mounted viewer, for commands that live outside React. */
+import { create } from "zustand"
 import { quadOf } from "@/lib/geometry"
 import { call } from "@/lib/host"
-import { activeTab, get, patchTab, patchView, set, type Tab } from "@/lib/store"
+import { activeTab, get, patchTab, patchView, set, useStore, type Tab } from "@/lib/store"
 import type { NewAnnot, Quad, Rect } from "@/lib/types"
 import { clamp } from "@/lib/utils"
 import { addAnnots, attempt } from "@/lib/docs"
@@ -29,8 +30,17 @@ export interface ViewerHandle {
 export type Side = "left" | "right"
 const handles = new Map<Side, ViewerHandle>()
 export const setViewer = (side: Side, h: ViewerHandle | null) => void (h ? handles.set(side, h) : handles.delete(side))
+const inUse = (split: { side: Side } | null): Side => (split?.side === "left" ? "right" : "left")
 /** The viewer in use. Asked for each time, because one click can move from one pane to the other. */
-export const viewer = () => handles.get(get().split?.side === "left" ? "right" : "left") ?? null
+export const viewer = () => handles.get(inUse(get().split)) ?? null
+
+/** The zoom each viewer really shows. Viewers report it, so a label can never lag behind the page. */
+const useZooms = create<Record<Side, number>>(() => ({ left: 1, right: 1 }))
+export const reportZoom = (side: Side, zoom: number) => useZooms.getState()[side] !== zoom && useZooms.setState({ [side]: zoom })
+export function useZoom() {
+  const side = useStore((s) => inUse(s.split))
+  return useZooms((z) => z[side])
+}
 
 export const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8, 12, 16, 32, 64]
 export const zoomTo = (z: number, at?: { x: number; y: number }) => viewer()?.zoomTo(clamp(z, 0.05, 64), at)

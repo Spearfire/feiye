@@ -1,4 +1,5 @@
 import { CSS_PER_PT, PageTransform } from "@/lib/geometry"
+import { snapDown, snapInside } from "@/lib/pixels"
 import type { View } from "@/lib/store"
 import type { Geometry } from "@/lib/types"
 
@@ -8,6 +9,9 @@ export interface Placed {
   page: number
   x: number
   y: number
+  /** Size of the paper: `t`'s, on whole physical pixels. */
+  w: number
+  h: number
   t: PageTransform
 }
 export interface Layout {
@@ -38,14 +42,18 @@ export function computeLayout(geo: Geometry[], view: View, vw: number, vh: numbe
   const shown = paged ? all.slice(current, current + 1) : all
   const double = view.mode === "double" || view.mode === "double-continuous"
 
-  // Fit modes follow the row being read, so mixed page sizes behave.
+  // One page at a time is fitted by itself. While scrolling, the largest page decides for all,
+  // because a zoom that changed under the reader's eyes would be worse than a margin.
   let zoom = view.zoom
   if (view.fit !== "none") {
-    const row = (all[current] ?? []).map((p) => size(geo[p], view.turns))
+    let [w, h] = [1, 1]
+    for (const p of paged ? (all[current] ?? []) : geo.keys()) {
+      const s = size(geo[p], view.turns)
+      w = Math.max(w, s.w)
+      h = Math.max(h, s.h)
+    }
     const cols = double ? 2 : 1
-    const w = Math.max(...row.map((r) => r.w), 1) * cols
-    const h = Math.max(...row.map((r) => r.h), 1)
-    const zw = (vw - GAP * (cols + 1)) / (w * CSS_PER_PT)
+    const zw = (vw - GAP * (cols + 1)) / (w * cols * CSS_PER_PT)
     const zh = (vh - GAP * 2) / (h * CSS_PER_PT)
     zoom = Math.max(0.05, view.fit === "width" ? zw : Math.min(zw, zh))
   }
@@ -53,21 +61,29 @@ export function computeLayout(geo: Geometry[], view: View, vw: number, vh: numbe
   const placedRows = shown.map((r) => r.map((page) => ({ page, t: new PageTransform(geo[page], scale, view.turns) })))
   const rowWidth = (r: { t: PageTransform }[]) =>
     double ? Math.max(...r.map((p) => p.t.width)) * 2 + GAP : (r[0]?.t.width ?? 0)
-  const width = Math.max(vw, ...placedRows.map((r) => rowWidth(r) + GAP * 2))
+  const widest = placedRows.reduce((m, r) => Math.max(m, rowWidth(r)), 0) + GAP * 2
+  // Room beside the pages is the window's own, or grows by the same whole pixels on both sides.
+  const width = widest > vw + 0.5 ? vw + 2 * snapDown((widest - vw) / 2 + 1) : vw
   const pages: Placed[] = []
   let y = GAP
   for (const r of placedRows) {
-    const h = Math.max(...r.map((p) => p.t.height))
+    const facing = double && (r.length === 2 || !view.cover || r[0].page !== 0)
+    const sizes = r.map(({ t }) => ({
+      w: facing ? snapDown(t.width + 0.5 / (devicePixelRatio || 1)) : snapInside(t.width, width),
+      h: snapDown(t.height + 0.5 / (devicePixelRatio || 1)),
+    }))
+    const h = Math.max(...sizes.map((s) => s.h))
+    // Facing pages meet at the centre line.
+    const left = snapDown((width - GAP) / 2)
     r.forEach(({ page, t }, i) => {
-      let x = (width - t.width) / 2
-      // Facing pages meet at the centre line.
-      if (double && (r.length === 2 || !view.cover || page !== 0)) x = i ? (width + GAP) / 2 : (width - GAP) / 2 - t.width
-      pages.push({ page, x: Math.round(x), y: Math.round(y + (h - t.height) / 2), t })
+      const s = sizes[i]
+      const x = !facing ? (width - s.w) / 2 : i ? width - left : left - s.w
+      pages.push({ page, x, y: y + snapDown((h - s.h) / 2), ...s, t })
     })
     y += h + GAP
   }
   const total = y
-  if (paged && total < vh) for (const p of pages) p.y += Math.round((vh - total) / 2)
+  if (paged && total < vh) for (const p of pages) p.y += snapDown((vh - total) / 2)
   return { pages, width, height: Math.max(total, paged ? vh : 0), zoom }
 }
 
@@ -78,7 +94,7 @@ export function firstVisible(l: Layout, y: number) {
   while (lo < hi) {
     const mid = (lo + hi) >> 1
     const p = l.pages[mid]
-    if (p.y + p.t.height < y) lo = mid + 1
+    if (p.y + p.h < y) lo = mid + 1
     else hi = mid
   }
   return Math.max(0, lo - 1)

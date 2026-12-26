@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils"
 import { goTo } from "@/viewer/api"
 import { PageItems } from "@/viewer/page-menu"
 
+/** The panel less a scrollbar's width on either side. */
+const INNER = 300 - 2 * 12
 const BOX = 168
 const ROW = BOX + 40
 
@@ -37,11 +39,11 @@ export function ThumbsPanel({ tab }: { tab: Tab }) {
             aria-label={`Page ${p + 1}`}
             aria-current={p === tab.view.page ? "page" : undefined}
             onClick={() => goTo(p)}
-            className="group absolute inset-x-0 flex flex-col items-center justify-end gap-1.5 pb-1.5 outline-none"
+            className="group absolute inset-x-0 flex flex-col items-center justify-end gap-2 pb-2 outline-none"
             style={{ top: p * ROW + 4, height: ROW }}
           >
             <span className={cn("rounded-sm ring-offset-2 ring-offset-sidebar group-hover:ring-2 group-hover:ring-ring/40 group-focus-visible:ring-2 group-focus-visible:ring-ring", p === tab.view.page && "ring-primary ring-2 group-hover:ring-primary")}>
-              <Thumb doc={tab.id} revision={tab.doc.revision} page={p} geo={tab.geometry[p]} turns={tab.view.turns} box={BOX} />
+              <Thumb doc={tab.id} revision={tab.doc.revision} page={p} geo={tab.geometry[p]} turns={tab.view.turns} box={BOX} space={INNER} />
             </span>
             <span className={cn("text-muted-foreground h-4 text-xs tabular-nums", p === tab.view.page && "text-foreground font-medium")}>{pageLabel(tab, p)}</span>
           </button>

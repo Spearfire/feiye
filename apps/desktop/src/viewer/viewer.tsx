@@ -4,9 +4,10 @@ import { Choice, IconButton } from "@/components/parts"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable"
 import { boundsOf } from "@/lib/geometry"
 import { activeTab, get, patchTab, patchView, set, swapPanes, useStore, useTab, type Tab, type Tool, type View } from "@/lib/store"
+import { useRatio, useSnapped, watchSize } from "@/lib/pixels"
 import type { Rect } from "@/lib/types"
 import { clamp, cn } from "@/lib/utils"
-import { endEditing, setViewer, turnPage, type Side } from "./api"
+import { endEditing, reportZoom, setViewer, turnPage, type Side } from "./api"
 import { computeLayout, firstVisible, GAP } from "./layout"
 import { PageMenu } from "./page-menu"
 import { PageView } from "./page-view"
@@ -54,6 +55,7 @@ export function Viewer() {
 /** Half of the split view: which document, and a way out. */
 function Pane({ tab, focused, right }: { tab: Tab; focused: boolean; right: boolean }) {
   const tabs = useStore((s) => s.tabs)
+  const ref = useSnapped<HTMLElement>()
   // Before the page itself reacts, so that a click lands in the pane it was meant for.
   const use = () => {
     // Two events in a row may both come before the next render.
@@ -62,10 +64,10 @@ function Pane({ tab, focused, right }: { tab: Tab; focused: boolean; right: bool
     swapPanes()
   }
   return (
-    <section aria-label={right ? "Right pane" : "Left pane"} data-focused={focused} className="flex h-full flex-col" onPointerDownCapture={use} onFocusCapture={use}>
-      <header className="bg-sidebar grid h-9 shrink-0 grid-cols-[1.75rem_1fr_1.75rem] items-center gap-2 border-b px-2">
+    <section ref={ref} aria-label={right ? "Right pane" : "Left pane"} data-focused={focused} className="flex h-full flex-col" onPointerDownCapture={use} onFocusCapture={use}>
+      <header className="bg-sidebar grid h-[var(--bar)] shrink-0 grid-cols-[1.75rem_minmax(0,1fr)_1.75rem] items-center gap-2 border-b px-1">
         <FileText className={cn("size-3.5 justify-self-center", !focused && "text-muted-foreground")} aria-hidden />
-        <Choice label="Document in this pane" className={cn("mx-auto w-fit max-w-full border-transparent bg-transparent!", !focused && "text-muted-foreground")} value={tab.id} onChange={(id) => set({ active: id })} options={tabs.map((t) => [t.id, t.doc.name] as const)} />
+        <Choice label="Document in this pane" className={cn("w-full justify-center border-transparent bg-transparent!", !focused && "text-muted-foreground")} value={tab.id} onChange={(id) => set({ active: id })} options={tabs.map((t) => [t.id, t.doc.name] as const)} />
         <IconButton icon={X} label="Close this pane" onClick={() => {
           const s = get()
           // The other document stays, at the place it was.
@@ -100,21 +102,18 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
 
   useLayoutEffect(() => {
     const el = box.current!
-    const measure = () => setSize({ width: el.clientWidth, height: el.clientHeight })
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => ro.disconnect()
+    return watchSize(el, (width, height) => setSize((s) => (s.width === width && s.height === height ? s : { width, height })))
   }, [])
 
-  // In scrolling modes the current page only matters for fit zoom, which follows its size.
-  const fitPage = view.fit === "none" && !paged ? 0 : view.page
-  const fitKey = paged ? fitPage : `${geometry[fitPage]?.width}x${geometry[fitPage]?.height}`
+  // Scrolling never changes the layout, so the zoom cannot change while reading.
+  const shownPage = paged ? view.page : 0
+  const ratio = useRatio()
   const layout = useMemo(
     () => computeLayout(geometry, view, size.width, size.height),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [geometry, view.mode, view.cover, view.zoom, view.fit, view.turns, fitKey, size],
+    [geometry, view.mode, view.cover, view.zoom, view.fit, view.turns, shownPage, size, ratio],
   )
+  useLayoutEffect(() => void (size.width && reportZoom(side, layout.zoom)), [side, layout.zoom, size.width])
   const live = useRef({ layout, view, paged })
   live.current = { layout, view, paged }
 
@@ -208,7 +207,7 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
         const r = box.current?.getBoundingClientRect()
         if (!r) return null
         const [px, py] = [x - r.left + box.current!.scrollLeft, y - r.top + box.current!.scrollTop]
-        const p = live.current.layout.pages.find((p) => px >= p.x && px <= p.x + p.t.width && py >= p.y && py <= p.y + p.t.height)
+        const p = live.current.layout.pages.find((p) => px >= p.x && px <= p.x + p.w && py >= p.y && py <= p.y + p.h)
         return p ? { page: p.page, at: p.t.toUser([px - p.x, py - p.y]) } : null
       },
       atEdge(dir) {
@@ -328,8 +327,8 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
           const v = {
             left: Math.max(0, scroll.left - p.x),
             top: Math.max(0, scroll.top - p.y),
-            right: Math.min(p.t.width, scroll.left + size.width - p.x),
-            bottom: Math.min(p.t.height, scroll.top + size.height - p.y),
+            right: Math.min(p.w, scroll.left + size.width - p.x),
+            bottom: Math.min(p.h, scroll.top + size.height - p.y),
           }
           const on = v.right > v.left && v.bottom > v.top
           return (
@@ -340,8 +339,10 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
               t={p.t}
               x={p.x}
               y={p.y}
+              w={p.w}
+              h={p.h}
               visible={on ? v : null}
-              priority={on ? 0 : Math.abs(p.y + p.t.height / 2 - mid) / size.height}
+              priority={on ? 0 : Math.abs(p.y + p.h / 2 - mid) / size.height}
               selectionBounds={selectedAnnots.some((a) => a.page === p.page) ? selectionBounds : null}
               smooth={smooth}
               focused={focused}

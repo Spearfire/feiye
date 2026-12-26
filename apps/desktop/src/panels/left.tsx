@@ -23,7 +23,7 @@ export function LeftPanel({ tab, panel }: { tab: Tab; panel: Id }) {
 }
 export function PanelHeader({ title, onClose }: { title: string; onClose: () => void }) {
   return (
-    <header className="flex h-[var(--tools)] shrink-0 items-center justify-between border-b pr-1.5 pl-4">
+    <header className="flex h-[var(--bar)] shrink-0 items-center justify-between border-b pr-1 pl-4">
       <h2 className="text-xs font-medium">{title}</h2>
       <IconButton icon={X} label="Close panel" onClick={onClose} />
     </header>

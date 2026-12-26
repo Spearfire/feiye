@@ -1,9 +1,10 @@
 import {
-  ArrowDownToLine, BookOpen, Camera, ChevronDown, ChevronLeft, ChevronRight, FolderOpen, Glasses, Hand, Maximize, MousePointer2, Printer, Redo2, RectangleVertical,
-  RotateCw, Save, Search, StretchHorizontal, Undo2, ZoomIn, ZoomOut,
+  ArrowDownToLine, BookOpen, Camera, ChevronLeft, ChevronRight, FolderOpen, Glasses, Hand, Maximize, Minus, MousePointer2, Plus, Printer, Redo2, RectangleVertical,
+  RotateCw, Save, Search, StretchHorizontal, Undo2,
 } from "lucide-react"
-import { useEffect, useState } from "react"
-import { ActionButton } from "@/components/parts"
+import { useState } from "react"
+import { cn } from "@/lib/utils"
+import { ActionButton, Tip } from "@/components/parts"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
@@ -11,17 +12,20 @@ import { Separator } from "@/components/ui/separator"
 import { byId, runAction } from "@/lib/actions"
 import { findPage, pageLabel } from "@/lib/pages"
 import { useStore, type Tab } from "@/lib/store"
-import { goTo, viewer, zoomTo } from "@/viewer/api"
+import { goTo, useZoom, viewer, zoomTo } from "@/viewer/api"
 
-const Divider = () => <Separator orientation="vertical" className="mx-1 h-4! self-center!" />
+const Divider = () => <Separator orientation="vertical" className="mx-1 h-5! self-center!" />
 
-/** Three equal-weight columns, so page and zoom controls stay on the window's centre line. */
+/**
+ * Groups left and right mirror each other. In the middle two steppers of the same size, page and zoom,
+ * meet on the window's centre line.
+ */
 export function Toolbar({ tab }: { tab: Tab }) {
   const tool = useStore((s) => s.tool)
   const typing = useStore((s) => s.typing)
   return (
-    <div className="bg-background grid h-[var(--tools)] shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b px-2" data-bar="tools" role="toolbar" aria-label="Main">
-      <div className="flex items-center gap-0.5">
+    <div className="bg-background centre-line h-[var(--bar)] shrink-0 border-b px-2 [--mid:368px]" data-bar="tools" role="toolbar" aria-label="Main">
+      <div className="flex items-center gap-1">
         <ActionButton id="file.open" icon={FolderOpen} />
         <ActionButton id="file.save" icon={Save} disabled={!tab.doc.dirty && !!tab.doc.path && !typing} />
         <ActionButton id="file.print" icon={Printer} />
@@ -33,16 +37,19 @@ export function Toolbar({ tab }: { tab: Tab }) {
         <ActionButton id="tool.select" icon={MousePointer2} pressed={tool === "select"} />
         <ActionButton id="tool.hand" icon={Hand} pressed={tool === "hand"} />
       </div>
-      <div className="flex items-center gap-0.5" data-center>
-        <ActionButton id="go.prev" icon={ChevronLeft} disabled={tab.view.page === 0} />
-        <PageBox tab={tab} />
-        <ActionButton id="go.next" icon={ChevronRight} disabled={tab.view.page >= tab.doc.page_count - 1} />
-        <Divider />
-        <ActionButton id="view.zoom_out" icon={ZoomOut} />
-        <ZoomBox tab={tab} />
-        <ActionButton id="view.zoom_in" icon={ZoomIn} />
+      <div className="flex gap-4" data-center data-mirror>
+        <div className="flex gap-1">
+          <ActionButton id="go.prev" icon={ChevronLeft} disabled={tab.view.page === 0} />
+          <PageBox tab={tab} />
+          <ActionButton id="go.next" icon={ChevronRight} disabled={tab.view.page >= tab.doc.page_count - 1} />
+        </div>
+        <div className="flex gap-1">
+          <ActionButton id="view.zoom_out" icon={Minus} />
+          <ZoomBox />
+          <ActionButton id="view.zoom_in" icon={Plus} />
+        </div>
       </div>
-      <div className="flex items-center justify-end gap-0.5">
+      <div className="flex items-center justify-end gap-1">
         <ActionButton id="view.fit_page" icon={RectangleVertical} pressed={tab.view.fit === "page"} />
         <ActionButton id="view.fit_width" icon={StretchHorizontal} pressed={tab.view.fit === "width"} />
         <Divider />
@@ -58,28 +65,41 @@ export function Toolbar({ tab }: { tab: Tab }) {
   )
 }
 
+/** Both boxes in the middle: the same size, with their text in the middle too. */
+const readout = "border-input bg-input/20 dark:bg-input/30 h-7 w-28 px-1 text-center font-normal"
+
+/** Shows "3 / 12"; while typing it holds just the page to go to. */
 function PageBox({ tab }: { tab: Tab }) {
   const [draft, setDraft] = useState<string | null>(null)
-  const page = pageLabel(tab, tab.view.page)
+  const label = pageLabel(tab, tab.view.page)
+  const [n, count] = [(tab.view.page + 1).toLocaleString(), tab.doc.page_count.toLocaleString()]
+  const shown = tab.labels ? `${label} (${n} / ${count})` : `${n} / ${count}`
   return (
-    <div className="flex items-center gap-1.5 text-xs/relaxed tabular-nums">
+    <Tip label={`Page ${n} of ${count}`}>
+      <span className="relative flex">
       <Input
         aria-label="Page"
-        className="w-12 text-center tabular-nums"
-        value={draft ?? page}
-        onFocus={(e) => e.target.select()}
+        className={cn(readout, draft == null && "text-transparent")}
+        value={draft ?? shown}
+        onFocus={(e) => {
+          const el = e.target
+          setDraft(label)
+          requestAnimationFrame(() => el.select())
+        }}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => setDraft(null)}
         onKeyDown={(e) => {
-          if (e.key !== "Enter") return
-          const n = draft == null ? null : findPage(tab, draft)
+          if (e.key !== "Enter" && e.key !== "Escape") return
+          const n = draft == null || e.key === "Escape" ? null : findPage(tab, draft)
           if (n != null) goTo(n)
           setDraft(null)
           viewer()?.focus()
         }}
       />
-      <span className="text-muted-foreground min-w-12">{tab.labels ? `(${tab.view.page + 1} of ${tab.doc.page_count})` : `of ${tab.doc.page_count}`}</span>
-    </div>
+      {/* A text box sets its text up to a pixel lower than a button does, so at rest both boxes use the same one. */}
+      {draft == null && <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs/relaxed"><span data-centred>{shown}</span></span>}
+      </span>
+    </Tip>
   )
 }
 
@@ -89,25 +109,12 @@ const toPage = (e: Event) => {
   viewer()?.focus()
 }
 
-function ZoomBox({ tab }: { tab: Tab }) {
-  const [zoom, setZoom] = useState(1)
-  const right = useStore((s) => s.prefs.right)
-  // The real zoom in fit modes is only known after layout.
-  useEffect(() => {
-    const id = requestAnimationFrame(() => setZoom(viewer()?.zoom() ?? 1))
-    return () => cancelAnimationFrame(id)
-  }, [tab.view, tab.geometry, right])
-  useEffect(() => {
-    const update = () => requestAnimationFrame(() => setZoom(viewer()?.zoom() ?? 1))
-    addEventListener("resize", update)
-    return () => removeEventListener("resize", update)
-  }, [])
+function ZoomBox() {
+  const zoom = useZoom()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" aria-label="Zoom" className="w-16 justify-between tabular-nums">
-          {Math.round(zoom * 100)}%<ChevronDown className="opacity-50" />
-        </Button>
+        <Button variant="outline" aria-label="Zoom" title="Zoom" className={readout}><span data-centred>{Math.round(zoom * 100)}%</span></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="center" className="w-40" onCloseAutoFocus={toPage}>
         {["view.fit_page", "view.fit_width"].map((id) => (

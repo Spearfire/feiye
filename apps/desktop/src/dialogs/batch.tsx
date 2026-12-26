@@ -1,3 +1,4 @@
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { Check as Done, FileText, Plus, TriangleAlert, X } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
@@ -95,7 +96,7 @@ export function BatchDialog({ bates }: { bates?: boolean }) {
 
   if (results) return <Results list={results} />
   return (
-    <Modal title={bates ? "Bates numbering across files" : "Batch actions"} width={920} flush action="Run" disabled={!ok || running} onAction={() => void run()}
+    <Modal title={bates ? "Bates numbering across files" : "Batch actions"} width={912} flush action="Run" disabled={!ok || running} onAction={() => void run()}
       cancel={running ? "Stop" : "Cancel"} onCancel={() => (running ? job && void call("job.cancel", { id: job.id }) : close())}
       extra={running ? (
         <div className="flex items-center gap-3">
@@ -103,11 +104,11 @@ export function BatchDialog({ bates }: { bates?: boolean }) {
           <span className="text-muted-foreground text-xs/relaxed tabular-nums">{job?.total ? `File ${Math.min(job.done + 1, job.total)} of ${job.total}` : "Starting"}</span>
         </div>
       ) : <span className="text-muted-foreground text-xs/relaxed">Your files stay as they are. New ones go in a folder you choose.</span>}>
-      <fieldset disabled={running} className="grid h-[min(560px,calc(100vh-10rem))] grid-cols-2 border-y">
-        <div className="overflow-y-auto border-r">
+      <fieldset disabled={running} className="grid h-[min(560px,calc(100vh-10rem))] relative grid-cols-2 border-y before:absolute before:inset-y-0 before:left-1/2 before:z-10 before:w-(--hair) before:bg-border">
+        <ScrollArea>
           <Section title={files.length ? plural(files.length, "file") : "Files"}>
             {files.length > 0 && (
-              <ItemGroup className="gap-1.5">
+              <ItemGroup className="gap-2">
                 {files.map((f, i) => (
                   <Item key={f.doc ?? f.path} variant="outline" size="xs" role="listitem">
                     <ItemMedia variant="icon"><FileText /></ItemMedia>
@@ -131,8 +132,8 @@ export function BatchDialog({ bates }: { bates?: boolean }) {
             <Row label="File name"><TextInput aria-label="File name" value={name} onChange={(e) => setName(e.target.value)} /></Row>
             <FieldDescription>{"{name}"} is the original name{on.includes("bates") ? <>, {"{bates}"} the first number in the file</> : ""}. Existing files are never replaced.</FieldDescription>
           </Section>
-        </div>
-        <div className="overflow-y-auto">
+        </ScrollArea>
+        <ScrollArea>
           <Section title="Do this to every file">
             {shown.map((s) => (
               <div key={s.id} className="grid gap-3">
@@ -141,7 +142,7 @@ export function BatchDialog({ bates }: { bates?: boolean }) {
               </div>
             ))}
           </Section>
-        </div>
+        </ScrollArea>
       </fieldset>
     </Modal>
   )
@@ -156,7 +157,7 @@ function Results({ list }: { list: Outcome[] }) {
   })
   return (
     <Modal title={bad ? `${plural(bad, "file")} could not be done` : "Done"} width={560} extra={numbered && <Button type="button" variant="outline" onClick={() => void copy()}>Copy the list of numbers</Button>}>
-      <ItemGroup className="gap-1.5">
+      <ItemGroup className="gap-2">
         {list.map((o, i) => (
           <Item key={i} variant="outline" size="xs" role="listitem">
             <ItemMedia variant="icon">{o.error || o.note ? <TriangleAlert className={o.error ? "text-destructive" : undefined} /> : <Done />}</ItemMedia>
