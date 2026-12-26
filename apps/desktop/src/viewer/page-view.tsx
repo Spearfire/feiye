@@ -1,0 +1,96 @@
+import { memo, useEffect, useState } from "react"
+import type { PageTransform } from "@/lib/geometry"
+import { useStore, type Tab } from "@/lib/store"
+import type { PageText, Rect } from "@/lib/types"
+import { cn } from "@/lib/utils"
+import { AnnotLayer } from "./annot-layer"
+import { ContentLayer } from "./content-layer"
+import { FormLayer } from "./form-layer"
+import { InlineEditor } from "./inline-editor"
+import { LinkLayer } from "./link-layer"
+import { PageCanvas } from "./page-canvas"
+import { loadText, ordered, rangeRects } from "./text"
+import { ToolLayer } from "./tool-layer"
+
+interface Props {
+  tab: Tab
+  page: number
+  t: PageTransform
+  x: number
+  y: number
+  visible: { left: number; top: number; right: number; bottom: number } | null
+  priority: number
+  selectionBounds: Rect | null
+  smooth: boolean
+}
+
+export const PageView = memo(function PageView({ tab, page, t, x, y, visible, priority, smooth }: Props) {
+  const text = usePageText(tab.id, tab.doc.revision, page, !!visible)
+  const tool = useStore((s) => s.tool)
+  const hide = useStore((s) => s.prefs.hide_annots)
+  const editing = useStore((s) => s.editing)
+  const designing = useStore((s) => s.prefs.right === "form" && !s.reading)
+  return (
+    <section
+      data-page={page}
+      aria-label={`Page ${page + 1}`}
+      className={cn("absolute bg-white shadow-[0_0_0_1px_var(--page-edge),0_2px_10px_-2px_var(--page-edge)]", !smooth && "[image-rendering:pixelated]")}
+      style={{ left: x, top: y, width: t.width, height: t.height }}
+    >
+      <PageCanvas
+        doc={tab.id}
+        revision={tab.doc.revision}
+        page={page}
+        turns={tab.view.turns}
+        t={t}
+        annotations={!hide}
+        priority={priority}
+        visible={visible}
+      />
+      <TextHighlights tab={tab} page={page} t={t} text={text} />
+      <ToolLayer tab={tab} page={page} t={t} text={text} />
+      {(tool === "select" || tool === "hand") && <LinkLayer tab={tab} page={page} t={t} active={!!visible} />}
+      {tab.fields?.length || designing ? <FormLayer tab={tab} page={page} t={t} designing={designing} /> : null}
+      {!hide && <AnnotLayer tab={tab} page={page} t={t} interactive={tool === "select"} />}
+      {tool === "edit-content" && <ContentLayer tab={tab} page={page} t={t} />}
+      {editing?.page === page && <InlineEditor tab={tab} t={t} editing={editing} />}
+    </section>
+  )
+})
+
+function usePageText(doc: number, revision: number, page: number, wanted: boolean) {
+  const [text, setText] = useState<PageText | null>(null)
+  useEffect(() => {
+    if (!wanted) return
+    let live = true
+    void loadText(doc, revision, page).then((t) => live && setText(t))
+    return () => {
+      live = false
+    }
+  }, [doc, revision, page, wanted])
+  return text
+}
+
+/** Search hits and the text selection, under everything interactive. */
+function TextHighlights({ tab, page, t, text }: { tab: Tab; page: number; t: PageTransform; text: PageText | null }) {
+  const { hits, current } = tab.search
+  let selected: Rect[] = []
+  if (tab.selection && text) {
+    const [a, b] = ordered(tab.selection)
+    if (page >= a[0] && page <= b[0]) selected = rangeRects(text, page === a[0] ? a[1] : 0, page === b[0] ? b[1] : text.text.length)
+  }
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden mix-blend-multiply" data-testid="highlights">
+      {hits.map((h, i) =>
+        h.page === page
+          ? h.rects.map((r, k) => (
+              <div key={`${i}-${k}`} className={cn("absolute rounded-[2px]", i === current ? "bg-orange-400" : "bg-yellow-200")} style={t.box(r)} />
+            ))
+          : null,
+      )}
+      {selected.map((r, i) => (
+        <div key={i} data-testid="selection" className="absolute bg-[#a7d8cd]" style={t.box(r)} />
+      ))}
+    </div>
+  )
+}

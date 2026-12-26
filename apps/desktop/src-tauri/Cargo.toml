@@ -1,0 +1,28 @@
+[package]
+name = "song-desktop"
+description = "Song PDF Viewer: window, menus of the operating system, updater. All document work lives in song-app."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "SongPDFViewer"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+song-app.workspace = true
+song-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+parking_lot.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-process = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]

@@ -1,0 +1,78 @@
+import { useEffect, useState } from "react"
+import { toast } from "sonner"
+import { attempt, confirm } from "@/lib/docs"
+import type { PageTransform } from "@/lib/geometry"
+import { call } from "@/lib/host"
+import type { Tab } from "@/lib/store"
+import type { Link, LinkTarget, Rect } from "@/lib/types"
+import { goTo, turnPage } from "./api"
+
+const cache = new Map<string, Promise<Link[]>>()
+export function loadLinks(doc: number, revision: number, page: number) {
+  const key = `${doc}:${revision}:${page}`
+  let p = cache.get(key)
+  if (!p) {
+    p = Promise.all([
+      call<Link[]>("link.list", { doc, page }).catch(() => []),
+      call<{ url: string; rects: Rect[] }[]>("page.web_links", { doc, page }).catch(() => []),
+    ]).then(([links, web]) => {
+      const covered = (r: Rect) => links.some((l) => l.rect[0] <= r[2] && l.rect[2] >= r[0] && l.rect[1] <= r[3] && l.rect[3] >= r[1])
+      const plain = web.flatMap((w, i) =>
+        w.rects.filter((r) => !covered(r)).map((rect, k) => ({ id: `web-${i}-${k}`, rect, target: { url: w.url } })),
+      )
+      return [...links, ...plain]
+    })
+    cache.set(key, p)
+    if (cache.size > 80) cache.delete(cache.keys().next().value!)
+  }
+  return p
+}
+
+export function describeTarget(t: LinkTarget) {
+  if ("page" in t) return `Go to page ${t.page + 1}`
+  if ("url" in t) return t.url
+  if ("file" in t) return `Opens another file: ${t.file}`
+  if ("action" in t) return t.action
+  return `Blocked: ${t.blocked}`
+}
+export async function followTarget(t: LinkTarget) {
+  if ("page" in t) return goTo(t.page, t.y)
+  if ("url" in t) {
+    if (await confirm("Open this link?", t.url, "Open in browser")) await attempt(() => call("platform.open_url", { url: t.url }))
+    return
+  }
+  if ("action" in t) {
+    if (t.action === "NextPage") return turnPage(1)
+    if (t.action === "PrevPage") return turnPage(-1)
+    if (t.action === "FirstPage") return goTo(0)
+    if (t.action === "LastPage") return goTo(Infinity)
+  }
+  toast.warning("file" in t ? "Links to other files are not opened automatically." : "This action is blocked for your safety.", {
+    description: describeTarget(t),
+  })
+}
+
+export function LinkLayer({ tab, page, t, active }: { tab: Tab; page: number; t: PageTransform; active: boolean }) {
+  const [links, setLinks] = useState<Link[]>([])
+  useEffect(() => {
+    if (!active) return
+    let live = true
+    void loadLinks(tab.id, tab.doc.revision, page).then((l) => live && setLinks(l))
+    return () => {
+      live = false
+    }
+  }, [tab.id, tab.doc.revision, page, active])
+  return links.map((l) => (
+    <button
+      key={l.id}
+      data-interactive
+      data-testid="link"
+      title={describeTarget(l.target)}
+      aria-label={describeTarget(l.target)}
+      tabIndex={-1}
+      className="hover:bg-primary/10 absolute cursor-pointer rounded-[2px]"
+      style={{ ...t.box(l.rect), cursor: "pointer" }}
+      onClick={() => void followTarget(l.target)}
+    />
+  ))
+}

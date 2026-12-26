@@ -1,0 +1,166 @@
+import { useRef, useState } from "react"
+import { change, setPrefs } from "@/lib/docs"
+import { boundsOf, normRect, type PageTransform } from "@/lib/geometry"
+import { patchTab, set, type Tab } from "@/lib/store"
+import type { Annot, Point, Rect } from "@/lib/types"
+import { cn } from "@/lib/utils"
+import { hitShape, pts } from "./shapes"
+
+const RESIZABLE: Annot["kind"][] = ["textbox", "typewriter", "square", "circle", "stamp", "ink", "cloud", "polygon", "area", "callout"]
+const VERTICES: Annot["kind"][] = ["line", "arrow", "distance", "polyline", "perimeter", "polygon", "area"]
+const FIXED: Annot["kind"][] = ["highlight", "underline", "squiggly", "strikeout", "replace", "caret"]
+const TEXT: Annot["kind"][] = ["textbox", "typewriter", "callout"]
+
+type Drag = { kind: "move" | "vertex"; index: number; from: Point; to: Point } | { kind: "resize"; h: [number, number]; from: Point; to: Point }
+
+export function AnnotLayer({ tab, page, t, interactive }: { tab: Tab; page: number; t: PageTransform; interactive: boolean }) {
+  const svg = useRef<SVGSVGElement>(null)
+  const [drag, setDrag] = useState<Drag | null>(null)
+  const list = tab.annots?.filter((a) => a.page === page && !a.hidden && !a.reply_to) ?? []
+  const chosen = list.filter((a) => tab.selected.includes(a.id))
+  if (!list.length) return null
+
+  const at = (e: React.PointerEvent): Point => {
+    const r = svg.current!.getBoundingClientRect()
+    return [e.clientX - r.left, e.clientY - r.top]
+  }
+  const select = (a: Annot, e: React.PointerEvent) => {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    const add = e.shiftKey || e.ctrlKey
+    const selected = add
+      ? tab.selected.includes(a.id)
+        ? tab.selected.filter((s) => s !== a.id)
+        : [...tab.selected, a.id]
+      : tab.selected.includes(a.id)
+        ? tab.selected
+        : [a.id]
+    patchTab(tab.id, { selected, selection: null })
+    set({ editing: null })
+    if (a.locked || !a.editable || FIXED.includes(a.kind)) return
+    svg.current!.setPointerCapture(e.pointerId)
+    setDrag({ kind: "move", index: 0, from: at(e), to: at(e) })
+  }
+  const start = (d: Drag, e: React.PointerEvent) => {
+    e.stopPropagation()
+    svg.current!.setPointerCapture(e.pointerId)
+    setDrag(d)
+  }
+  const resized = (a: Annot, d: Extract<Drag, { kind: "resize" }>): Rect => {
+    const b = t.box(a.rect)
+    let [l, tp, r, bt] = [b.left, b.top, b.left + b.width, b.top + b.height]
+    const [dx, dy] = [d.to[0] - d.from[0], d.to[1] - d.from[1]]
+    if (d.h[0] < 0) l = Math.min(l + dx, r - 6)
+    if (d.h[0] > 0) r = Math.max(r + dx, l + 6)
+    if (d.h[1] < 0) tp = Math.min(tp + dy, bt - 6)
+    if (d.h[1] > 0) bt = Math.max(bt + dy, tp + 6)
+    // Pictures keep their proportions from the corners.
+    if (a.kind === "stamp" && d.h[0] && d.h[1]) {
+      const k = Math.max((r - l) / b.width, (bt - tp) / b.height)
+      const [w, h] = [b.width * k, b.height * k]
+      if (d.h[0] < 0) l = r - w
+      else r = l + w
+      if (d.h[1] < 0) tp = bt - h
+      else bt = tp + h
+    }
+    return normRect(t.toUser([l, tp]), t.toUser([r, bt]))
+  }
+  const finish = async () => {
+    const d = drag
+    setDrag(null)
+    if (!d || Math.hypot(d.to[0] - d.from[0], d.to[1] - d.from[1]) < 3) return
+    if (d.kind === "resize") return void (await change("annot.update", { id: chosen[0].id, patch: { rect: resized(chosen[0], d) } }))
+    if (d.kind === "vertex") {
+      const points = chosen[0].points!.map((p, i) => (i === d.index ? t.toUser(d.to) : p))
+      return void (await change("annot.update", { id: chosen[0].id, patch: { points, rect: boundsOf(points, chosen[0].width * 4) } }))
+    }
+    const [a, b] = [t.toUser(d.from), t.toUser(d.to)]
+    await change("annot.move", { ids: chosen.filter((a) => !a.locked && a.editable).map((a) => a.id), dx: b[0] - a[0], dy: b[1] - a[1] })
+  }
+
+  const one = chosen.length === 1 ? chosen[0] : null
+  const canEdit = one && one.editable && !one.locked && interactive
+  const handle = "fill-background stroke-primary"
+  return (
+    <svg
+      ref={svg}
+      data-testid="annots"
+      className="pointer-events-none absolute inset-0 size-full overflow-visible"
+      onPointerMove={(e) => drag && setDrag({ ...drag, to: at(e) })}
+      onPointerUp={() => void finish()}
+      onPointerCancel={() => setDrag(null)}
+    >
+      <g className={cn(interactive && "pointer-events-auto")}>
+        {interactive &&
+          list.map((a) => (
+            <g
+              key={a.id}
+              data-interactive
+              data-annot={a.id}
+              data-kind={a.kind}
+              className="cursor-pointer"
+              onPointerDown={(e) => select(a, e)}
+              onDoubleClick={() => {
+                if (TEXT.includes(a.kind) && a.editable && !a.locked) set({ editing: { page, annot: a.id } })
+                else setPrefs({ left: "comments" })
+              }}
+            >
+              {hitShape(a, t, {})}
+              {(a.contents || a.author) && <title>{[a.author, a.contents].filter(Boolean).join("\n")}</title>}
+            </g>
+          ))}
+      </g>
+      {chosen.map((a) => {
+        const b = t.box(drag?.kind === "resize" ? resized(a, drag) : a.rect)
+        const [dx, dy] = drag?.kind === "move" ? [drag.to[0] - drag.from[0], drag.to[1] - drag.from[1]] : [0, 0]
+        return (
+          <rect
+            key={a.id}
+            x={b.left - 3 + dx}
+            y={b.top - 3 + dy}
+            width={b.width + 6}
+            height={b.height + 6}
+            rx={3}
+            fill="none"
+            className="stroke-primary"
+            strokeWidth={1.25}
+            strokeDasharray={drag ? "4 3" : undefined}
+          />
+        )
+      })}
+      {canEdit && VERTICES.includes(one.kind) && one.points && (
+        <g className="pointer-events-auto" data-interactive>
+          {drag?.kind === "vertex" && (
+            <polyline
+              points={pts(t, one.points.map((p, i) => (i === drag.index ? t.toUser(drag.to) : p)))}
+              fill="none"
+              className="stroke-primary"
+              strokeDasharray="4 3"
+            />
+          )}
+          {one.points.map((p, i) => {
+            const [x, y] = drag?.kind === "vertex" && drag.index === i ? drag.to : t.toScreen(p)
+            return (
+              <circle key={i} cx={x} cy={y} r={4.5} className={cn(handle, "cursor-move")} strokeWidth={1.5}
+                onPointerDown={(e) => start({ kind: "vertex", index: i, from: at(e), to: at(e) }, e)} />
+            )
+          })}
+        </g>
+      )}
+      {canEdit && RESIZABLE.includes(one.kind) && !VERTICES.includes(one.kind) && !drag && (
+        <g className="pointer-events-auto" data-interactive>
+          {([[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as [number, number][]).map((h) => {
+            const b = t.box(one.rect)
+            const x = b.left - 3 + ((h[0] + 1) / 2) * (b.width + 6)
+            const y = b.top - 3 + ((h[1] + 1) / 2) * (b.height + 6)
+            const cursor = h[0] && h[1] ? (h[0] === h[1] ? "nwse-resize" : "nesw-resize") : h[0] ? "ew-resize" : "ns-resize"
+            return (
+              <rect key={h.join()} data-handle={h.join()} x={x - 4} y={y - 4} width={8} height={8} rx={2} className={handle} strokeWidth={1.5} style={{ cursor }}
+                onPointerDown={(e) => start({ kind: "resize", h, from: at(e), to: at(e) }, e)} />
+            )
+          })}
+        </g>
+      )}
+    </svg>
+  )
+}

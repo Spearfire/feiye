@@ -14,7 +14,8 @@ Conventions
   after each mutating command, so mutating commands only return what is stated here.
 - Long jobs accept `job?: string`; they emit `job {id,done,total}` events and can be cancelled with `job.cancel`.
 
-## Core (done): doc.*, page.sizes/geometry/render/text/web_links, text.*, search.pages, settings.*, recent.*
+## Core (done): doc.*, page.sizes/geometry/render/text/web_links, text.*, search.pages, settings.*, recent.*,
+image.size {path} -> {width,height}
 
 ## annot (crate song-annot)
 ```

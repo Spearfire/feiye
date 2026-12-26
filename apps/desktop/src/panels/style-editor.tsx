@@ -1,0 +1,94 @@
+import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, Lock, LockOpen, Trash2 } from "lucide-react"
+import { Choice, ColorPicker, IconButton, NumberInput, Row, Section } from "@/components/parts"
+import { Slider } from "@/components/ui/slider"
+import { useState } from "react"
+import { deleteSelected } from "@/lib/actions"
+import { change, setPrefs } from "@/lib/docs"
+import { get, styleFor, useStore, type Style, type Tab } from "@/lib/store"
+import type { LineEnd } from "@/lib/types"
+import { KIND } from "./comments"
+
+const TEXT = ["textbox", "callout", "typewriter", "add-text", "date"]
+const STROKE = ["ink", "line", "arrow", "square", "circle", "polygon", "polyline", "cloud", "distance", "perimeter", "area", "textbox", "callout"]
+const FILL = ["square", "circle", "polygon", "cloud", "textbox", "callout", "area", "redact"]
+const ENDS = ["line", "arrow", "polyline", "distance", "perimeter"]
+const NO_COLOR = ["typewriter", "add-text", "date", "select", "hand", "eraser", "stamp", "snapshot", "zoom", "edit-content", "add-image", "crop", "link"]
+const END_NAMES: [LineEnd, string][] = [
+  ["none", "None"], ["open_arrow", "Open arrow"], ["closed_arrow", "Arrow"], ["circle", "Circle"], ["square", "Square"], ["diamond", "Diamond"],
+  ["butt", "Bar"], ["slash", "Slash"], ["open_arrow_reversed", "Open arrow, reversed"], ["closed_arrow_reversed", "Arrow, reversed"],
+]
+
+/** Edits the selected annotation, or the defaults of the current tool when nothing is selected. */
+export function StyleEditor({ tab }: { tab: Tab }) {
+  const tool = useStore((s) => s.tool)
+  const prefs = useStore((s) => s.prefs)
+  const chosen = tab.annots?.filter((a) => tab.selected.includes(a.id)) ?? []
+  const one = chosen[0]
+  const kind = one?.kind ?? tool
+  if (!one && ["select", "hand", "eraser", "snapshot", "zoom"].includes(tool)) return null
+
+  const fallback = styleFor(prefs, kind)
+  const style: Style = one
+    ? {
+        color: one.color ?? fallback.color, fill: one.fill, opacity: one.opacity, width: one.width, dash: one.dash,
+        line_ends: one.line_ends ?? ["none", "none"], font: one.font ?? fallback.font, font_size: one.font_size ?? fallback.font_size,
+        text_color: one.text_color ?? fallback.text_color, align: one.align ?? "left",
+      }
+    : fallback
+  const apply = async (patch: Partial<Style>) => {
+    // The next thing drawn looks like the last thing styled.
+    setPrefs({ styles: { ...get().prefs.styles, [kind]: { ...get().prefs.styles[kind], ...patch } } })
+    for (const a of chosen) if (!a.locked && a.editable) await change("annot.update", { id: a.id, patch })
+  }
+  const has = (list: string[]) => list.includes(kind)
+  const title = one ? (chosen.length > 1 ? `${chosen.length} items` : KIND[one.kind][0]) : "Appearance"
+  return (
+    <Section title={title} action={one && (
+      <div className="-mr-1.5 flex">
+        <IconButton icon={one.locked ? Lock : LockOpen} label={one.locked ? "Unlock" : "Lock"} onClick={async () => {
+          for (const a of chosen) await change("annot.update", { id: a.id, patch: { locked: !one.locked } })
+        }} />
+        <IconButton icon={Trash2} label="Delete" keys="Delete" disabled={one.locked} onClick={() => void deleteSelected()} />
+      </div>
+    )}>
+      {!has(NO_COLOR) && <Row label={has(["textbox", "callout"]) ? "Border" : "Color"}><ColorPicker label="Color" value={style.color} onChange={(color) => void apply({ color })} /></Row>}
+      {has(FILL) && <Row label="Fill"><ColorPicker label="Fill" none value={style.fill} onChange={(fill) => void apply({ fill })} /></Row>}
+      {has(TEXT) && (
+        <>
+          <Row label="Text color"><ColorPicker label="Text color" value={style.text_color} onChange={(text_color) => void apply({ text_color })} /></Row>
+          <Row label="Font"><Choice label="Font" value={style.font.family} onChange={(family) => void apply({ font: { ...style.font, family } })} options={[["sans", "Sans serif"], ["serif", "Serif"], ["mono", "Monospace"]]} /></Row>
+          <Row label="Size"><NumberInput label="Font size" unit="pt" min={4} max={400} value={style.font_size} onChange={(font_size) => void apply({ font_size })} /></Row>
+          <Row label="Style">
+            <div className="flex w-full justify-between">
+              <IconButton icon={Bold} label="Bold" pressed={style.font.bold} onClick={() => void apply({ font: { ...style.font, bold: !style.font.bold } })} />
+              <IconButton icon={Italic} label="Italic" pressed={style.font.italic} onClick={() => void apply({ font: { ...style.font, italic: !style.font.italic } })} />
+              {([["left", AlignLeft], ["center", AlignCenter], ["right", AlignRight]] as const).map(([a, icon]) => (
+                <IconButton key={a} icon={icon} label={`Align ${a}`} pressed={style.align === a} onClick={() => void apply({ align: a })} />
+              ))}
+            </div>
+          </Row>
+        </>
+      )}
+      {has(STROKE) && (
+        <>
+          <Row label="Thickness"><NumberInput label="Thickness" unit="pt" min={0} max={100} step={0.5} value={style.width} onChange={(width) => void apply({ width })} /></Row>
+          {kind !== "ink" && <Row label="Line style"><Choice label="Line style" value={style.dash} onChange={(dash) => void apply({ dash })} options={[["solid", "Solid"], ["dashed", "Dashed"], ["dotted", "Dotted"]]} /></Row>}
+        </>
+      )}
+      {has(ENDS) && (["Start", "End"] as const).map((l, i) => (
+        <Row key={l} label={l}><Choice label={`Line ${l.toLowerCase()}`} value={style.line_ends[i]} onChange={(v) => void apply({ line_ends: i ? [style.line_ends[0], v] : [v, style.line_ends[1]] })} options={END_NAMES} /></Row>
+      ))}
+      {!has(["select", "redact", "note", "file", "caret", "typewriter", "add-text", "date", "check", "cross", "dot"]) && <Opacity value={style.opacity} onChange={(opacity) => void apply({ opacity })} />}
+    </Section>
+  )
+}
+export function Opacity({ value, onChange, label = "Opacity" }: { value: number; onChange: (v: number) => void; label?: string }) {
+  const [live, setLive] = useState<number | null>(null)
+  const v = live ?? value
+  return (
+    <Row label={label}>
+      <Slider aria-label={label} className="flex-1" min={0.05} max={1} step={0.05} value={[v]} onValueChange={([x]) => setLive(x)} onValueCommit={([x]) => (setLive(null), onChange(x))} />
+      <span className="w-9 shrink-0 text-right text-xs tabular-nums">{Math.round(v * 100)}%</span>
+    </Row>
+  )
+}

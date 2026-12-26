@@ -1,0 +1,31 @@
+import { StrictMode } from "react"
+import { createRoot } from "react-dom/client"
+import { App } from "./app"
+import "./index.css"
+import { installShortcuts, openDialog } from "./lib/actions"
+import { checkForUpdate, closeTabs, loadPrefs, openFiles, watchJobs } from "./lib/docs"
+import { call, host, initHost } from "./lib/host"
+import { get } from "./lib/store"
+
+async function start() {
+  await initHost()
+  await loadPrefs().catch(() => {})
+  watchJobs()
+  installShortcuts()
+  host.onDropFiles((paths) => void openFiles(paths))
+  host.onClose(() => closeTabs(get().tabs.map((t) => t.id)))
+  host.on("open-files", (paths: string[]) => void openFiles(paths))
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+  if (host.kind === "app") {
+    const { invoke } = await import("@tauri-apps/api/core")
+    const paths = await invoke<string[]>("ready")
+    if (paths.length) await openFiles(paths)
+    if (get().prefs.update_check) setTimeout(() => void checkForUpdate(false), 5000)
+  }
+  if (host.kind === "browser") Object.assign(window, { song: { open: (p: string) => openFiles([p]), call, get, dialog: openDialog } })
+}
+void start()

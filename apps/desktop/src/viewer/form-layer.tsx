@@ -1,0 +1,162 @@
+import { useEffect, useRef, useState } from "react"
+import { change, setPrefs } from "@/lib/docs"
+import { normRect, type PageTransform } from "@/lib/geometry"
+import { patchTab, set, useStore, type Tab } from "@/lib/store"
+import type { Field, Point } from "@/lib/types"
+import { cn } from "@/lib/utils"
+
+/** Live form controls over the page. The page itself shows committed values. */
+export function FormLayer({ tab, page, t, designing }: { tab: Tab; page: number; t: PageTransform; designing: boolean }) {
+  const tool = useStore((s) => s.tool)
+  const tint = useStore((s) => s.prefs.highlight_fields)
+  const fields = tab.fields?.filter((f) => f.page === page) ?? []
+  if (!["select", "hand"].includes(tool)) return null
+  if (designing) return fields.map((f) => <Designer key={f.id} tab={tab} f={f} t={t} />)
+  return fields.map((f) => <Control key={f.id} f={f} t={t} tint={tint} page={page} />)
+}
+
+const setValue = (f: Field, value: Field["value"]) => change("form.set", { name: f.name, value })
+
+function Control({ f, t, tint, page }: { f: Field; t: PageTransform; tint: boolean; page: number }) {
+  const box = t.box(f.rect)
+  const name = f.label || f.name
+  const common = {
+    "data-interactive": true,
+    "data-field": f.name,
+    "aria-label": name,
+    title: f.has_custom_script ? `${name}\nThis field has a custom script, which is not run.` : name,
+    "aria-required": f.required || undefined,
+    className: cn(
+      "absolute rounded-[1px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+      tint && !f.read_only && "bg-[#8fc7ff]/25",
+      f.required && !f.value?.length && "ring-destructive/70 ring-1",
+    ),
+    style: box as React.CSSProperties,
+  }
+  if (f.read_only && f.kind !== "signature") return null
+  switch (f.kind) {
+    case "checkbox":
+      return <button {...common} role="checkbox" aria-checked={f.value === f.on_value} onClick={() => void setValue(f, f.value === f.on_value ? null : f.on_value!)} />
+    case "radio":
+      return <button {...common} role="radio" aria-checked={f.value === f.on_value} onClick={() => void setValue(f, f.on_value!)} />
+    case "signature":
+      return f.signed ? (
+        <button {...common} className="absolute" onClick={() => setPrefs({ left: "signatures" })} />
+      ) : (
+        <button {...common} className={cn(common.className, "text-primary border-primary/60 border border-dashed text-xs font-medium")}
+          onClick={() => set({ dialog: { kind: "sign", field: f.name, page, rect: f.rect } })}>
+          {box.height > 14 && "Sign here"}
+        </button>
+      )
+    case "button":
+      return null
+    case "list":
+      return (
+        <select {...common} multiple={f.multi_select} size={Math.max(2, f.options.length)}
+          className={cn(common.className, "opacity-0 focus:bg-white focus:text-black focus:opacity-100")}
+          style={{ ...box, fontSize: (f.font_size || 11) * t.scale }}
+          value={(f.multi_select ? [f.value ?? []].flat() : ([f.value].flat()[0] ?? "")) as any}
+          onChange={(e) => {
+            const v = [...e.target.selectedOptions].map((o) => o.value)
+            void setValue(f, f.multi_select ? v : (v[0] ?? null))
+          }}>
+          {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      )
+    case "combo":
+      if (!f.editable)
+        return (
+          <select {...common} className={cn(common.className, "cursor-pointer text-transparent focus:text-black [&>option]:text-black")}
+            style={{ ...box, fontSize: Math.min((f.font_size || 11) * t.scale, box.height * 0.7) }}
+            value={typeof f.value === "string" ? f.value : ""} onChange={(e) => void setValue(f, e.target.value)}>
+            {!f.options.some((o) => o.value === f.value) && <option value={typeof f.value === "string" ? f.value : ""} />}
+            {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        )
+      return <TextControl f={f} t={t} common={common} box={box} />
+    default:
+      return <TextControl f={f} t={t} common={common} box={box} />
+  }
+}
+
+function TextControl({ f, t, common, box }: { f: Field; t: PageTransform; common: any; box: { height: number } }) {
+  const committed = typeof f.value === "string" ? f.value : ""
+  const [value, setLocal] = useState(committed)
+  const [focused, setFocused] = useState(false)
+  useEffect(() => setLocal(committed), [committed])
+  const size = f.font_size ? f.font_size * t.scale : f.multiline ? 11 * t.scale : Math.min(12 * t.scale, box.height * 0.68)
+  const commit = async () => {
+    setFocused(false)
+    if (value !== committed && (await setValue(f, value || null)) === undefined) setLocal(committed)
+  }
+  const props = {
+    ...common,
+    value,
+    maxLength: f.max_len ?? undefined,
+    onFocus: () => setFocused(true),
+    onBlur: () => void commit(),
+    onChange: (e: any) => setLocal(e.target.value),
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
+      e.stopPropagation()
+      if (e.key === "Escape") setLocal(committed)
+      if (e.key === "Enter" && !f.multiline) e.currentTarget.blur()
+    },
+    className: cn(common.className, "px-[2px] text-black", focused ? "bg-white" : "text-transparent"),
+    style: { ...common.style, fontSize: size, fontFamily: "Arial, Helvetica, sans-serif", textAlign: f.align, lineHeight: 1.15 },
+  }
+  if (f.multiline) return <textarea {...props} className={cn(props.className, "resize-none")} />
+  return (
+    <>
+      <input {...props} type={f.password ? "password" : "text"} list={f.kind === "combo" ? `opts-${f.id}` : undefined} />
+      {f.kind === "combo" && (
+        <datalist id={`opts-${f.id}`}>{f.options.map((o) => <option key={o.value} value={o.label} />)}</datalist>
+      )}
+    </>
+  )
+}
+
+/** Field box in Prepare Form: drag to move, corner to resize, double-click for properties. */
+function Designer({ tab, f, t }: { tab: Tab; f: Field; t: PageTransform }) {
+  const [drag, setDrag] = useState<{ size: boolean; from: Point; to: Point } | null>(null)
+  const moved = useRef(false)
+  const chosen = tab.selected.includes(`field:${f.id}`)
+  const b = t.box(f.rect)
+  const [dx, dy] = drag ? [drag.to[0] - drag.from[0], drag.to[1] - drag.from[1]] : [0, 0]
+  const now = drag?.size
+    ? { ...b, width: Math.max(6, b.width + dx), height: Math.max(6, b.height + dy) }
+    : { ...b, left: b.left + dx, top: b.top + dy }
+  const start = (size: boolean) => (e: React.PointerEvent) => {
+    e.stopPropagation()
+    moved.current = false
+    patchTab(tab.id, { selected: [`field:${f.id}`] })
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setDrag({ size, from: [e.clientX, e.clientY], to: [e.clientX, e.clientY] })
+  }
+  const move = (e: React.PointerEvent) => {
+    if (!drag) return
+    if (Math.hypot(dx, dy) > 3) moved.current = true
+    setDrag({ ...drag, to: [e.clientX, e.clientY] })
+  }
+  const end = () => {
+    setDrag(null)
+    if (moved.current)
+      void change("form.update", { id: f.id, patch: { rect: normRect(t.toUser([now.left, now.top]), t.toUser([now.left + now.width, now.top + now.height])) } })
+  }
+  return (
+    <div
+      data-interactive
+      data-field={f.name}
+      className={cn("border-primary/70 bg-primary/10 text-primary absolute cursor-move overflow-hidden border text-[10px] leading-tight font-medium", chosen && "ring-primary ring-2")}
+      style={now}
+      onPointerDown={start(false)}
+      onPointerMove={move}
+      onPointerUp={end}
+      onDoubleClick={() => set({ dialog: { kind: "field", id: f.id } })}
+    >
+      <span className="px-1">{f.name}</span>
+      {chosen && (
+        <div className="bg-primary absolute right-0 bottom-0 size-2.5 cursor-nwse-resize" onPointerDown={start(true)} onPointerMove={move} onPointerUp={end} />
+      )}
+    </div>
+  )
+}

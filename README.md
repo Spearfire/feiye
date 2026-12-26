@@ -1,0 +1,113 @@
+# Song PDF Viewer
+
+A fast PDF viewer and editor for Windows, written in Rust. It covers what most people use Adobe Acrobat for, without accounts, AI features, tracking or background services.
+
+Your documents never leave your computer. The app goes online only to look for updates, which you can turn off, and to fetch a timestamp when you ask for one while signing.
+
+## What it does
+
+| Area | Features |
+|---|---|
+| Read | Tabs, thumbnails, bookmarks, layers, attachments, search with regular expressions, one and two page views, dark and warm paper |
+| Comment | Highlight, underline, strike, notes, text boxes, callouts, pencil, eraser, shapes, clouds, stamps, attachments, replies and status |
+| Fill and sign | Form filling with calculations and formats, check marks, dates, drawn, typed or pictured signatures |
+| Certificates | Sign and certify with a certificate, timestamps, signature checks that show later changes |
+| Edit | Page text and images, links, headers, footers, watermarks, backgrounds, Bates numbers, crop |
+| Pages | Reorder, rotate, insert, delete, extract, split, combine, page labels |
+| Forms | Create and change fields, import and export form data, flatten |
+| Protect | AES-256 passwords and permissions, true redaction, blur and pixelate, removal of hidden information |
+| Convert | PNG, JPEG, TIFF, WebP, BMP, SVG, Word, RTF, HTML, Markdown, text, CSV, PDF/A, PostScript, smaller files |
+| Print | Live preview, save ink, grayscale, scaling, several pages per sheet, booklets, posters, both sides |
+| Also | Compare two versions, measure distances and areas, text recognition using what Windows provides |
+
+## Build it on Windows
+
+You need [Node.js 22 or later](https://nodejs.org), [Rust](https://rustup.rs) and the Visual Studio C++ build tools. If you already build Tauri apps, you have them.
+
+```powershell
+node scripts/fetch-pdfium.mjs
+cd apps/desktop
+npm install
+npm run tauri dev
+```
+
+To make the installer:
+
+```powershell
+npm run tauri build
+```
+
+It ends up in `target/release/bundle/nsis`.
+
+## Turn on automatic updates
+
+Do this once, after you have created the GitHub repository:
+
+```powershell
+node scripts/setup-updates.mjs OWNER/REPO
+```
+
+The script creates your signing key outside this folder and tells you which two secrets to add on GitHub. **Back up the key.** Without it, installed copies can never update again. Until you run the script, the app works normally and simply has no update channel.
+
+The repository, or at least its releases, must be public for updates to reach people.
+
+## Publish a version
+
+1. Change `version` in `apps/desktop/package.json` and commit.
+2. Tag it and push the tag:
+
+```powershell
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+GitHub builds the installer and drafts a release. Publish the draft, and installed copies offer the update.
+
+The installer is not signed with a Windows code signing certificate, so SmartScreen warns people the first time. Buying a certificate is the only cure.
+
+## How it is put together
+
+Each part is its own crate with one job. Only `song-platform` and the window in `apps/desktop/src-tauri` know about the operating system, so porting means adding an implementation there.
+
+```
+crates/
+  song-core       shared types: colours, rectangles, errors
+  song-doc        the open document, undo, saving
+  song-render     drawing pages, text, search (PDFium)
+  song-content    writing text, shapes and images into pages
+  song-annot      comments and drawings
+  song-forms      form fields
+  song-edit       pages, content, links, bookmarks, watermarks
+  song-security   passwords, certificates, signatures
+  song-redact     redaction, blur, hidden information
+  song-convert    export, import, file size, comparison
+  song-print      print layout and preview, independent of the printer
+  song-platform   Windows printing, text recognition, shell
+  song-app        every command the interface can call
+apps/
+  desktop         the interface (React, shadcn/ui) and its Tauri window
+  devserver       the same engine behind a browser tab, for development and tests
+```
+
+More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/COMMANDS.md](docs/COMMANDS.md) and [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md). The notes on which Acrobat features were kept or skipped, and why, are in [docs/research](docs/research).
+
+## Tests
+
+```powershell
+cargo test
+```
+
+The interface test drives the real app in a browser, including checks that both sides of the window mirror each other to the pixel:
+
+```powershell
+cargo build -p song-devserver
+cd apps/desktop
+npm run build
+npm run test:ui
+```
+
+It needs Playwright: `npm install --no-save playwright` and `npx playwright install chromium`.
+
+## License
+
+MIT. See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md).

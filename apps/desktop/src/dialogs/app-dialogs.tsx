@@ -1,0 +1,164 @@
+import { useEffect, useState } from "react"
+import { toast } from "sonner"
+import { Mark } from "@/components/mark"
+import { Check, Choice, Row, TextInput } from "@/components/parts"
+import { Button } from "@/components/ui/button"
+import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command"
+import { Kbd } from "@/components/ui/kbd"
+import { Progress } from "@/components/ui/progress"
+import { Separator } from "@/components/ui/separator"
+import { actions, isEnabled } from "@/lib/actions"
+import { attempt, checkForUpdate, closeTabs, setPrefs } from "@/lib/docs"
+import { call, host } from "@/lib/host"
+import { get, useStore, type DialogState, type Tab } from "@/lib/store"
+import { goTo } from "@/viewer/api"
+import { close, Labelled, Modal } from "./modal"
+
+type Of<K> = Extract<DialogState, { kind: K }>
+
+export function PasswordDialog({ path, wrong, resolve }: Of<"password">) {
+  const [pw, setPw] = useState("")
+  const done = (v: string | null) => (close(), resolve(v))
+  return (
+    <Modal title="Password needed" note={`${path.split(/[\\/]/).pop()} is protected.`} action="Open" disabled={!pw} onAction={() => done(pw)} onCancel={() => done(null)}>
+      <Labelled label="Password"><TextInput type="password" autoFocus aria-invalid={wrong && !pw} value={pw} onChange={(e) => setPw(e.target.value)} /></Labelled>
+      {wrong && !pw && <p className="text-destructive text-[13px]">That password did not work. Try again.</p>}
+    </Modal>
+  )
+}
+export function UnsavedDialog({ names, resolve }: Of<"unsaved">) {
+  const done = (v: "save" | "discard" | "cancel") => (close(), resolve(v))
+  return (
+    <Modal title={names.length > 1 ? `Save changes to ${names.length} documents?` : `Save changes to ${names[0]}?`} note="Your changes are lost if you don't save them." action="Save" onAction={() => done("save")} onCancel={() => done("cancel")}
+      extra={<Button type="button" size="sm" variant="outline" className="min-w-20" onClick={() => done("discard")}>Don't save</Button>}>
+      {names.length > 1 && <ul className="grid gap-1 text-[13px]">{names.map((n, i) => <li key={i} className="truncate">{n}</li>)}</ul>}
+    </Modal>
+  )
+}
+export function ConfirmDialog({ title, body, action, danger, resolve }: Of<"confirm">) {
+  const done = (v: boolean) => (close(), resolve(v))
+  return <Modal title={title} note={body} action={action} danger={danger} onAction={() => done(true)} onCancel={() => done(false)} />
+}
+export function GotoDialog({ tab }: { tab: Tab }) {
+  const [v, setV] = useState(String(tab.view.page + 1))
+  const n = Number(v)
+  const ok = Number.isInteger(n) && n >= 1 && n <= tab.doc.page_count
+  return (
+    <Modal title="Go to page" width={320} action="Go" disabled={!ok} onAction={() => (close(), goTo(n - 1))}>
+      <Labelled label={`Page, 1 to ${tab.doc.page_count.toLocaleString()}`}><TextInput autoFocus inputMode="numeric" value={v} onFocus={(e) => e.target.select()} onChange={(e) => setV(e.target.value)} /></Labelled>
+    </Modal>
+  )
+}
+export function PaletteDialog() {
+  const open = actions.filter(isEnabled)
+  return (
+    <CommandDialog open onOpenChange={(o) => !o && close()} title="Find a command" description="Type to search every command" showCloseButton={false}>
+      <CommandInput placeholder="Find a command" />
+      <CommandList className="max-h-96">
+        <CommandEmpty>No command matches.</CommandEmpty>
+        {[...new Set(open.map((a) => a.group))].map((g) => (
+          <CommandGroup key={g} heading={g}>
+            {open.filter((a) => a.group === g).map((a) => (
+              <CommandItem key={a.id} value={`${a.label} ${a.id}`} onSelect={() => {
+                close()
+                // Let the palette give focus back before the command takes it.
+                setTimeout(() => void a.run(), 0)
+              }}>
+                {a.label}
+                {(a.keys || a.letter) && <CommandShortcut className="tracking-normal">{a.keys?.[0] ?? a.letter!.toUpperCase()}</CommandShortcut>}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        ))}
+      </CommandList>
+    </CommandDialog>
+  )
+}
+export function ShortcutsDialog() {
+  const single = useStore((s) => s.prefs.single_keys)
+  const list = actions.filter((a) => a.keys || a.letter)
+  return (
+    <Modal title="Keyboard shortcuts" width={760}>
+      <Check label="Pick tools with single letters" checked={single} onChange={(single_keys) => setPrefs({ single_keys })} />
+      <div className="columns-2 gap-10">
+        {[...new Set(list.map((a) => a.group))].map((g) => (
+          <section key={g} className="mb-5 break-inside-avoid">
+            <h3 className="mb-1.5 text-[13px] font-semibold">{g}</h3>
+            {list.filter((a) => a.group === g).map((a) => (
+              <div key={a.id} className="flex h-7 items-center justify-between gap-3 text-[13px]">
+                <span className="truncate">{a.label.replace("…", "")}</span>
+                <Kbd>{(a.keys?.[0] ?? a.letter!.toUpperCase()).replace("Arrow", "").replace("PageDown", "PgDn").replace("PageUp", "PgUp")}</Kbd>
+              </div>
+            ))}
+          </section>
+        ))}
+      </div>
+    </Modal>
+  )
+}
+export function SettingsDialog() {
+  const p = useStore((s) => s.prefs)
+  const [isDefault, setDefault] = useState<boolean | null>(null)
+  useEffect(() => void call<{ default_pdf_app: boolean }>("platform.info").then((i) => setDefault(i.default_pdf_app), () => {}), [])
+  return (
+    <Modal title="Settings" width={520}>
+      <Row label="Theme"><Choice label="Theme" value={p.theme} onChange={(theme) => setPrefs({ theme })} options={[["system", "Match Windows"], ["light", "Light"], ["dark", "Dark"]]} /></Row>
+      <Row label="Paper"><Choice label="Paper color" value={p.paper} onChange={(paper) => setPrefs({ paper })} options={[["normal", "As designed"], ["night", "Dark pages"], ["sepia", "Warm pages"]]} /></Row>
+      <Row label="Open documents in"><Choice label="Page view" value={p.mode} onChange={(mode) => setPrefs({ mode })} options={[["continuous", "Scrolling"], ["single", "Single page"], ["double-continuous", "Two pages, scrolling"], ["double", "Two pages"]]} /></Row>
+      <Row label="Zoom to"><Choice label="Zoom" value={p.fit} onChange={(fit) => setPrefs({ fit })} options={[["width", "Fit width"], ["page", "Fit page"], ["none", "Actual size"]]} /></Row>
+      <Row label="Units"><Choice label="Units" value={p.units} onChange={(units) => setPrefs({ units })} options={[["mm", "Millimeters"], ["in", "Inches"], ["pt", "Points"]]} /></Row>
+      <Row label="Name on comments"><TextInput aria-label="Name on comments" defaultValue={p.author} onBlur={(e) => setPrefs({ author: e.target.value.trim() })} /></Row>
+      <Separator />
+      <div className="grid gap-3">
+        <Check label="Return to the page I was on" checked={p.restore} onChange={(restore) => setPrefs({ restore })} />
+        <Check label="Scroll smoothly" checked={p.smooth} onChange={(smooth) => setPrefs({ smooth })} />
+        <Check label="Highlight form fields" checked={p.highlight_fields} onChange={(highlight_fields) => setPrefs({ highlight_fields })} />
+        <Check label="Pick tools with single letters" checked={p.single_keys} onChange={(single_keys) => setPrefs({ single_keys })} />
+        <Check label="Look for updates when the app starts" checked={p.update_check} onChange={(update_check) => setPrefs({ update_check })} />
+      </div>
+      <Separator />
+      <div className="flex items-center justify-between gap-4 text-[13px]">
+        <span className="text-muted-foreground text-pretty">{isDefault ? "Song PDF Viewer opens your PDF files." : "Another app opens your PDF files."}</span>
+        <Button type="button" size="sm" variant="outline" disabled={isDefault !== false} onClick={() => void attempt(() => call("platform.set_default_app"))}>Make default</Button>
+      </div>
+    </Modal>
+  )
+}
+export function AboutDialog() {
+  const [version, setVersion] = useState("")
+  useEffect(() => void host.version().then(setVersion), [])
+  return (
+    <Modal title="About" width={400}>
+      <div className="grid justify-items-center gap-3 pb-2 text-center">
+        <Mark className="size-16" />
+        <div><div className="text-base font-semibold">Song PDF Viewer</div><div className="text-muted-foreground text-[13px]">Version {version}</div></div>
+        <p className="text-muted-foreground max-w-72 text-[13px] text-pretty">Your documents stay on this computer. There are no accounts and nothing is tracked. The app goes online only to look for updates, and when a signature needs a timestamp.</p>
+        <Button type="button" size="sm" variant="outline" onClick={() => (close(), void checkForUpdate(true))}>Check for updates</Button>
+        <p className="text-muted-foreground text-xs">Pages are drawn by PDFium. Interface built with shadcn/ui.</p>
+      </div>
+    </Modal>
+  )
+}
+export function UpdateDialog({ version, notes, install }: Of<"update">) {
+  const [progress, setProgress] = useState<number | null | undefined>(undefined)
+  const dialog = useStore((s) => s.dialog)
+  const go = async () => {
+    // The installer closes the app, so documents are settled first.
+    if (!(await closeTabs(get().tabs.map((t) => t.id)))) return
+    useStore.setState({ dialog })
+    setProgress(null)
+    try {
+      await install(setProgress)
+    } catch {
+      setProgress(undefined)
+      close()
+      toast.error("The update could not be installed. Try again later.")
+    }
+  }
+  return (
+    <Modal title={`Version ${version} is ready`} note="The app closes, updates and opens again. You will be asked about unsaved changes first." action={progress === undefined ? "Update now" : "Updating"} cancel="Later" onAction={go}>
+      {notes && <div className="text-muted-foreground max-h-60 overflow-y-auto text-[13px] whitespace-pre-wrap select-text">{notes}</div>}
+      {progress !== undefined && <Progress value={(progress ?? 0) * 100} aria-label="Download progress" />}
+    </Modal>
+  )
+}

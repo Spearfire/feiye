@@ -1,0 +1,39 @@
+# Push a tag such as v0.2.0 to build the installer and draft a release.
+name: Release
+on:
+  push: { tags: ["v*"] }
+jobs:
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/desktop/package-lock.json }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: node scripts/fetch-pdfium.mjs win-x64
+      - run: npm ci
+        working-directory: apps/desktop
+      - name: Check that the tag matches the app version
+        shell: bash
+        run: test "v$(node -p "require('./apps/desktop/package.json').version")" = "$GITHUB_REF_NAME"
+      - name: Build and upload
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: apps/desktop
+          tagName: ${{ github.ref_name }}
+          releaseName: Song PDF Viewer ${{ github.ref_name }}
+          releaseBody: See the commits for what changed.
+          releaseDraft: true
+      - name: Check that the update file is signed
+        shell: bash
+        run: |
+          key=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').plugins.updater.pubkey")
+          if [ -z "$key" ]; then echo "::warning::Updates are not set up. Run scripts/setup-updates.mjs."; exit 0; fi
+          ls target/release/bundle/nsis/*.sig

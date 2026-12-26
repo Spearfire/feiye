@@ -1,0 +1,229 @@
+import { create } from "zustand"
+import { roughGeometry } from "./geometry"
+import type {
+  Align, Annot, AnnotKind, Color, DocState, Field, Font, Geometry, LineEnd, Point, RecentFile, SearchHit,
+} from "./types"
+
+export type LeftPanel = "pages" | "outline" | "search" | "comments" | "attachments" | "layers" | "signatures"
+export type RightPanel = "comment" | "sign" | "form" | "edit" | "pages" | "redact" | "measure" | "protect" | "export" | "compare"
+export type PageMode = "single" | "continuous" | "double" | "double-continuous"
+export type Fit = "width" | "page" | "none"
+export type Tool =
+  | "select" | "hand" | "snapshot" | "zoom" | "eraser" | "link" | "add-text" | "add-image" | "edit-content" | "crop"
+  | "blur" | "pixelate" | "blackout" | "whiteout" | "signature-field" | "check" | "cross" | "dot" | "signature" | "initials" | "date"
+  | `field-${Field["kind"]}`
+  | AnnotKind
+
+export interface View {
+  mode: PageMode
+  /** Show the first page on its own in two-page modes. */
+  cover: boolean
+  zoom: number
+  fit: Fit
+  turns: number
+  /** Page the reader is on. */
+  page: number
+}
+export interface Selection {
+  /** [page, character] */
+  anchor: [number, number]
+  focus: [number, number]
+}
+export interface Search {
+  text: string
+  match_case: boolean
+  whole_word: boolean
+  regex: boolean
+  hits: SearchHit[]
+  current: number
+  running: boolean
+  done: number
+}
+export interface Tab {
+  id: number
+  doc: DocState
+  geometry: Geometry[]
+  /** False until exact page boxes have been read. */
+  exact: boolean
+  view: View
+  annots: Annot[] | null
+  fields: Field[] | null
+  selection: Selection | null
+  selected: string[]
+  search: Search
+  /** Back/forward positions. */
+  history: { back: number[]; forward: number[] }
+  organize: boolean
+}
+export interface Style {
+  color: Color
+  fill: Color | null
+  opacity: number
+  width: number
+  dash: Annot["dash"]
+  line_ends: [LineEnd, LineEnd]
+  font: Font
+  font_size: number
+  text_color: Color
+  align: Align
+}
+export interface Prefs {
+  theme: "system" | "light" | "dark"
+  paper: "normal" | "night" | "sepia"
+  author: string
+  mode: PageMode
+  fit: Fit
+  left: LeftPanel | null
+  right: RightPanel | null
+  restore: boolean
+  update_check: boolean
+  highlight_fields: boolean
+  smooth: boolean
+  single_keys: boolean
+  units: "mm" | "in" | "pt"
+  styles: Partial<Record<string, Partial<Style>>>
+  measure: { scale: number; unit: string; precision: number }
+  hide_annots: boolean
+}
+export const defaultPrefs: Prefs = {
+  theme: "system",
+  paper: "normal",
+  author: "",
+  mode: "continuous",
+  fit: "width",
+  left: "pages",
+  right: null,
+  restore: true,
+  update_check: true,
+  highlight_fields: true,
+  smooth: true,
+  single_keys: true,
+  units: "mm",
+  styles: {},
+  measure: { scale: 0.352778, unit: "mm", precision: 1 },
+  hide_annots: false,
+}
+
+const base: Style = {
+  color: "#dc2626",
+  fill: null,
+  opacity: 1,
+  width: 2,
+  dash: "solid",
+  line_ends: ["none", "none"],
+  font: { family: "sans", bold: false, italic: false },
+  font_size: 12,
+  text_color: "#111827",
+  align: "left",
+}
+const toolDefaults: Partial<Record<string, Partial<Style>>> = {
+  highlight: { color: "#fde047" },
+  underline: { color: "#16a34a" },
+  squiggly: { color: "#ea580c" },
+  note: { color: "#facc15" },
+  caret: { color: "#2563eb" },
+  replace: { color: "#2563eb" },
+  textbox: { color: "#94a3b8", fill: "#ffffff", width: 1 },
+  callout: { color: "#dc2626", fill: "#ffffff", width: 1 },
+  typewriter: { width: 0 },
+  "add-text": { width: 0 },
+  arrow: { line_ends: ["none", "closed_arrow"] },
+  distance: { color: "#2563eb", width: 1, line_ends: ["butt", "butt"] },
+  perimeter: { color: "#2563eb", width: 1 },
+  area: { color: "#2563eb", width: 1, fill: "#dbeafe", opacity: 0.6 },
+  redact: { color: "#dc2626", fill: "#000000" },
+  check: { color: "#111827" },
+  cross: { color: "#111827" },
+  dot: { color: "#111827" },
+  signature: { color: "#1e3a8a" },
+}
+export const styleFor = (prefs: Prefs, tool: string): Style => ({ ...base, ...toolDefaults[tool], ...prefs.styles[tool] })
+
+export interface JobInfo {
+  id: string
+  label: string
+  done: number
+  total: number
+}
+export type DialogState =
+  | null
+  | { kind: "print" | "settings" | "shortcuts" | "about" | "properties" | "palette" | "goto" | "protect" | "sanitize" | "optimize" | "merge" | "ocr" | "sign-pad" | "insert" | "extract" | "labels" }
+  | { kind: "export"; format?: string }
+  | { kind: "password"; path: string; wrong: boolean; resolve: (pw: string | null) => void }
+  | { kind: "unsaved"; names: string[]; resolve: (r: "save" | "discard" | "cancel") => void }
+  | { kind: "confirm"; title: string; body: string; action: string; danger?: boolean; resolve: (ok: boolean) => void }
+  | { kind: "decor"; what: "header_footer" | "watermark" | "background" | "bates" }
+  | { kind: "sign"; page?: number; rect?: [number, number, number, number]; field?: string; certify?: boolean }
+  | { kind: "link"; page: number; rect: [number, number, number, number]; id?: string }
+  | { kind: "field"; id: string }
+  | { kind: "update"; version: string; notes: string; install: (cb: (f: number | null) => void) => Promise<void> }
+
+interface State {
+  tabs: Tab[]
+  active: number | null
+  tool: Tool
+  /** Keep the tool after one use. */
+  sticky: boolean
+  prefs: Prefs
+  recent: RecentFile[]
+  dialog: DialogState
+  jobs: JobInfo[]
+  reading: boolean
+  fullscreen: boolean
+  /** Image waiting to be placed by the signature/stamp/add-image tool. */
+  pending: { image_path?: string; image_data?: string; stamp?: string; aspect?: number } | null
+  /** Open inline text editor on the page. */
+  editing: { page: number; annot?: string; content?: string; at?: Point } | null
+}
+export const useStore = create<State>(() => ({
+  tabs: [],
+  active: null,
+  tool: "select",
+  sticky: false,
+  prefs: defaultPrefs,
+  recent: [],
+  dialog: null,
+  jobs: [],
+  reading: false,
+  fullscreen: false,
+  pending: null,
+  editing: null,
+}))
+export const set = useStore.setState
+export const get = useStore.getState
+
+export const useTab = () => useStore((s) => s.tabs.find((t) => t.id === s.active) ?? null)
+/** Subscribe to part of the active tab without re-rendering for unrelated changes. */
+export const useTabPart = <T,>(pick: (t: Tab) => T): T | undefined =>
+  useStore((s) => {
+    const t = s.tabs.find((t) => t.id === s.active)
+    return t ? pick(t) : undefined
+  })
+export const activeTab = () => get().tabs.find((t) => t.id === get().active) ?? null
+export const tabById = (id: number) => get().tabs.find((t) => t.id === id) ?? null
+
+export function patchTab(id: number, patch: Partial<Tab> | ((t: Tab) => Partial<Tab>)) {
+  set((s) => ({ tabs: s.tabs.map((t) => (t.id === id ? { ...t, ...(typeof patch === "function" ? patch(t) : patch) } : t)) }))
+}
+export function patchView(patch: Partial<View>, id = get().active) {
+  if (id != null) patchTab(id, (t) => ({ view: { ...t.view, ...patch } }))
+}
+export const emptySearch: Search = {
+  text: "", match_case: false, whole_word: false, regex: false, hits: [], current: -1, running: false, done: 0,
+}
+export function makeTab(doc: DocState, sizes: [number, number][], prefs: Prefs, page: number): Tab {
+  return {
+    id: doc.id,
+    doc,
+    geometry: sizes.map(roughGeometry),
+    exact: false,
+    view: { mode: prefs.mode, cover: false, zoom: 1, fit: prefs.fit, turns: 0, page: Math.min(page, doc.page_count - 1) },
+    annots: null,
+    fields: null,
+    selection: null,
+    selected: [],
+    search: emptySearch,
+    history: { back: [], forward: [] },
+    organize: false,
+  }
+}

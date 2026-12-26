@@ -1,0 +1,196 @@
+// Drives the real interface against the real engine and checks that it works and lines up.
+// Build first: `npm run build` here and `cargo build -p song-devserver` at the root.
+import assert from "node:assert/strict"
+import { spawn } from "node:child_process"
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs"
+import { createRequire } from "node:module"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+
+const { chromium } = createRequire(import.meta.url)("playwright")
+const root = fileURLToPath(new URL("../../..", import.meta.url))
+const tmp = mkdtempSync(join(tmpdir(), "song-ui-"))
+const shots = process.env.SHOTS
+const port = process.env.PORT ?? "4391"
+const exe = process.env.DEVSERVER ?? join(root, "target/debug/song-devserver")
+for (const f of ["report", "form", "rotated"]) copyFileSync(join(root, `tests/fixtures/${f}.pdf`), join(tmp, `${f}.pdf`))
+const server = spawn(exe, ["apps/desktop/dist", port], { cwd: root, env: { ...process.env, SONG_DATA: join(tmp, "data") }, stdio: "ignore" })
+const browser = await chromium.launch()
+let failed = 0
+const problems = []
+
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+page.setDefaultTimeout(5000)
+page.on("pageerror", (e) => problems.push(e.message))
+page.on("console", (m) => m.type() === "error" && !m.text().includes("Failed to load resource") && problems.push(m.text().slice(0, 400)))
+page.on("response", async (r) => r.status() >= 400 && problems.push(`${r.url().split("/").pop()}: ${await r.text().catch(() => "")}`))
+
+async function test(name, run) {
+  problems.length = 0
+  try {
+    await run()
+    assert.deepEqual([...new Set(problems)], [], "errors in the page")
+    console.log(`ok    ${name}`)
+  } catch (e) {
+    failed++
+    console.log(`FAIL  ${name}\n      ${e.message.split("\n").slice(0, 12).join("\n      ")}`)
+    await page.keyboard.press("Escape")
+  }
+}
+const shot = (name) => shots && page.screenshot({ path: join(shots, `${name}.png`) })
+const box = (s) => page.locator(s).first().boundingBox()
+const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 0.5, `${what}: ${a} and ${b}`)
+const open = async (f) => {
+  await page.evaluate((p) => song.open(p), join(tmp, f))
+  await page.locator("main canvas").first().waitFor()
+  await page.waitForTimeout(350)
+}
+const state = () => page.evaluate(() => { const s = song.get(); const t = s.tabs.find((t) => t.id === s.active); return { ...t, dialog: s.dialog?.kind, tool: s.tool } })
+const mouse = async (points) => {
+  await page.mouse.move(...points[0])
+  await page.mouse.down()
+  for (const p of points.slice(1)) await page.mouse.move(...p, { steps: 4 })
+  await page.mouse.up()
+}
+const PANELS = ["comment", "sign", "edit", "pages", "form", "redact", "measure", "protect", "export", "compare"]
+
+try {
+  for (let i = 0; ; i++) {
+    try { await page.goto(`http://127.0.0.1:${port}`); break } catch (e) { if (i > 40) throw e; await new Promise((r) => setTimeout(r, 100)) }
+  }
+  await page.waitForFunction(() => window.song)
+
+  await test("welcome screen is centred", async () => {
+    const buttons = await page.locator("main button, [data-welcome] button").evaluateAll((l) => l.map((b) => b.getBoundingClientRect().toJSON()))
+    await shot("welcome")
+    if (buttons.length) near(Math.min(...buttons.map((b) => b.left)) + Math.max(...buttons.map((b) => b.right)), 1440, "button row centre x2")
+  })
+  await test("opens a document", async () => {
+    await open("report.pdf")
+    assert.equal((await state()).doc.page_count, 6)
+    await shot("document")
+  })
+  await test("rails, panels and bars mirror each other", async () => {
+    await page.getByRole("button", { name: "Comment and draw", exact: true }).click()
+    const [l, r, lp, rp] = await Promise.all(['[data-rail="left"]', '[data-rail="right"]', 'aside[data-panel="left"]', 'aside[data-panel="right"]'].map(box))
+    near(l.width, r.width, "rail widths")
+    near(lp.width, rp.width, "panel widths")
+    near(l.x, 1440 - r.x - r.width, "rail edges")
+    near(lp.x, 1440 - rp.x - rp.width, "panel edges")
+    near(l.y, r.y, "rail tops")
+    near(lp.height, rp.height, "panel heights")
+    await shot("panels")
+  })
+  await test("toolbar is a mirror image around the window centre", async () => {
+    const bars = await page.locator('[data-bar="tools"] > div').evaluateAll((l) => l.map((g) => [...g.querySelectorAll("button, [data-slot=separator]")].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.right, b.top + b.height / 2, b.height] })))
+    const [left, , right] = bars
+    assert.equal(left.length, right.length, "controls on each side")
+    left.forEach((a, i) => {
+      const b = right[right.length - 1 - i]
+      near(a[0], 1440 - b[1], `control ${i} edge`)
+      near(a[3], b[3], `control ${i} height`)
+    })
+    const c = await box("[data-center]")
+    near(c.x + c.width / 2, 720, "centre group")
+    near(new Set(bars.flat().map((b) => Math.round(b[2] * 2))).size, 1, "one baseline")
+  })
+  await test("rail icons share one grid", async () => {
+    const ys = await page.evaluate(() => ["left", "right"].map((s) => [...document.querySelectorAll(`[data-rail=${s}] button`)].map((b) => b.getBoundingClientRect().top)))
+    ys[0].forEach((y, i) => near(y, ys[1][i], `row ${i}`))
+  })
+  await test("zoom, page turning and search", async () => {
+    await page.keyboard.press("Control+0")
+    await page.keyboard.press("Control+=")
+    await page.keyboard.press("End")
+    await page.waitForTimeout(200)
+    assert.equal((await state()).view.page, 5)
+    await page.keyboard.press("Control+f")
+    await page.locator("#find").fill("Section 3")
+    await page.keyboard.press("Enter")
+    await page.waitForFunction(() => song.get().tabs[0].search.hits.length > 0)
+    await page.waitForTimeout(200)
+    assert.equal((await state()).view.page, 2)
+    await shot("search")
+  })
+  for (const p of PANELS) {
+    await test(`panel: ${p}`, async () => {
+      const i = PANELS.indexOf(p)
+      const b = page.locator('[data-rail="right"] button').nth(i)
+      if ((await b.getAttribute("aria-pressed")) !== "true") await b.click()
+      await page.locator('aside[data-panel="right"]').waitFor()
+      await page.waitForTimeout(250)
+      const overflow = await page.locator('aside[data-panel="right"]').evaluate((a) => [...a.querySelectorAll("*")].filter((e) => e.getBoundingClientRect().right > a.getBoundingClientRect().right + 0.5).length)
+      assert.equal(overflow, 0, "elements stick out of the panel")
+      await shot(`panel-${p}`)
+    })
+  }
+  await test("draws, moves back with undo", async () => {
+    await page.locator('[data-rail="right"] button').first().click()
+    await page.keyboard.press("Home")
+    await page.waitForTimeout(200)
+    await page.keyboard.press("d")
+    const m = await box("main")
+    const [x, y] = [m.x + m.width / 2, m.y + m.height / 2]
+    await mouse([[x - 80, y], [x - 20, y - 50], [x + 40, y + 30], [x + 90, y - 20]])
+    await page.waitForFunction(() => song.get().tabs[0].annots?.length === 1)
+    await page.keyboard.press("Escape")
+    await page.keyboard.press("r")
+    await mouse([[x - 100, y + 60], [x + 100, y + 140]])
+    await page.waitForFunction(() => song.get().tabs[0].annots?.length === 2)
+    await page.keyboard.press("Escape")
+    await shot("drawing")
+    await page.keyboard.press("Control+z")
+    await page.waitForFunction(() => song.get().tabs[0].annots?.length === 1)
+  })
+  await test("fills in a form", async () => {
+    await open("form.pdf")
+    await page.waitForFunction(() => song.get().tabs.at(-1).fields?.length > 0)
+    const input = page.locator("main input[type=text], main input:not([type]), main textarea").first()
+    await input.fill("Ada")
+    await input.press("Tab")
+    await page.waitForFunction(() => song.get().tabs.at(-1).fields.some((f) => f.value === "Ada"))
+    await shot("form")
+  })
+  await test("rotated pages", async () => {
+    await open("rotated.pdf")
+    await shot("rotated")
+  })
+  const DIALOGS = ["print", "settings", "shortcuts", "about", "properties", "palette", "goto", "protect", "sanitize", "optimize", "merge", "ocr", "sign-pad", "insert", "extract", "labels", "export",
+    "sign", "decor:header_footer", "decor:watermark", "decor:background", "decor:bates"]
+  for (const d of DIALOGS) {
+    await test(`dialog: ${d}`, async () => {
+      const [kind, what] = d.split(":")
+      await page.evaluate(([kind, what]) => song.dialog({ kind, what }), [kind, what])
+      const el = page.getByRole("dialog")
+      await el.waitFor()
+      await page.waitForTimeout(kind === "print" ? 1500 : 450)
+      const b = await el.boundingBox()
+      near(b.x + b.width / 2, 720, "centre")
+      assert.ok(b.y >= 0 && b.y + b.height <= 900, "fits the window")
+      await shot(`dialog-${d.replace(":", "-")}`)
+      await page.keyboard.press("Escape")
+      await el.waitFor({ state: "detached" })
+    })
+  }
+  await test("dark theme", async () => {
+    await page.evaluate(() => song.call("settings.set", { theme: "dark" }))
+    await page.reload()
+    await page.waitForFunction(() => window.song)
+    await open("report.pdf")
+    assert.ok(await page.evaluate(() => document.documentElement.classList.contains("dark")))
+    await shot("dark")
+  })
+  await test("smallest window", async () => {
+    await page.setViewportSize({ width: 940, height: 600 })
+    await page.waitForTimeout(300)
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 940)
+    await shot("small")
+  })
+} finally {
+  await browser.close()
+  server.kill()
+  rmSync(tmp, { recursive: true, force: true })
+}
+console.log(failed ? `\n${failed} failed` : "\nall passed")
+process.exit(failed ? 1 : 0)
