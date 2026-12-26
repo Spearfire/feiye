@@ -1,1 +1,1 @@
-{ "bundle": { "resources": { "../../../vendor/pdfium/win-x64/bin/pdfium.dll": "pdfium.dll", "../../../vendor/pdfium/win-x64/licenses/": "licenses/" } } }
+{ "bundle": { "resources": { "../../../vendor/pdfium/win-x64/bin/pdfium.dll": "pdfium.dll", "../../../vendor/pdfium/win-x64/licenses/": "licenses/", "../../../LICENSE": "licenses/Feiye.txt" } } }

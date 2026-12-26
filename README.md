@@ -112,4 +112,8 @@ It needs Playwright: `npm install --no-save playwright` and `npx playwright inst
 
 ## License
 
-MIT. See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md).
+Copyright (C) 2026 Feiye contributors.
+
+Feiye is free software under the [GNU General Public License, version 3](LICENSE). You may use, study, share and change it. If you distribute it or a changed version, you must pass on the source code under the same license. It comes with no warranty.
+
+The libraries it uses keep their own licenses, listed in [THIRD_PARTY.md](THIRD_PARTY.md).

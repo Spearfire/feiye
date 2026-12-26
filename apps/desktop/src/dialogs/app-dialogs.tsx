@@ -134,7 +134,7 @@ export function AboutDialog() {
         <div><div className="text-base font-semibold">Feiye <span lang="zh-Hans" className="text-muted-foreground font-normal">扉页</span></div><div className="text-muted-foreground text-[13px]">Version {version}</div></div>
         <p className="text-muted-foreground max-w-72 text-[13px] text-pretty">Your documents stay on this computer. There are no accounts and nothing is tracked. The app goes online only to look for updates, and when a signature needs a timestamp.</p>
         <Button type="button" size="sm" variant="outline" onClick={() => (close(), void checkForUpdate(true))}>Check for updates</Button>
-        <p className="text-muted-foreground text-xs">Pages are drawn by PDFium. Interface built with shadcn/ui.</p>
+        <p className="text-muted-foreground max-w-80 text-xs text-pretty">Copyright © 2026 Feiye contributors. Free software under the GNU GPL v3, with no warranty. Pages are drawn by PDFium. Interface built with shadcn/ui.</p>
       </div>
     </Modal>
   )
