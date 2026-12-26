@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { Check, Choice, IconButton, NumberInput, Row, Section } from "@/components/parts"
 import { Button } from "@/components/ui/button"
+import { FieldDescription } from "@/components/ui/field"
+import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { attempt, PDF, runJob } from "@/lib/docs"
 import { call, host } from "@/lib/host"
@@ -34,6 +36,8 @@ const initial = {
   only_large: false,
   cols: 2,
   rows: 1,
+  /** Chosen as a number of pages, so rows and columns may swap to keep pages upright. */
+  either_way: true,
   order: "horizontal" as "horizontal" | "horizontal_reversed" | "vertical" | "vertical_reversed",
   border: false,
   gap: 0,
@@ -55,7 +59,7 @@ const layoutOf = (o: Options) => {
   switch (o.type) {
     case "size": return { type: "size", mode: o.mode, scale: o.scale, paper_from_pdf: o.own_size ?? o.printer === "pdf" }
     case "poster": return { type: "poster", scale: o.poster_scale, overlap: o.overlap, cut_marks: o.cut_marks, labels: o.labels, only_large: o.only_large }
-    case "multiple": return { type: "multiple", cols: o.cols, rows: o.rows, order: o.order, border: o.border, gap: o.gap }
+    case "multiple": return { type: "multiple", cols: o.cols, rows: o.rows, either_way: o.either_way, order: o.order, border: o.border, gap: o.gap }
     case "booklet": return { type: "booklet", subset: o.booklet, binding: o.binding }
   }
 }
@@ -77,7 +81,9 @@ export function PrintDialog({ tab }: { tab: Tab }) {
       const last: Partial<Options> = saved.print ?? {}
       const printer = list.find((p) => p.id === last.printer) ?? list.find((p) => p.default) ?? list[0]
       setPrinters(list)
-      setAll({ ...initial, ...last, copies: 1, printer: printer?.id ?? "pdf" })
+      // What only made sense for the last document is not carried over.
+      const { subset, reverse, type, booklet, orientation, own_size, copies, ...lasting } = last
+      setAll({ ...initial, ...lasting, printer: printer?.id ?? "pdf" })
       setLoaded(true)
     })
   }, [])
@@ -99,9 +105,11 @@ export function PrintDialog({ tab }: { tab: Tab }) {
     return () => void (live = false)
   }, [o.printer])
 
+  const pdf = o.printer === "pdf"
+  const own = o.type === "size" && (o.own_size ?? pdf)
   const settings = useMemo(() => ({
     printer: o.printer, copies: o.copies, collate: o.collate, color: o.color, save_ink: o.save_ink, keep_text_dark: o.keep_text_dark, pages: range.pages ?? undefined,
-    subset: o.subset, reverse: o.reverse, layout: layoutOf(o), paper: o.paper ?? undefined, orientation: o.orientation, auto_rotate: o.auto_rotate, center: o.center,
+    subset: o.subset, reverse: o.reverse, layout: layoutOf(o), paper: o.paper ?? undefined, orientation: own ? "auto" : o.orientation, auto_rotate: o.auto_rotate, center: o.center,
     duplex: o.type === "booklet" && o.booklet === "both" && caps?.duplex ? "short" : o.duplex, bin: o.bin ?? undefined, content: o.content, as_image: o.printer !== "pdf", dpi: o.dpi, job_name: tab.doc.name,
   }), [o, caps, tab.doc.name, JSON.stringify(range.pages)])
 
@@ -121,7 +129,6 @@ export function PrintDialog({ tab }: { tab: Tab }) {
     }
   }, [settings, loaded, caps, range.ok, tab.id])
 
-  const pdf = o.printer === "pdf"
   const print = async () => {
     let output: string | null = null
     if (pdf) {
@@ -135,12 +142,11 @@ export function PrintDialog({ tab }: { tab: Tab }) {
     if (r) toast.success(pdf ? "Saved as PDF" : `Sent ${plural(r.sides, "page")} to the printer`)
   }
   const blocked = tab.doc.security && !tab.doc.security.print
-  const own = o.type === "size" && (o.own_size ?? pdf)
   const paper = own ? undefined : caps?.papers.find((p) => p.id === o.paper)
   return (
     <Modal title="Print" width={920} flush action={pdf ? "Save as PDF" : "Print"} onAction={print} disabled={!!blocked || !range.ok || !!problem || !layout || !o.printer}
       extra={<span className="text-muted-foreground truncate text-xs/relaxed" aria-live="polite">
-        {blocked ? "The author of this document does not allow printing." : problem ?? (layout ? `${plural(layout.sheets * o.copies, "sheet")}${paper ? ` of ${paper.name}` : ""}` : "")}
+        {blocked ? "The author of this document does not allow printing." : !range.ok ? "This page range is not possible." : problem ?? (layout ? `${plural(layout.sheets * o.copies, "sheet")}${paper ? ` of ${paper.name}` : ""}` : "")}
       </span>}>
       <div className="grid h-[min(620px,calc(100vh-10rem))] grid-cols-2 border-y">
         <div className="overflow-y-auto border-r">
@@ -175,6 +181,7 @@ export function PrintDialog({ tab }: { tab: Tab }) {
             <Row label="Color"><Choice label="Color" value={o.color} onChange={(color) => patch({ color })} options={[...(caps?.color === false ? [] : [["color", "Color"] as const]), ["gray", "Grayscale"], ["mono", "Black and white"]]} /></Row>
             <Row label="Save ink"><Choice label="Save ink" value={o.save_ink} onChange={(save_ink) => patch({ save_ink })} options={[["off", "Off"], ["low", "A little"], ["medium", "Medium"], ["high", "As much as possible"]]} /></Row>
             {o.save_ink !== "off" && <Row label=""><Check label="Keep text dark" checked={o.keep_text_dark} onChange={(keep_text_dark) => patch({ keep_text_dark })} /></Row>}
+            {pdf && (o.color !== "color" || o.save_ink !== "off") && <FieldDescription>Pages are saved as pictures with these settings, so their text cannot be selected.</FieldDescription>}
           </Section>
           {tab.doc.page_count > 1 && <Section title="Pages">
             {range.ui}
@@ -188,12 +195,12 @@ export function PrintDialog({ tab }: { tab: Tab }) {
               </TabsList>
               <TabsContent value="multiple" className="grid gap-3 pt-3">
                 <Row label="Pages per sheet">
-                  <Choice label="Pages per sheet" value={[1, 2, 4, 6, 9, 16].includes(o.cols * o.rows) ? `${o.cols}x${o.rows}` : "custom"} onChange={(v) => v !== "custom" && patch({ cols: +v.split("x")[0], rows: +v.split("x")[1] })}
+                  <Choice label="Pages per sheet" value={[1, 2, 4, 6, 9, 16].includes(o.cols * o.rows) ? `${o.cols}x${o.rows}` : "custom"} onChange={(v) => v !== "custom" && patch({ cols: +v.split("x")[0], rows: +v.split("x")[1], either_way: true })}
                     options={[...new Map([["2x1", "2"], ["2x2", "4"], ["3x2", "6"], ["3x3", "9"], ["4x4", "16"], [`${o.cols}x${o.rows}`, `${o.cols * o.rows}`], ...([1, 2, 4, 6, 9, 16].includes(o.cols * o.rows) ? [] : [["custom", `${o.cols * o.rows}`]])] as [string, string][])]} />
                 </Row>
                 <Row label="Across, down">
-                  <NumberInput label="Across" min={1} max={10} value={o.cols} onChange={(cols) => patch({ cols: Math.round(cols) })} />
-                  <NumberInput label="Down" min={1} max={10} value={o.rows} onChange={(rows) => patch({ rows: Math.round(rows) })} />
+                  <NumberInput label="Across" min={1} max={10} value={o.cols} onChange={(cols) => patch({ cols: Math.round(cols), either_way: false })} />
+                  <NumberInput label="Down" min={1} max={10} value={o.rows} onChange={(rows) => patch({ rows: Math.round(rows), either_way: false })} />
                 </Row>
                 <Row label="Order"><Choice label="Page order" value={o.order} onChange={(order) => patch({ order })} options={[["horizontal", "Across, then down"], ["horizontal_reversed", "Across, right to left"], ["vertical", "Down, then across"], ["vertical_reversed", "Down, right to left"]]} /></Row>
                 <Row label="Space between"><NumberInput label="Space between pages" unit="pt" min={0} max={144} value={o.gap} onChange={(gap) => patch({ gap })} /></Row>
@@ -220,7 +227,7 @@ export function PrintDialog({ tab }: { tab: Tab }) {
             <Row label="Quality"><Choice label="Quality" value={o.dpi} onChange={(dpi) => patch({ dpi })} options={[...new Set([150, 300, 600, o.dpi, ...(caps?.dpis ?? []).filter((d) => d <= 1200)])].sort((a, b) => a - b).map((d) => [d, `${d} dpi`] as const)} /></Row>
           </Section>
         </div>
-        <Preview tab={tab} settings={settings} side={side} sides={layout?.sides ?? 0} setSide={setSide} ready={!!layout && !problem} scale={layout?.scale ?? null} />
+        <Preview tab={tab} settings={settings} side={side} sides={layout?.sides ?? 0} setSide={setSide} ready={!!layout && !problem && range.ok} scale={layout?.scale ?? null} />
       </div>
     </Modal>
   )
@@ -229,9 +236,15 @@ export function PrintDialog({ tab }: { tab: Tab }) {
 /** Drawn by the print engine itself, so what shows here is what comes out. */
 function Preview({ tab, settings, side, sides, setSide, ready, scale }: { tab: Tab; settings: unknown; side: number; sides: number; setSide: (n: number) => void; ready: boolean; scale: number | null }) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (!ready) return
     let live = true
+    const slow = setTimeout(() => setBusy(true), 250)
+    const done = () => {
+      clearTimeout(slow)
+      if (live) setBusy(false)
+    }
     const timer = setTimeout(() => {
       host.bytes("print.preview", { doc: tab.id, settings, side, width: 760 }).then((buf) => {
         const c = ref.current
@@ -241,17 +254,19 @@ function Preview({ tab, settings, side, sides, setSide, ready, scale }: { tab: T
         c.height = h
         c.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(buf, 8), w, h), 0, 0)
         c.style.visibility = "visible"
-      }, () => {})
+      }, () => {}).finally(done)
     }, 60)
     return () => {
       live = false
       clearTimeout(timer)
+      clearTimeout(slow)
     }
   }, [tab.id, settings, side, ready])
   return (
     <div className="bg-desk flex min-h-0 flex-col">
       <div className="relative min-h-0 flex-1" data-preview>
-        <canvas ref={ref} aria-label="Print preview" className="absolute inset-0 m-auto max-h-[calc(100%-2.5rem)] max-w-[calc(100%-3rem)] bg-white shadow-[0_0_0_1px_var(--page-edge),0_8px_24px_-12px_rgb(0_0_0/.35)]" style={{ visibility: "hidden" }} />
+        <canvas ref={ref} aria-label="Print preview" className="absolute inset-0 m-auto max-h-[calc(100%-2.5rem)] max-w-[calc(100%-3rem)] bg-white shadow-[0_0_0_1px_var(--page-edge),0_8px_24px_-12px_rgb(0_0_0/.35)]" style={{ visibility: "hidden", opacity: busy ? 0.4 : 1 }} />
+        {busy && <Spinner className="absolute inset-0 m-auto size-5" />}
       </div>
       <div className="grid h-10 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-4 text-xs/relaxed">
         <span className="text-muted-foreground">{scale ? `${Math.round(scale)}%` : ""}</span>

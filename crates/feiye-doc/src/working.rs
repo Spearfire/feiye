@@ -189,7 +189,12 @@ impl WorkingDoc {
 
     pub fn doc(&mut self) -> Result<&Document> {
         if self.parsed.is_none() {
-            self.parsed = Some(Document::load_mem(&self.bytes).map_err(Error::pdf)?);
+            let mut doc = Document::load_mem(&self.bytes).map_err(Error::pdf)?;
+            // The encryption entry is not part of the plain copy, but its number stays taken.
+            if let Some(id) = self.security.as_ref().and_then(|s| s.source.as_ref()?.state.encrypt_object_id()) {
+                doc.max_id = doc.max_id.max(id.0);
+            }
+            self.parsed = Some(doc);
         }
         Ok(self.parsed.as_ref().unwrap())
     }
@@ -390,7 +395,13 @@ pub(crate) fn serialize(doc: &mut Document, style: SaveStyle) -> Result<Vec<u8>>
         SaveStyle::Incremental => doc.save_to(&mut out)?,
         SaveStyle::Compact => {
             doc.prune_objects();
-            let modern = SaveOptions { use_object_streams: true, use_xref_streams: true, ..Default::default() };
+            // Object and cross-reference streams came with PDF 1.5.
+            let new = doc.version.as_str() >= "1.5";
+            if !new {
+                doc.reference_table.cross_reference_type = lopdf::xref::XrefType::CrossReferenceTable;
+                doc.max_id = doc.objects.keys().map(|k| k.0).max().unwrap_or(0);
+            }
+            let modern = SaveOptions { use_object_streams: new, use_xref_streams: new, ..Default::default() };
             doc.save_with_options(&mut out, modern)?
         }
     }

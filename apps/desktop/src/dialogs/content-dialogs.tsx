@@ -6,7 +6,7 @@ import { attempt, change, IMAGES } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import type { Tab } from "@/lib/store"
 import type { Color, Font, Link, Rect } from "@/lib/types"
-import { close, Labelled, Modal, usePageRange } from "./modal"
+import { closeIf, Labelled, Modal, usePageRange } from "./modal"
 
 const FONTS = [["sans", "Sans serif"], ["serif", "Serif"], ["mono", "Monospace"]] as const
 const POSITIONS = [["tl", "Top left"], ["tc", "Top center"], ["tr", "Top right"], ["cl", "Middle left"], ["center", "Center"], ["cr", "Middle right"], ["bl", "Bottom left"], ["bc", "Bottom center"], ["br", "Bottom right"]] as const
@@ -56,7 +56,7 @@ export function DecorDialog({ tab, what }: { tab: Tab; what: "header_footer" | "
   )
   return (
     <Modal title={spec.title} width={what === "header_footer" ? 600 : 460} action="Add" disabled={!spec.ok || !range.ok}
-      onAction={async () => (await change(`decor.${what}`, { pages: range.pages, ...spec.args }).then(() => true)) && close()}>
+      onAction={async () => closeIf(await change(`decor.${what}`, { pages: range.pages, ...spec.args }))}>
       {what === "header_footer" && (
         <>
           {([["Header", ["tl", "tc", "tr"]], ["Footer", ["bl", "bc", "br"]]] as const).map(([l, keys]) => (
@@ -106,7 +106,7 @@ export function DecorDialog({ tab, what }: { tab: Tab; what: "header_footer" | "
           <p className="text-muted-foreground text-xs tabular-nums">First number: {prefix}{String(start).padStart(digits, "0")}{suffix}</p>
         </>
       )}
-      <Labelled label="On">{range.ui}</Labelled>
+      {range.ui && <Labelled label="On">{range.ui}</Labelled>}
     </Modal>
   )
 }
@@ -116,10 +116,20 @@ export function LabelsDialog({ tab }: { tab: Tab }) {
   const [front, setFront] = useState(0)
   const [prefix, setPrefix] = useState("")
   const [start, setStart] = useState(1)
+  // Continue from what the document has.
+  useEffect(() => void attempt(async () => {
+    const ranges = await call<{ from: number; style: typeof style; prefix: string | null; start: number | null }[] | null>("page.label_ranges", { doc: tab.id })
+    const last = ranges?.at(-1)
+    if (!last) return
+    setFront(last.from)
+    setStyle(last.style)
+    setPrefix(last.prefix ?? "")
+    setStart(last.start ?? 1)
+  }), [tab.id])
   const main = { from: front, style, prefix: prefix || undefined, start }
   return (
     <Modal title="Page labels" note="Changes the page numbers shown in the viewer. The pages themselves stay as they are." action="Apply"
-      onAction={async () => (await change("page.set_labels", { ranges: front ? [{ from: 0, style: "roman", start: 1 }, main] : [main] }), close())}>
+      onAction={async () => closeIf(await change("page.set_labels", { ranges: front ? [{ from: 0, style: "roman", start: 1 }, main] : [main] }))}>
       <Row label="Pages before the main part" hint="Numbered i, ii, iii"><NumberInput label="Front pages" min={0} max={tab.doc.page_count - 1} value={front} onChange={(v) => setFront(Math.round(v))} /></Row>
       <Row label="Numbers"><Choice label="Numbers" value={style} onChange={setStyle} options={[["decimal", "1, 2, 3"], ["roman", "i, ii, iii"], ["ROMAN", "I, II, III"], ["alpha", "a, b, c"], ["ALPHA", "A, B, C"], ["none", "None"]]} /></Row>
       <Row label="Prefix"><TextInput aria-label="Prefix" value={prefix} onChange={(e) => setPrefix(e.target.value)} /></Row>
@@ -143,8 +153,8 @@ export function LinkDialog({ tab, page, rect, id }: { tab: Tab; page: number; re
   const ok = kind === "page" || /^(https?:\/\/.+|mailto:.+@.+)/i.test(url.trim())
   const target = kind === "url" ? { url: url.trim() } : { page: to - 1 }
   return (
-    <Modal title={id ? "Edit link" : "Add a link"} action={id ? "Save" : "Add"} disabled={!ok} onAction={async () => (await (id ? change("link.update", { id, target }) : change("link.add", { page, rect, target })), close())}
-      extra={id && <Button type="button" variant="outline" className="min-w-20" onClick={() => void change("link.delete", { ids: [id] }).then(close)}>Remove</Button>}>
+    <Modal title={id ? "Edit link" : "Add a link"} action={id ? "Save" : "Add"} disabled={!ok} onAction={async () => closeIf(await (id ? change("link.update", { id, target }) : change("link.add", { page, rect, target })))}
+      extra={id && <Button type="button" variant="outline" className="min-w-20" onClick={() => void change("link.delete", { ids: [id] }).then(closeIf)}>Remove</Button>}>
       <Row label="Goes to"><Choice label="Link type" value={kind} onChange={setKind} options={[["url", "A web or email address"], ["page", "A page in this document"]]} /></Row>
       {kind === "url" ? <Row label="Address"><TextInput aria-label="Address" autoFocus placeholder="https://" value={url} onChange={(e) => setUrl(e.target.value)} /></Row>
         : <Row label="Page"><NumberInput label="Page" min={1} max={tab.doc.page_count} value={to} onChange={(v) => setTo(Math.round(v))} /></Row>}

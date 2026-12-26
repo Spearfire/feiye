@@ -34,10 +34,13 @@ export function useProtection() {
   const [algorithm, setAlgorithm] = useState<"aes256" | "aes128">("aes256")
   const [hideMetadata, setHideMetadata] = useState(true)
   const [shown, setShown] = useState(false)
+  /** The document already needs a password to open. */
+  const [had, setHad] = useState(false)
+  const [drop, setDrop] = useState(false)
 
   const mismatch = !shown && !!again && open !== again
   const same = limit && !!open && owner === open
-  const ok = ((!!open && (shown || open === again)) || (!open && limit)) && (!limit || !!owner) && !same
+  const ok = ((!!open && (shown || open === again)) || (!open && limit && (!had || drop))) && (!limit || !!owner) && !same
   const secret = (label: string, value: string, change: (v: string) => void, extra?: React.ReactNode, invalid?: boolean) => (
     <Row label={label}>
       <InputGroup>
@@ -57,6 +60,12 @@ export function useProtection() {
       {open && !shown && secret("Repeat it", again, setAgain, undefined, mismatch)}
       {mismatch ? <FieldError>The passwords are different.</FieldError>
         : open && <FieldDescription>{open.length >= 12 ? "There is no way to recover a forgotten password." : "Longer is safer: use at least 12 characters. There is no way to recover it."}</FieldDescription>}
+      {had && !open && (
+        <>
+          <FieldDescription>This document has a password to open. Type it again to keep it, or a new one to change it.</FieldDescription>
+          <Check label="Let anyone open it from now on" checked={drop} onChange={setDrop} />
+        </>
+      )}
       <Check label="Limit what others can do" checked={limit} onChange={setLimit} />
       {limit && (
         <>
@@ -76,10 +85,11 @@ export function useProtection() {
   return {
     ui, ok, algorithm,
     /** Starts from what a document already has. */
-    load(p: Permissions, limited: boolean) {
+    load(p: Permissions, limited: boolean, opens: boolean) {
+      setHad(opens)
       setPerms(p)
       setLimit(limited)
     },
-    value: { open_password: open || undefined, owner_password: limit ? owner : undefined, permissions: limit ? perms : EVERYTHING, algorithm, encrypt_metadata: hideMetadata },
+    value: { open_password: open || (had && drop ? "" : undefined), owner_password: limit ? owner : undefined, permissions: limit ? perms : EVERYTHING, algorithm, encrypt_metadata: hideMetadata },
   }
 }

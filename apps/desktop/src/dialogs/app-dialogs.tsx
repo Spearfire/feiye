@@ -10,15 +10,16 @@ import { Separator } from "@/components/ui/separator"
 import { actions, isEnabled } from "@/lib/actions"
 import { attempt, checkForUpdate, closeTabs, setPrefs } from "@/lib/docs"
 import { call, host } from "@/lib/host"
-import { get, useStore, type DialogState, type Tab } from "@/lib/store"
+import { get, useStore, type AskState, type DialogState, type Tab } from "@/lib/store"
+import { findPage, pageLabel } from "@/lib/pages"
 import { goTo } from "@/viewer/api"
 import { close, Labelled, Modal } from "./modal"
 
-type Of<K> = Extract<DialogState, { kind: K }>
+type Of<K> = Extract<DialogState | AskState, { kind: K }>
 
 export function PasswordDialog({ path, wrong, resolve }: Of<"password">) {
   const [pw, setPw] = useState("")
-  const done = (v: string | null) => (close(), resolve(v))
+  const done = resolve
   return (
     <Modal title="Password needed" note={`${path.split(/[\\/]/).pop()} is protected.`} action="Open" disabled={!pw} onAction={() => done(pw)} onCancel={() => done(null)}>
       <Labelled label="Password"><TextInput type="password" autoFocus aria-invalid={wrong && !pw} value={pw} onChange={(e) => setPw(e.target.value)} /></Labelled>
@@ -27,7 +28,7 @@ export function PasswordDialog({ path, wrong, resolve }: Of<"password">) {
   )
 }
 export function UnsavedDialog({ names, resolve }: Of<"unsaved">) {
-  const done = (v: "save" | "discard" | "cancel") => (close(), resolve(v))
+  const done = resolve
   return (
     <Modal title={names.length > 1 ? `Save changes to ${names.length} documents?` : `Save changes to ${names[0]}?`} note="Your changes are lost if you don't save them." action="Save" onAction={() => done("save")} onCancel={() => done("cancel")}
       extra={<Button type="button" variant="outline" className="min-w-20" onClick={() => done("discard")}>Don't save</Button>}>
@@ -36,31 +37,47 @@ export function UnsavedDialog({ names, resolve }: Of<"unsaved">) {
   )
 }
 export function ConfirmDialog({ title, body, action, danger, resolve }: Of<"confirm">) {
-  const done = (v: boolean) => (close(), resolve(v))
+  const done = resolve
   return <Modal title={title} note={body} action={action} danger={danger} onAction={() => done(true)} onCancel={() => done(false)} />
 }
-export function GotoDialog({ tab }: { tab: Tab }) {
-  const [v, setV] = useState(String(tab.view.page + 1))
-  const n = Number(v)
-  const ok = Number.isInteger(n) && n >= 1 && n <= tab.doc.page_count
+export function RecoverDialog({ names, resolve }: Of<"recover">) {
   return (
-    <Modal title="Go to page" width={320} action="Go" disabled={!ok} onAction={() => (close(), goTo(n - 1))}>
-      <Labelled label={`Page, 1 to ${tab.doc.page_count.toLocaleString()}`}><TextInput autoFocus inputMode="numeric" value={v} onFocus={(e) => e.target.select()} onChange={(e) => setV(e.target.value)} /></Labelled>
+    <Modal title="Recover unsaved changes?" note="Feiye closed before these were saved. Recovered documents open with their changes, ready to save." action="Recover" cancel="Discard" onAction={() => resolve(true)} onCancel={() => resolve(false)}>
+      <ul className="grid gap-1 text-xs/relaxed">{names.map((n, i) => <li key={i} className="truncate">{n}</li>)}</ul>
     </Modal>
   )
+}
+export function GotoDialog({ tab }: { tab: Tab }) {
+  const [v, setV] = useState(pageLabel(tab, tab.view.page))
+  const n = findPage(tab, v)
+  const ok = n != null
+  return (
+    <Modal title="Go to page" width={320} action="Go" disabled={!ok} onAction={() => (close(), goTo(n!))}>
+      <Labelled label={`Page, 1 to ${tab.doc.page_count.toLocaleString()}`}><TextInput autoFocus value={v} onFocus={(e) => e.target.select()} onChange={(e) => setV(e.target.value)} /></Labelled>
+    </Modal>
+  )
+}
+/** Every word typed must begin a word of the command or one of its other names. */
+function match(value: string, search: string, keywords?: string[]) {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean)
+  const label = value.toLowerCase()
+  const starts = (text: string, w: string) => text.startsWith(w) || text.includes(` ${w}`)
+  if (words.every((w) => starts(label, w))) return label.startsWith(words[0] ?? "") ? 1 : 0.9
+  const all = `${label} ${(keywords ?? []).join(" ").toLowerCase()}`
+  return words.every((w) => starts(all, w)) ? 0.6 : 0
 }
 export function PaletteDialog() {
   const open = actions.filter(isEnabled)
   return (
     <CommandDialog open onOpenChange={(o) => !o && close()} title="Find a command" description="Type to search every command" showCloseButton={false}>
-      <Command>
+      <Command filter={match}>
       <CommandInput placeholder="Find a command" />
-      <CommandList className="max-h-96">
+      <CommandList>
         <CommandEmpty>No command matches.</CommandEmpty>
         {[...new Set(open.map((a) => a.group))].map((g) => (
           <CommandGroup key={g} heading={g}>
             {open.filter((a) => a.group === g).map((a) => (
-              <CommandItem key={a.id} value={`${a.label} ${a.id}`} onSelect={() => {
+              <CommandItem key={a.id} value={a.label} keywords={a.words ? [a.words, a.group] : [a.group]} onSelect={() => {
                 close()
                 // Let the palette give focus back before the command takes it.
                 setTimeout(() => void a.run(), 0)

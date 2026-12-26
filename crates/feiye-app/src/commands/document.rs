@@ -52,6 +52,7 @@ pub fn register(r: &mut Registry) {
     r.json("doc.list", |app, _: serde_json::Value| Ok(app.sessions().iter().map(|s| s.state()).collect::<Vec<_>>()));
     r.json("doc.close", |app, a: Doc| {
         app.close_session(a.doc);
+        super::recovery::forget(app, a.doc);
         Ok(())
     });
     r.json("doc.save", save);
@@ -65,7 +66,14 @@ pub fn register(r: &mut Registry) {
             .map_err(|_| Error::Invalid("This picture could not be read.".into()))?;
         Ok(serde_json::json!({ "width": width, "height": height }))
     });
-    r.json("settings.get", |app, _: serde_json::Value| Ok(app.store.settings()));
+    r.json("settings.get", |app, _: serde_json::Value| {
+        let mut s = app.store.settings();
+        // Comments need a name. Settings show it, and it can be changed or cleared there.
+        s.entry("author").or_insert_with(|| {
+            std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default().into()
+        });
+        Ok(s)
+    });
     r.json("settings.set", |app, s: Settings| app.store.update_settings(s));
     r.json("recent.list", |app, _: serde_json::Value| Ok(app.store.recent()));
     r.json("recent.update", |app, p: RecentPatch| {
@@ -86,11 +94,14 @@ pub fn register(r: &mut Registry) {
     });
 }
 
-fn file_name(p: &Path) -> String {
+pub(super) fn file_name(p: &Path) -> String {
     p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned())
 }
 
 fn open(app: &Arc<App>, a: Open) -> Result<State> {
+    // Two requests for one file must not both find it closed.
+    static ONE_AT_A_TIME: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+    let _turn = ONE_AT_A_TIME.lock();
     // Opening the same file twice focuses the open tab.
     if let Some(s) = app.sessions().into_iter().find(|s| s.origin.read().path.as_deref() == Some(&a.path)) {
         return Ok(s.state());
@@ -134,6 +145,7 @@ fn save(app: &Arc<App>, a: Save) -> Result<State> {
         Ok(())
     })?;
     if !a.copy {
+        super::recovery::forget(app, a.doc);
         *s.origin.write() = Origin { name: file_name(&target), path: Some(target.clone()) };
     }
     remember(app, &target)?;

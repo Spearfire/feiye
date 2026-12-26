@@ -21,7 +21,7 @@ export function useDocData<T>(tab: Tab, command: string): T | null {
     return () => {
       live = false
     }
-  }, [tab.id, tab.doc.revision, command])
+  }, [tab.id, tab.doc.revision, tab.doc.dirty, JSON.stringify(tab.doc.security), command])
   return data
 }
 
@@ -29,8 +29,8 @@ export function AttachmentsPanel({ tab }: { tab: Tab }) {
   const list = useDocData<Attachment[]>(tab, "attach.list")
   return (
     <>
-      <ItemGroup className="min-h-0 flex-1 gap-0! overflow-y-auto p-1.5">
-        {list?.length === 0 && <EmptyNote>No files are attached to this document.</EmptyNote>}
+      <ItemGroup className="min-h-0 flex-1 justify-start gap-0! overflow-y-auto p-1.5">
+        {list?.length === 0 && <div className="flex-none"><EmptyNote>No files are attached to this document.</EmptyNote></div>}
         {list?.map((a) => (
           <Item key={a.id} size="xs" className="flex-nowrap">
             <ItemMedia variant="icon"><Paperclip /></ItemMedia>

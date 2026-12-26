@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "check": "tsc --noEmit",
     "test:ui": "node tests/ui.mjs",
+    "test:editing": "node tests/editing.mjs",
     "test:workflows": "node tests/workflows.mjs",
     "tauri": "tauri"
   },

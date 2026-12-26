@@ -1,7 +1,7 @@
 /** Opening, saving, refreshing and editing documents. */
 import { toast } from "sonner"
 import { call, CommandError, host } from "./host"
-import { activeTab, defaultPrefs, get, makeTab, patchTab, set, tabById, type Prefs } from "./store"
+import { activeTab, defaultPrefs, get, makeTab, patchTab, set, tabById, type AskState, type Prefs } from "./store"
 import type { Annot, DocState, Field, Geometry, NewAnnot, RecentFile } from "./types"
 
 export const PDF = [{ name: "PDF documents", extensions: ["pdf"] }]
@@ -17,8 +17,41 @@ export async function attempt<T>(f: () => Promise<T>): Promise<T | undefined> {
   }
 }
 
+let queue: Promise<unknown> = Promise.resolve()
+/** Asks the user something. Questions wait for each other instead of replacing one another. */
+export function ask<T>(make: (resolve: (v: T) => void) => AskState): Promise<T> {
+  const mine = queue.then(() => new Promise<T>((resolve) => set({ ask: make((v) => (set({ ask: null }), resolve(v))) })))
+  queue = mine
+  return mine
+}
+/** Runs something that may need a password, asking until it fits. Cancelling is a quiet failure. */
+export async function withPassword<T>(path: string, run: (password?: string) => Promise<T>): Promise<T> {
+  let password: string | undefined
+  for (;;) {
+    try {
+      return await run(password)
+    } catch (e) {
+      const code = e instanceof CommandError ? e.code : ""
+      if (code !== "password_required" && code !== "bad_password") throw e
+      const pw = await ask<string | null>((resolve) => ({ kind: "password", path, wrong: code === "bad_password", resolve }))
+      if (pw == null) throw new CommandError("cancelled", "Cancelled")
+      password = pw
+    }
+  }
+}
+
+const running = new Set<Promise<unknown>>()
+/** Stores text that is still being typed and waits for changes under way. */
+export async function settle() {
+  const el = document.activeElement
+  if (el instanceof HTMLElement && el.matches("input[data-interactive], textarea[data-interactive]")) el.blur()
+  while (running.size) await Promise.allSettled([...running])
+}
+
 export async function loadPrefs() {
   const saved = await call<Partial<Prefs>>("settings.get")
+  // These panels replace the page, which is not how a document should greet anyone.
+  if (saved.right === "pages" || saved.right === "compare") saved.right = null
   set({ prefs: { ...defaultPrefs, ...saved } })
   await refreshRecent()
 }
@@ -41,28 +74,15 @@ export async function openFiles(paths?: string[]) {
   if (images.length) await adopt(attempt(() => call<DocState>("create.from_images", { paths: images })))
 }
 async function openOne(path: string) {
-  let password: string | undefined
-  for (;;) {
-    try {
-      await show(await call<DocState>("doc.open", { path, password }))
-      return
-    } catch (e) {
-      const code = e instanceof CommandError ? e.code : ""
-      if (code === "password_required" || code === "bad_password") {
-        const pw = await new Promise<string | null>((resolve) =>
-          set({ dialog: { kind: "password", path, wrong: code === "bad_password", resolve } }),
-        )
-        if (pw == null) return
-        password = pw
-        continue
-      }
-      toast.error(e instanceof Error ? e.message : String(e))
-      if (code === "not_found") {
-        await call("recent.update", { path, remove: true })
-        await refreshRecent()
-      }
-      return
-    }
+  try {
+    await show(await withPassword(path, (password) => call<DocState>("doc.open", { path, password })))
+  } catch (e) {
+    const code = e instanceof CommandError ? e.code : ""
+    if (code === "cancelled") return
+    toast.error(e instanceof Error ? e.message : String(e))
+    if (code !== "not_found") return
+    await call("recent.update", { path, remove: true })
+    await refreshRecent()
   }
 }
 /** Shows a session the engine just created (merge, new, from images…). */
@@ -77,6 +97,8 @@ async function show(doc: DocState) {
   const { prefs } = get()
   await refreshRecent()
   const page = prefs.restore ? (get().recent.find((r) => r.path === doc.path)?.page ?? 0) : 0
+  // Another request for the same file may have finished first.
+  if (tabById(doc.id)) return set({ active: doc.id })
   set((s) => ({ tabs: [...s.tabs, makeTab(doc, sizes, prefs, page)], active: doc.id, tool: "select" }))
   void loadDetails(doc.id)
 }
@@ -84,15 +106,18 @@ async function show(doc: DocState) {
 /** Second stage after first paint: exact boxes, comments and fields. */
 async function loadDetails(id: number) {
   const revision = tabById(id)?.doc.revision
-  const [geometry, annots, fields] = await Promise.all([
+  const [geometry, annots, fields, labels] = await Promise.all([
     attempt(() => call<Geometry[]>("page.geometry", { doc: id })),
     attempt(() => call<Annot[]>("annot.list", { doc: id })),
     attempt(() => call<Field[]>("form.list", { doc: id })),
+    call<string[]>("page.labels", { doc: id }).catch(() => []),
   ])
   patchTab(id, (t) => {
     if (t.doc.revision !== revision) return {}
     return {
-      ...(geometry && { geometry, exact: true }),
+      // A damaged file may not describe every page it can still show.
+      ...(geometry?.length === t.geometry.length && { geometry, exact: true }),
+      labels: labels.length === t.geometry.length && labels.some((l, i) => l !== String(i + 1)) ? labels : null,
       annots: annots ?? [],
       fields: fields ?? [],
       selected: t.selected.filter((s) => annots?.some((a) => a.id === s) || fields?.some((f) => s === `field:${f.id}`)),
@@ -124,11 +149,14 @@ export async function refresh(id: number, state?: DocState) {
 export async function change<T = void>(command: string, args: Record<string, unknown> = {}): Promise<T | undefined> {
   const t = activeTab()
   if (!t) return
-  return attempt(async () => {
+  const work = attempt(async () => {
     const out = await call<T>(command, { doc: t.id, ...args })
     await refresh(t.id)
     return out
   })
+  running.add(work)
+  void work.finally(() => running.delete(work))
+  return work
 }
 export async function addAnnots(annots: NewAnnot[], select = false) {
   const author = get().prefs.author
@@ -139,12 +167,14 @@ export async function addAnnots(annots: NewAnnot[], select = false) {
 }
 
 export async function undo(redo = false) {
+  await settle()
   const t = activeTab()
   if (!t || !(redo ? t.doc.redo : t.doc.undo)) return
   await attempt(async () => refresh(t.id, await call<DocState>(redo ? "doc.redo" : "doc.undo", { doc: t.id })))
 }
 
 export async function save(id = get().active, as = false): Promise<boolean> {
+  await settle()
   const t = id == null ? null : tabById(id)
   if (!t) return false
   let path: string | null = null
@@ -163,10 +193,11 @@ export async function save(id = get().active, as = false): Promise<boolean> {
 }
 
 const askUnsaved = (names: string[]) =>
-  new Promise<"save" | "discard" | "cancel">((resolve) => set({ dialog: { kind: "unsaved", names, resolve } }))
+  ask<"save" | "discard" | "cancel">((resolve) => ({ kind: "unsaved", names, resolve }))
 
 /** Closes tabs, offering to save changes. False when the user backs out. */
 export async function closeTabs(ids: number[]): Promise<boolean> {
+  await settle()
   const dirty = ids.map(tabById).filter((t) => t?.doc.dirty)
   if (dirty.length) {
     const answer = await askUnsaved(dirty.map((t) => t!.doc.name))
@@ -189,7 +220,7 @@ export async function closeTabs(ids: number[]): Promise<boolean> {
 }
 
 export const confirm = (title: string, body: string, action: string, danger = false) =>
-  new Promise<boolean>((resolve) => set({ dialog: { kind: "confirm", title, body, action, danger, resolve } }))
+  ask<boolean>((resolve) => ({ kind: "confirm", title, body, action, danger, resolve }))
 
 let jobs = 0
 /** Runs a long command with a progress entry the user can cancel. */

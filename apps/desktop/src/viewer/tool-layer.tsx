@@ -1,11 +1,13 @@
+import { openDialog } from "@/lib/actions"
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { addAnnots, attempt, change } from "@/lib/docs"
+import { addAnnots, attempt, change, confirm } from "@/lib/docs"
 import { boundsOf, normRect, quadOf, type PageTransform } from "@/lib/geometry"
 import { host } from "@/lib/host"
 import { get, patchTab, set, styleFor, useStore, type Style, type Tab, type Tool } from "@/lib/store"
 import type { NewAnnot, PageText, Point, Rect } from "@/lib/types"
-import { markSelection, viewer, zoomStep } from "./api"
+import { endEditing, markSelection, viewer, zoomStep } from "./api"
+import { clamp } from "@/lib/utils"
 import { SelectionMenu } from "./selection-menu"
 import { cloudPath } from "./shapes"
 import { charAt, lineAt, ordered, wordAt } from "./text"
@@ -34,6 +36,9 @@ export function ToolLayer({ tab, page, t, text }: { tab: Tab; page: number; t: P
   const [draft, setDraft] = useState<Point[]>([])
   const [hover, setHover] = useState<Point | null>(null)
   const mode = useRef<"text" | "box" | "line" | "ink" | "erase" | null>(null)
+  const pulling = useRef(0)
+  const latest = useRef((_x: number, _y: number) => {})
+  useEffect(() => () => clearInterval(pulling.current), [])
   const clicks = useRef({ time: 0, count: 0, at: [0, 0] as Point })
   const style = styleFor(prefs, tool)
 
@@ -59,14 +64,14 @@ export function ToolLayer({ tab, page, t, text }: { tab: Tab; page: number; t: P
     return [e.clientX - r.left, e.clientY - r.top]
   }
   /** Which page a drag has reached, for selections across pages. */
-  const charUnder = (e: PointerEvent | React.PointerEvent): [number, number] | null => {
-    const el = document.elementsFromPoint(e.clientX, e.clientY).find((n) => n.closest?.("[data-page]"))?.closest<HTMLElement>("[data-page]")
+  const charUnder = (clientX: number, clientY: number): [number, number] | null => {
+    const el = document.elementsFromPoint(clientX, clientY).find((n) => n.closest?.("[data-page]"))?.closest<HTMLElement>("[data-page]")
     const p = el ? Number(el.dataset.page) : page
     if (p !== page) {
       const hook = pageHooks.get(p)
-      return hook ? hook(e.clientX, e.clientY) : null
+      return hook ? hook(clientX, clientY) : null
     }
-    return here(e.clientX, e.clientY)
+    return here(clientX, clientY)
   }
   const here = (clientX: number, clientY: number): [number, number] | null => {
     if (!text) return null
@@ -81,6 +86,34 @@ export function ToolLayer({ tab, page, t, text }: { tab: Tab; page: number; t: P
   }
   pageHooks.set(page, here)
 
+  /** Drawing stops at the edge of the page, where it would be lost. */
+  const inside = ([x, y]: Point): Point => [clamp(x, 0, t.width), clamp(y, 0, t.height)]
+  /** Moves a box that would hang over the edge back onto the page. */
+  const fitted = (a: Point, b: Point): [Point, Point] => {
+    const shift = (lo: number, hi: number, full: number) => (lo < 0 ? -lo : hi > full ? Math.max(full - hi, -lo) : 0)
+    const dx = shift(Math.min(a[0], b[0]), Math.max(a[0], b[0]), t.width)
+    const dy = shift(Math.min(a[1], b[1]), Math.max(a[1], b[1]), t.height)
+    return [inside([a[0] + dx, a[1] + dy]), inside([b[0] + dx, b[1] + dy])]
+  }
+
+  /** Selecting past the edge of the window scrolls on. */
+  const extend = (x: number, y: number) => {
+    const f = charUnder(x, y)
+    const sel = get().tabs.find((o) => o.id === tab.id)?.selection
+    if (f && sel && (f[0] !== sel.focus[0] || f[1] !== sel.focus[1])) patchTab(tab.id, { selection: { ...sel, focus: f } })
+  }
+  latest.current = extend
+  const pull = (x: number, y: number) => {
+    const r = layer.current!.closest("[data-testid=viewer]")!.getBoundingClientRect()
+    const by = y < r.top + 16 ? y - r.top - 16 : y > r.bottom - 16 ? y - r.bottom + 16 : 0
+    clearInterval(pulling.current)
+    if (by)
+      pulling.current = window.setInterval(() => {
+        viewer()?.scrollBy(0, clamp(by / 2, -30, 30))
+        latest.current(x, clamp(y, r.top + 2, r.bottom - 2))
+      }, 16)
+  }
+
   const finished = () => {
     if (!get().sticky) set({ tool: "select" })
   }
@@ -88,7 +121,7 @@ export function ToolLayer({ tab, page, t, text }: { tab: Tab; page: number; t: P
   const down = (e: React.PointerEvent) => {
     if (e.button !== 0) return
     const p = at(e)
-    if (get().editing) return set({ editing: null })
+    if (get().editing) return endEditing()
     viewer()?.focus()
     if (tab.selected.length) patchTab(tab.id, { selected: [] })
     layer.current!.setPointerCapture(e.pointerId)
@@ -111,7 +144,6 @@ export function ToolLayer({ tab, page, t, text }: { tab: Tab; page: number; t: P
       }
     }
     if (POLYS.includes(tool)) {
-      if (e.detail > 1) return
       return setDraft((d) => [...d, e.shiftKey && d.length ? snap(d[d.length - 1], p) : p])
     }
     if (CLICKS.includes(tool)) return void click(p)
@@ -128,21 +160,20 @@ export function ToolLayer({ tab, page, t, text }: { tab: Tab; page: number; t: P
     if (!mode.current) return
     if (mode.current === "text") {
       if (!(e.buttons & 1) || clicks.current.count > 1) return
-      const f = charUnder(e)
-      const sel = get().tabs.find((x) => x.id === tab.id)?.selection
-      if (f && sel && (f[0] !== sel.focus[0] || f[1] !== sel.focus[1])) patchTab(tab.id, { selection: { ...sel, focus: f } })
-      return
+      extend(e.clientX, e.clientY)
+      return pull(e.clientX, e.clientY)
     }
     if (mode.current === "ink" || mode.current === "erase") {
       const more = e.nativeEvent.getCoalescedEvents?.().map(at) ?? []
-      return setDraft((d) => [...d, ...(more.length ? more : [p])])
+      return setDraft((d) => [...d, ...(more.length ? more : [p]).map(inside)])
     }
-    setDraft(([a]) => [a, mode.current === "line" ? (e.shiftKey ? snap(a, p) : p) : e.shiftKey ? square(a, p) : p])
+    setDraft(([a]) => [a, inside(mode.current === "line" ? (e.shiftKey ? snap(a, p) : p) : e.shiftKey ? square(a, p) : p)])
   }
 
   const up = async () => {
     const m = mode.current
     mode.current = null
+    clearInterval(pulling.current)
     if (!m) return
     const d = draft
     if (m === "text") {
@@ -171,16 +202,16 @@ export function ToolLayer({ tab, page, t, text }: { tab: Tab; page: number; t: P
       if (!small) await line(a, b)
       return setDraft([])
     }
-    let end = b
+    let [from, end] = [a, b]
     if (small) {
       const size = CLICK_SIZE[tool]
       if (tool === "zoom") zoomStep(1)
       if (!size) return setDraft([])
       const aspect = get().pending?.aspect
       const w = size[0] * t.scale
-      end = [a[0] + w, a[1] + (aspect ? w / aspect : size[1] * t.scale)]
+      ;[from, end] = fitted(a, [a[0] + w, a[1] + (aspect ? w / aspect : size[1] * t.scale)])
     }
-    await placeBox(normScreen(a, end), t.userRect(a, end), small)
+    await placeBox(normScreen(from, end), t.userRect(from, end), small)
     setDraft([])
   }
 
@@ -196,7 +227,7 @@ export function ToolLayer({ tab, page, t, text }: { tab: Tab; page: number; t: P
       const right = b[0] >= a[0]
       const [w, h] = [150 * t.scale, 44 * t.scale]
       const box: [Point, Point] = right ? [[b[0], b[1] - h / 2], [b[0] + w, b[1] + h / 2]] : [[b[0] - w, b[1] - h / 2], [b[0], b[1] + h / 2]]
-      const made = await addAnnots([{ page, kind: "callout", ...look, ...textLook, points, rect: t.userRect(...box), contents: "" }], true)
+      const made = await addAnnots([{ page, kind: "callout", ...look, ...textLook, points, rect: t.userRect(...fitted(...box)), contents: "" }], true)
       if (made?.[0]) set({ editing: { page, annot: made[0].id } })
     } else
       await addAnnots([{
@@ -207,7 +238,8 @@ export function ToolLayer({ tab, page, t, text }: { tab: Tab; page: number; t: P
   }
 
   async function finishPoly() {
-    const d = draft
+    // The two clicks of a double click both leave a point.
+    const d = draft.filter((p, i) => !i || Math.hypot(p[0] - draft[i - 1][0], p[1] - draft[i - 1][1]) > 3)
     setDraft([])
     const closed = tool === "polygon" || tool === "area"
     if (d.length < (closed ? 3 : 2)) return
@@ -221,7 +253,7 @@ export function ToolLayer({ tab, page, t, text }: { tab: Tab; page: number; t: P
 
   async function click(p: Point) {
     const u = t.toUser(p)
-    const around = (w: number, h: number): Rect => t.userRect([p[0] - (w * t.scale) / 2, p[1] - (h * t.scale) / 2], [p[0] + (w * t.scale) / 2, p[1] + (h * t.scale) / 2])
+    const around = (w: number, h: number): Rect => t.userRect(...fitted([p[0] - (w * t.scale) / 2, p[1] - (h * t.scale) / 2], [p[0] + (w * t.scale) / 2, p[1] + (h * t.scale) / 2]))
     if (tool === "typewriter" || tool === "add-text") {
       const top: Point = [p[0], p[1] - (style.font_size * t.scale) / 2]
       set({ editing: { page, at: t.toUser(top) } })
@@ -254,22 +286,23 @@ export function ToolLayer({ tab, page, t, text }: { tab: Tab; page: number; t: P
   async function placeBox(screen: { left: number; top: number; width: number; height: number }, rect: Rect, clicked: boolean) {
     if (tool === "zoom") return viewer()?.zoomToRect(page, rect)
     if (tool === "snapshot") {
-      await snapshot(tab.id, page, t, tab.view.turns, screen)
+      if (tab.doc.security && !tab.doc.security.copy) toast.error("The author of this document does not allow copying.")
+      else await snapshot(tab.id, page, t, tab.view.turns, screen)
       return finished()
     }
     if (tool === "crop") {
-      const { confirm } = await import("@/lib/docs")
       if (await confirm("Crop this page?", "Cropping hides the area outside the box. It does not delete it, and you can undo or reset it at any time.", "Crop page"))
         await change("page.crop", { pages: [page], rect })
       return finished()
     }
     if (tool === "blur" || tool === "pixelate" || tool === "blackout" || tool === "whiteout") {
+      if (tab.fields?.some((f) => f.signed) && !(await confirm("Change a signed document?", "This removes content for good, so the signatures in this document are cleared.", "Change it", true))) return
       await change("redact.effect", { page, rect, effect: tool, strength: Math.round((prefs.styles.blur?.opacity ?? 0.5) * 100) })
       return
     }
     if (tool === "redact") return void (await addAnnots([{ page, kind: "redact", quads: [quadOf(rect, t.geo.rotate)], rect, color: style.color, fill: style.fill }]))
     if (tool === "link") {
-      set({ dialog: { kind: "link", page, rect } })
+      void openDialog({ kind: "link", page, rect })
       return finished()
     }
     if (tool === "signature-field") {
@@ -295,7 +328,7 @@ export function ToolLayer({ tab, page, t, text }: { tab: Tab; page: number; t: P
     if (tool === "stamp" || tool === "signature" || tool === "initials") {
       if (!pending) return void toast.info("Choose a stamp or signature first.")
       const { aspect, ...what } = pending
-      await addAnnots([{ page, kind: "stamp", rect: contain(rect, aspect), opacity: 1, color: style.color, ...what, ...(tool !== "stamp" && { subject: "Signature" }) }], true)
+      await addAnnots([{ page, kind: "stamp", rect: contain(rect, aspect), opacity: 1, ...(!what.stamp && { color: style.color }), ...what, ...(tool !== "stamp" && { subject: "Signature" }) }], true)
       return finished()
     }
     if (tool === "highlight") return void (await addAnnots([{ page, kind: "highlight", quads: [quadOf(rect, t.geo.rotate)], rect, color: style.color, opacity: style.opacity }]))
@@ -320,6 +353,7 @@ export function ToolLayer({ tab, page, t, text }: { tab: Tab; page: number; t: P
       onPointerLeave={() => setHover(null)}
       onPointerCancel={() => {
         mode.current = null
+        clearInterval(pulling.current)
         setDraft([])
       }}
       onDoubleClick={() => POLYS.includes(tool) && void finishPoly()}
@@ -410,7 +444,7 @@ function Preview({ tool, draft, hover, style, scale }: { tool: Tool; draft: Poin
       shape = <path d={cloudPath([[b.left, b.top], [b.left + b.width, b.top], [b.left + b.width, b.top + b.height], [b.left, b.top + b.height]])} {...stroke} {...fill} />
     else if (tool === "square") shape = <rect x={b.left} y={b.top} width={b.width} height={b.height} {...stroke} {...fill} />
     else if (tool === "highlight") shape = <rect x={b.left} y={b.top} width={b.width} height={b.height} fill={style.color} fillOpacity={0.45} />
-    else shape = <rect x={b.left} y={b.top} width={b.width} height={b.height} className="fill-primary/15 stroke-primary" strokeDasharray="4 3" />
+    else shape = <rect x={b.left} y={b.top} width={b.width} height={b.height} className="fill-marker/15 stroke-marker" strokeDasharray="4 3" />
   }
   return <svg data-testid="preview" className="pointer-events-none absolute inset-0 size-full overflow-visible">{shape}</svg>
 }

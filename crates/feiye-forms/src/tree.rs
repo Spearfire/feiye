@@ -501,13 +501,13 @@ impl Form {
                 }
             }
         }
-        form.apply_locks(doc, catalog);
+        form.apply_locks(doc);
         form.xfa = xfa(doc, catalog, acroform, &form.nodes);
         form
     }
 
     /// Signatures can freeze some or all fields.
-    fn apply_locks(&mut self, doc: &Document, catalog: &Dictionary) {
+    fn apply_locks(&mut self, doc: &Document) {
         let mut locks: Vec<&Dictionary> = vec![];
         for id in self.nodes.iter().filter(|n| n.signed).flat_map(|n| &n.dicts) {
             let Ok(d) = doc.get_dictionary(*id) else { continue };
@@ -533,13 +533,7 @@ impl Form {
                 };
             }
         }
-        let certified = st::dict(doc, catalog, "Perms").and_then(|p| st::dict(doc, p, "DocMDP"));
-        let level = certified.and_then(|sig| {
-            let refs = st::array(doc, sig, "Reference")?;
-            let params = refs.iter().find_map(|r| st::dict(doc, st::as_dict(st::resolve(doc, r))?, "TransformParams"))?;
-            st::int(doc, params, "P")
-        });
-        self.frozen = certified.is_some() && level == Some(1);
+        self.frozen = st::certified_level(doc) == Some(1);
     }
 
     pub fn find(&self, name: &str) -> Option<usize> {

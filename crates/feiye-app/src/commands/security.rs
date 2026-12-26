@@ -362,4 +362,71 @@ mod tests {
             d.call("doc.close", json!({ "doc": doc }));
         }
     }
+
+    #[test]
+    fn protection_never_disappears_quietly() {
+        let d = Desk::new("keep");
+        let limits = |print: &str| json!({ "print": print, "change": "any", "copy": true, "accessibility": true });
+        let doc = d.call("doc.open", json!({ "path": d.path("form.pdf") }))["id"].clone();
+        d.call("security.set", json!({ "doc": doc, "open_password": "in", "owner_password": "own", "permissions": limits("high") }));
+        d.call("doc.save", json!({ "doc": doc, "path": d.path("a.pdf") }));
+        // New limits without a word about the password for opening.
+        let mut args = json!({ "doc": doc, "owner_password": "own", "permissions": limits("none") });
+        assert!(d.try_call("security.set", args.clone()).is_err());
+        args["open_password"] = json!("");
+        d.call("security.set", args);
+        d.call("doc.save", json!({ "doc": doc }));
+        // Taking protection off after it was saved in the same session.
+        d.call("security.remove", json!({ "doc": doc }));
+        assert_eq!(d.call("doc.state", json!({ "doc": doc }))["dirty"], json!(true));
+        d.call("doc.save", json!({ "doc": doc }));
+        assert!(!holds(&d.read("a.pdf"), "/Encrypt"));
+    }
+
+    #[test]
+    fn exported_pages_leave_the_others_behind() {
+        let d = Desk::new("subset");
+        let doc = d.call("doc.new", json!({ "width": 300, "height": 300, "pages": 2 }))["id"].clone();
+        for (page, name) in [(0, "FirstField"), (1, "SecondField")] {
+            d.call("form.create", json!({ "doc": doc, "fields": [{ "kind": "text", "page": page, "rect": [20, 20, 200, 40], "name": name }] }));
+            d.call("form.set", json!({ "doc": doc, "name": name, "value": format!("{name}Answer") }));
+        }
+        std::fs::write(d.dir.join("note.txt"), "x").unwrap();
+        d.call("attach.add", json!({ "doc": doc, "path": d.path("note.txt") }));
+        d.call("export.pdf", json!({ "doc": doc, "path": d.path("two.pdf"), "pages": [1], "version": "1.4" }));
+        let bytes = d.read("two.pdf");
+        assert_eq!((&bytes[..8], holds(&bytes, "/ObjStm")), (&b"%PDF-1.4"[..], false));
+        let part = d.call("doc.open", json!({ "path": d.path("two.pdf") }))["id"].clone();
+        let fields = d.call("form.list", json!({ "doc": part }));
+        assert_eq!((fields.as_array().unwrap().len(), &fields[0]["value"]), (1, &json!("SecondFieldAnswer")));
+        assert_eq!(d.call("attach.list", json!({ "doc": part })), json!([]));
+        d.call("export.file", json!({ "doc": doc, "path": d.path("t.txt"), "format": "txt" }));
+        assert!(holds(&d.read("t.txt"), "SecondFieldAnswer"));
+    }
+
+    #[test]
+    fn unsaved_work_survives_and_can_be_merged() {
+        let d = Desk::new("recover");
+        let doc = d.call("doc.new", json!({ "width": 300, "height": 300, "pages": 1 }))["id"].clone();
+        let made = d.call("annot.add", json!({ "doc": doc, "annots": [{ "page": 0, "kind": "square", "rect": [10, 10, 60, 60] }] }));
+        let copy = d.call("annot.duplicate", json!({ "doc": doc, "ids": [made[0]["id"]], "page": 0, "dx": 20, "dy": 0 }));
+        assert_eq!(copy[0]["rect"][0], json!(30.0));
+        d.call("recovery.write", json!({ "doc": doc }));
+        let copies = || std::fs::read_dir(d.dir.join("recovery")).unwrap().count();
+        assert_eq!(copies(), 2);
+        // As if left behind by a program that crashed.
+        let note: Value = serde_json::from_slice(&d.read(&format!("recovery/{}-{doc}.json", std::process::id()))).unwrap();
+        std::fs::copy(d.dir.join(format!("recovery/{}-{doc}.pdf", std::process::id())), d.dir.join("recovery/0-1.pdf")).unwrap();
+        std::fs::write(d.dir.join("recovery/0-1.json"), json!({ "id": "0-1", "name": note["name"], "path": null, "time": 1 }).to_string()).unwrap();
+        assert_eq!(d.call("recovery.list", json!({}))[0]["id"], json!("0-1"));
+        let back = d.call("recovery.open", json!({ "id": "0-1" }));
+        assert_eq!((&back["dirty"], d.call("annot.list", json!({ "doc": back["id"] })).as_array().unwrap().len()), (&json!(true), 2));
+        d.call("doc.close", json!({ "doc": back["id"] }));
+        let both = d.call("doc.merge", json!({ "files": [{ "doc": doc }, { "path": d.path("form.pdf") }] }));
+        assert!(both["page_count"].as_u64().unwrap() > 1);
+        assert_eq!(d.call("annot.list", json!({ "doc": both["id"] })).as_array().unwrap().len(), 2);
+        assert_eq!(d.call("doc.probe", json!({ "path": d.path("form.pdf") }))["page_count"].as_u64().unwrap() + 1, both["page_count"].as_u64().unwrap());
+        d.call("doc.save", json!({ "doc": doc, "path": d.path("done.pdf") }));
+        assert_eq!(copies(), 0);
+    }
 }

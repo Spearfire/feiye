@@ -5,11 +5,13 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import { set, useTab, type Tab } from "@/lib/store"
+import { get, set, useTab, type Tab } from "@/lib/store"
 import { cn, formatPages, parsePages, plural } from "@/lib/utils"
 import { selectedPages } from "@/tools/page-selection"
 
 export const close = () => set({ dialog: null })
+/** Closes after success. A command that failed gives undefined, and what was typed must stay. */
+export const closeIf = (result: unknown) => void (result !== undefined && close())
 
 export function Modal({ title, note, width = 440, children, action, onAction, disabled, danger, cancel = "Cancel", onCancel = close, extra, flush }: {
   title: string
@@ -59,7 +61,7 @@ export function Modal({ title, note, width = 440, children, action, onAction, di
             <DialogTitle>{title}</DialogTitle>
             {note && <DialogDescription>{note}</DialogDescription>}
           </DialogHeader>
-          {children && <div className={cn("-mx-4 min-h-0 flex-1 overflow-y-auto", !flush && "grid content-start gap-4 px-4 py-0.5")}>{children}</div>}
+          {children && <div className={cn("-mx-4 min-h-0 flex-1 overflow-y-auto", !flush && "grid content-start -my-1.5 gap-4 px-4 py-2")}>{children}</div>}
           {(action || extra) && (
             <DialogFooter className="flex-row items-center">
               {extra}
@@ -101,7 +103,7 @@ export function Radios<T extends string>({ value, onChange, options, label, row 
 /** Page range picker. `pages` is undefined for the whole document and null while the text is unreadable. */
 export function usePageRange(tab: Tab, start: "all" | "current" | "some" = "all") {
   const picked = selectedPages(tab.id)
-  const [which, setWhich] = useState<"all" | "current" | "some">(picked.length && tab.organize ? "some" : start)
+  const [which, setWhich] = useState<"all" | "current" | "some">(picked.length && get().prefs.right === "pages" ? "some" : start)
   const [text, setText] = useState(() => (picked.length ? formatPages(picked) : ""))
   const n = tab.doc.page_count
   const some = parsePages(text, n)

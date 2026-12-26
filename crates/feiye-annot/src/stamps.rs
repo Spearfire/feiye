@@ -84,7 +84,8 @@ pub fn find(id: &str) -> Option<&'static StampInfo> {
 /// Fills `{author}`, `{date}` and `{time}`, in local time.
 pub fn fill_tokens(text: &str, author: &str) -> String {
     let now = chrono::Local::now();
-    let author = if author.trim().is_empty() { "unknown" } else { author.trim() };
+    let author = author.trim();
+    let text = if author.is_empty() { text.replace("By {author} at", "At") } else { text.into() };
     text.replace("{date}", &now.format("%Y-%m-%d").to_string())
         .replace("{time}", &now.format("%H:%M").to_string())
         .replace("{author}", author)

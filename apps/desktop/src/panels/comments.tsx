@@ -4,7 +4,7 @@ import {
 } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
-import { Choice, EmptyNote, TextInput } from "@/components/parts"
+import { Choice, EmptyNote, IconButton, TextInput } from "@/components/parts"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Item, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item"
@@ -57,7 +57,7 @@ export function CommentsPanel({ tab }: { tab: Tab }) {
   }
   return (
     <>
-      <div className="grid grid-cols-[1fr_6.5rem] gap-2 border-b p-3">
+      <div className="grid grid-cols-[1fr_6.5rem] gap-2 border-b p-4">
         <TextInput placeholder="Filter" aria-label="Filter comments" value={filter} onChange={(e) => setFilter(e.target.value)} />
         <Choice label="Sort by" value={sort} onChange={setSort} options={[["page", "By page"], ["date", "By date"], ["author", "By author"], ["kind", "By type"]]} />
       </div>
@@ -101,7 +101,7 @@ function Thread({ tab, root, replies, open }: { tab: Tab; root: Annot; replies: 
     await change("annot.reply", { id: root.id, contents, author: get().prefs.author })
   }
   return (
-    <article ref={ref} className={cn("group rounded-md", open && "bg-muted")}>
+    <article ref={ref} className={cn("group rounded-md", open && "bg-background ring-border ring-1")}>
       <div className="relative">
         <Item asChild size="xs" className="flex-nowrap items-start pr-9">
         <button onClick={select} aria-label={`${label} on page ${root.page + 1}`}>
@@ -141,8 +141,12 @@ function Thread({ tab, root, replies, open }: { tab: Tab; root: Annot; replies: 
           <NoteBox key={root.id + root.contents} a={root} />
           {replies.map((r) => (
             <div key={r.id} className="grid gap-0.5 border-l-2 pl-2.5">
-              <span className="text-xs font-medium">{r.author || "Reply"} <span className="text-muted-foreground font-normal">{formatDate(r.modified)}</span></span>
-              <span className="text-xs/relaxed break-words whitespace-pre-wrap">{r.contents}</span>
+              <span className="flex items-center gap-1 text-xs font-medium">
+                <span className="truncate">{r.author || "Reply"}</span>
+                <span className="text-muted-foreground flex-1 truncate font-normal">{formatDate(r.modified)}</span>
+                <IconButton icon={Trash2} label="Delete reply" onClick={() => void change("annot.delete", { ids: [r.id] })} />
+              </span>
+              <ReplyText key={r.contents} r={r} />
             </div>
           ))}
           <div className="flex gap-1.5">
@@ -160,5 +164,19 @@ function NoteBox({ a }: { a: Annot }) {
     <Textarea aria-label="Comment" placeholder="Add a comment" className="min-h-16" autoFocus={a.kind === "note" && !a.contents} disabled={a.locked || !a.editable}
       value={text} onChange={(e) => setText(e.target.value)} onBlur={() => text !== a.contents && void change("annot.update", { id: a.id, patch: { contents: text } })}
       onKeyDown={(e) => e.key === "Enter" && e.ctrlKey && e.currentTarget.blur()} />
+  )
+}
+/** Click to change a reply. */
+function ReplyText({ r }: { r: Annot }) {
+  const [text, setText] = useState<string | null>(null)
+  if (text == null)
+    return <button className="text-left text-xs/relaxed break-words whitespace-pre-wrap" title="Edit reply" onClick={() => setText(r.contents)}>{r.contents}</button>
+  return (
+    <Textarea aria-label="Edit reply" autoFocus className="min-h-12" value={text} onChange={(e) => setText(e.target.value)}
+      onBlur={() => (text.trim() && text !== r.contents ? void change("annot.update", { id: r.id, patch: { contents: text } }) : setText(null))}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setText(null)
+        if (e.key === "Enter" && e.ctrlKey) e.currentTarget.blur()
+      }} />
   )
 }

@@ -13,13 +13,12 @@ fn cell(i: usize, cols: usize, rows: usize, order: Order) -> (usize, usize) {
 }
 
 impl Maker<'_> {
-    pub(super) fn multiple(&self, pages: &[usize], grid: (u32, u32), order: Order, border: bool, gap: f64) -> Result<Vec<Side>> {
-        let (cols, rows) = (grid.0 as usize, grid.1 as usize);
-        if !(1..=50).contains(&cols) || !(1..=50).contains(&rows) {
+    pub(super) fn multiple(&self, pages: &[usize], grids: &[(u32, u32)], order: Order, border: bool, gap: f64) -> Result<Vec<Side>> {
+        if grids.iter().any(|(c, r)| !(1..=50).contains(c) || !(1..=50).contains(r)) {
             return Err(Error::Invalid("Use between 1 and 50 columns and rows.".into()));
         }
         let paper = self.paper()?;
-        let cells = |sheet: &Sheet| -> Vec<Rect> {
+        let cells = |sheet: &Sheet, cols: usize, rows: usize| -> Vec<Rect> {
             let a = &sheet.area;
             // The gap may never eat more than half of the sheet.
             let gap_for = |len: f64, n: usize| if n > 1 { gap.max(0.0).min(len / 2.0 / (n - 1) as f64) } else { 0.0 };
@@ -39,20 +38,21 @@ impl Maker<'_> {
         // One orientation for the whole job: the one that shows the pages larger in total,
         // and with fewer of them turned when that is a tie.
         let mut best: Option<((f64, usize), Sheet, Vec<Rect>)> = None;
-        for sheet in self.sheets(&paper)? {
-            let grid = cells(&sheet);
+        let choices = self.sheets(&paper)?;
+        for (sheet, (cols, rows)) in choices.iter().flat_map(|s| grids.iter().map(move |g| (s, *g))) {
+            let grid = cells(sheet, cols as usize, rows as usize);
             let placed = pages.iter().map(|&p| place(p, &grid[0]));
             let score = placed.fold((0.0, 0), |s, p| (s.0 + p.scale, s.1 + p.turns as usize));
             let wins = best.as_ref().is_none_or(|(b, ..)| {
                 score.0 > b.0 * (1.0 + EPS) || (score.0 > b.0 * (1.0 - EPS) && score.1 < b.1)
             });
             if wins {
-                best = Some((score, sheet, grid));
+                best = Some((score, sheet.clone(), grid));
             }
         }
         let Some((_, sheet, grid)) = best else { return Ok(vec![]) };
         Ok(pages
-            .chunks(cols * rows)
+            .chunks(grid.len())
             .map(|group| {
                 let items: Vec<Placed> = group.iter().zip(&grid).map(|(&p, c)| place(p, c)).collect();
                 let marks = if border {

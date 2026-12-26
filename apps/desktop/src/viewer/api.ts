@@ -1,7 +1,7 @@
 /** Handle to the mounted viewer, for commands that live outside React. */
 import { quadOf } from "@/lib/geometry"
 import { call } from "@/lib/host"
-import { activeTab, get, patchTab, patchView, type Tab } from "@/lib/store"
+import { activeTab, get, patchTab, patchView, set, type Tab } from "@/lib/store"
 import type { NewAnnot, Quad, Rect } from "@/lib/types"
 import { clamp } from "@/lib/utils"
 import { addAnnots, attempt } from "@/lib/docs"
@@ -17,7 +17,12 @@ export interface ViewerHandle {
   zoomTo(zoom: number, at?: { x: number; y: number }): void
   zoomToRect(page: number, rect: Rect): void
   zoom(): number
+  /** The page and user-space point under a client position. */
+  locate(x: number, y: number): { page: number; at: [number, number] } | null
   scrollBy(dx: number, dy: number): void
+  /** Nothing more to see in this direction. */
+  atEdge(dir: 1 | -1): boolean
+  toEnd(): void
   focus(): void
   size(): { width: number; height: number }
 }
@@ -50,13 +55,16 @@ export function reveal(page: number, rect: Rect) {
   if (far) patchView({ page })
   requestAnimationFrame(() => handle?.reveal(page, rect))
 }
-export function turnPage(dir: 1 | -1) {
+/** `reading` arrives at the foot of the previous page, where reading backwards goes on. */
+export function turnPage(dir: 1 | -1, reading = false) {
   const t = activeTab()
   if (!t) return
   const all = rows(t.view, t.doc.page_count)
   const i = all.findIndex((r) => r.includes(t.view.page))
   const next = all[clamp(i + dir, 0, all.length - 1)]
-  if (next) goTo(next[0], null, false)
+  if (!next || next === all[i]) return
+  goTo(next[0], null, false)
+  if (reading && dir < 0) requestAnimationFrame(() => handle?.toEnd())
 }
 export function travel(dir: "back" | "forward") {
   const t = activeTab()
@@ -67,6 +75,13 @@ export function travel(dir: "back" | "forward") {
   const other = dir === "back" ? "forward" : "back"
   patchTab(t.id, { history: { [dir]: stack, [other]: [...t.history[other], t.view.page] } as Tab["history"] })
   goTo(to, null, false)
+}
+
+/** Keeps what is being typed on the page and leaves its editor. */
+export function endEditing() {
+  const el = document.activeElement
+  if (el instanceof HTMLElement && el.matches("input[data-interactive], textarea[data-interactive]")) el.blur()
+  if (get().editing) set({ editing: null })
 }
 
 /** Selected text as page ranges. */

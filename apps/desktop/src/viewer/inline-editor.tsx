@@ -36,16 +36,21 @@ export function InlineEditor({ tab, t, editing }: { tab: Tab; t: PageTransform; 
   const box = annot ? t.box(annot.rect) : content ? t.box(content.rect) : null
   const at = editing.at ? t.toScreen(editing.at) : [0, 0]
 
-  const commit = async (keep: boolean) => {
+  const commit = (keep: boolean) => store(keep).finally(() => set({ typing: false }))
+  const store = async (keep: boolean) => {
     if (done.current) return
     done.current = true
     const text = value.replace(/\s+$/, "")
     const el = area.current!
     const [w, h] = [el.scrollWidth + 4, el.scrollHeight]
     set({ editing: null })
+    // A text box nobody wrote in is not worth keeping.
+    if (annot && !annot.contents && !text) return void (await change("annot.delete", { ids: [annot.id] }))
     if (!keep) return
     if (annot) {
-      if (text !== annot.contents) await change("annot.update", { id: annot.id, patch: { contents: text } })
+      // The box grows with the text, so nothing is cut off on the page.
+      const grown = box && annot.kind !== "callout" && h > box.height + 1 ? { rect: normRect(t.toUser([box.left, box.top]), t.toUser([box.left + box.width, Math.min(box.top + h + 4 * t.scale, t.height)])) } : {}
+      if (text !== annot.contents) await change("annot.update", { id: annot.id, patch: { contents: text, ...grown } })
     } else if (content) {
       if (!text) await change("content.delete", { page: editing.page, ids: [content.id] })
       else if (text !== content.text) await change("content.edit_text", { page: editing.page, id: content.id, text })
@@ -64,18 +69,20 @@ export function InlineEditor({ tab, t, editing }: { tab: Tab; t: PageTransform; 
       aria-label="Text"
       value={value}
       spellCheck
-      onChange={(e) => setValue(content ? e.target.value.replace(/\n/g, " ") : e.target.value)}
+      onChange={(e) => {
+        set({ typing: true })
+        setValue(content ? e.target.value.replace(/\n/g, " ") : e.target.value)
+      }}
       onBlur={() => void commit(true)}
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
-        e.stopPropagation()
-        if (e.key === "Escape") void commit(false)
+        if (e.key === "Escape") void commit(true)
         if (e.key === "Enter" && (e.ctrlKey || content)) {
           e.preventDefault()
           void commit(true)
         }
       }}
-      className="ring-ring absolute z-20 resize-none overflow-hidden rounded-[2px] bg-white/95 p-0 whitespace-pre outline-none ring-2"
+      className="ring-marker absolute z-20 resize-none overflow-hidden rounded-[2px] bg-white/95 p-0 whitespace-pre outline-none ring-2"
       style={{
         ...cssFont(style.font),
         fontSize: px,

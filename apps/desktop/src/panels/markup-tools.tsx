@@ -75,7 +75,7 @@ function Stamps() {
     if (image_path) set({ tool: "stamp", pending: { image_path, aspect: await imageAspect(image_path) } })
   }
   return (
-    <Section title="Stamps" action={<IconButton icon={ImagePlus} label="Stamp from an image" className="-mr-1.5" onClick={() => void custom()} />}>
+    <Section title="Stamps" action={<IconButton icon={ImagePlus} label="Stamp from an image" className="-mr-2.5" onClick={() => void custom()} />}>
       <Choice label="Stamp set" value={category} onChange={setCategory} options={[["standard", "Standard"], ["sign", "Sign here"], ["dynamic", "With name and date"]]} />
       <ToggleGroup type="single" variant="outline" className="grid w-full grid-cols-2" style={{ gap: 6 }} value={tool === "stamp" ? (pending?.stamp ?? "") : ""}
         onValueChange={(stamp) => set(stamp ? { tool: "stamp", pending: { stamp } } : { tool: "select", pending: null })}>
@@ -105,7 +105,7 @@ export function SignTools({ tab }: { tab: Tab }) {
         <Sticky />
       </Section>
       <StyleEditor tab={tab} />
-      <Section title="Signatures" action={<IconButton icon={Plus} label="Add a signature" className="-mr-1.5" onClick={() => openDialog({ kind: "sign-pad" })} />}>
+      <Section title="Signatures" action={<IconButton icon={Plus} label="Add a signature" className="-mr-2.5" onClick={() => openDialog({ kind: "sign-pad" })} />}>
         {!saved.length && <Button variant="outline" className="h-16" onClick={() => openDialog({ kind: "sign-pad" })}><Signature />Add your signature</Button>}
         {saved.map((s) => (
           <div key={s.id} className="group relative">

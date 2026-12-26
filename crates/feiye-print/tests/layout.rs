@@ -51,6 +51,28 @@ fn sizes() {
 }
 
 #[test]
+fn a_file_the_size_of_its_pages_has_no_bars() {
+    // A leftover orientation must not force a landscape page onto a portrait sheet.
+    for o in ["auto", "portrait", "landscape"] {
+        let p = run(&format!(r#"{{"printer":"pdf","orientation":"{o}","layout":{{"type":"size","paper_from_pdf":true}}}}"#), &[(960.0, 540.0), (500.0, 700.0)], 0.0).unwrap();
+        assert_eq!((p.sides[0].size(), p.sides[1].size()), ((960.0, 540.0), (500.0, 700.0)), "{o}");
+        near(p.sides[0].items[0].rect, [0.0, 0.0, 960.0, 540.0]);
+        assert_eq!(p.sides[0].items[0].turns, 0);
+    }
+}
+
+#[test]
+fn rows_and_columns_swap_to_keep_pages_upright() {
+    let two = |page, either| {
+        let p = run(&format!(r#"{{"layout":{{"type":"multiple","cols":2,"rows":1,"either_way":{either}}}}}"#), &[page; 2], 0.0).unwrap();
+        (p.sides[0].media.landscape, p.sides[0].items[0].turns)
+    };
+    assert_eq!(two((960.0, 540.0), true), (false, 0));
+    assert_eq!(two((960.0, 540.0), false), (true, 1));
+    assert_eq!(two(A4, true), (true, 0));
+}
+
+#[test]
 fn forced_orientation_turns_the_page_only_when_allowed() {
     let p = run(r#"{"orientation":"portrait"}"#, &[WIDE], 0.0).unwrap();
     assert_eq!((p.sides[0].media.landscape, p.sides[0].items[0].turns, p.sides[0].items[0].scale), (false, 1, 1.0));
@@ -218,7 +240,7 @@ fn settings_use_contract_defaults_and_ignore_the_unknown() {
     assert_eq!((s.copies, s.collate, s.as_image, s.dpi, s.keep_text_dark, s.auto_rotate, s.center), (1, true, true, 300, true, true, true));
     assert_eq!(s.layout, LayoutKind::Poster { scale: 100.0, overlap: 0.36, cut_marks: false, labels: false, only_large: false });
     let s: PrintSettings = serde_json::from_str(r#"{"layout":{"type":"multiple"},"custom_paper":[300,400],"content":"forms_only"}"#).unwrap();
-    assert_eq!(s.layout, LayoutKind::Multiple { cols: 2, rows: 1, order: Order::Horizontal, border: false, gap: 0.0 });
+    assert_eq!(s.layout, LayoutKind::Multiple { cols: 2, rows: 1, either_way: false, order: Order::Horizontal, border: false, gap: 0.0 });
     assert_eq!((s.custom_paper, s.content), (Some([300.0, 400.0]), Content::FormsOnly));
     for bad in [r#"{"custom_paper":[1,1]}"#, r#"{"layout":{"type":"multiple","cols":0}}"#, r#"{"layout":{"type":"size","mode":"custom","scale":0}}"#] {
         assert!(run(bad, &[A4], 0.0).is_err(), "{bad}");

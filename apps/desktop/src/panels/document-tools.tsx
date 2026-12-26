@@ -1,5 +1,5 @@
 import {
-  Archive, Clock, FileImage, FileLock, FileText, Globe, LockOpen, Table, Baseline, Droplets, FileDown, FileStack, Hash, ImagePlus, Images, Link2, ListChecks, ListTree, Lock, MousePointerClick, PaintBucket, PanelTop, ScanText, Scissors, SquareCheck,
+  Replace, Scaling, Archive, Clock, FileImage, FileLock, FileText, Globe, LockOpen, Table, Baseline, Droplets, FileDown, FileStack, Hash, ImagePlus, Images, Link2, ListChecks, ListTree, Lock, MousePointerClick, PaintBucket, PanelTop, ScanText, Scissors, SquareCheck,
   CircleDot, SquareDashed, SquarePen, Shrink, Signature, Stamp, TextCursorInput, Type, FileOutput, FileInput, Eraser, EyeOff, Grid2x2, Crop, Trash2, Upload, Download, RotateCcw, FileSearch, PenLine, ShieldCheck, type LucideIcon,
 } from "lucide-react"
 import { useEffect, useState } from "react"
@@ -13,12 +13,13 @@ import { openDialog, runAction } from "@/lib/actions"
 import { attempt, change, confirm, IMAGES, setPrefs } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import { patchTab, set, useStore, type Tab } from "@/lib/store"
-import type { NewAnnot, SearchHit } from "@/lib/types"
+import type { NewAnnot, Rect, SearchHit } from "@/lib/types"
 import { quadOf } from "@/lib/geometry"
 import { plural } from "@/lib/utils"
 import { imageAspect } from "@/tools/signatures"
 import { runCompare, useCompare } from "@/tools/compare"
 import { reveal } from "@/viewer/api"
+import { removeProtection } from "@/dialogs/security-dialogs"
 import { useDocData } from "./document-parts"
 import { ToolGrid } from "./markup-tools"
 import { Opacity, StyleEditor } from "./style-editor"
@@ -67,13 +68,20 @@ export function PagesTools() {
       <Section title="Add">
         <div className="grid">
           <Command icon={FileInput} onClick={act("doc.insert")}>Insert pages</Command>
+          <Command icon={Replace} onClick={act("doc.replace")}>Replace pages</Command>
           <Command icon={FileStack} onClick={act("file.merge")}>Combine files</Command>
+        </div>
+      </Section>
+      <Section title="Shape">
+        <div className="grid">
+          <Command icon={Crop} onClick={act("doc.crop")}>Crop pages</Command>
+          <Command icon={Scaling} onClick={act("doc.resize")}>Change page size</Command>
         </div>
       </Section>
       <Section title="Take out">
         <div className="grid">
           <Command icon={FileOutput} onClick={act("doc.extract")}>Extract pages</Command>
-          <Command icon={Scissors} onClick={act("doc.extract")}>Split document</Command>
+          <Command icon={Scissors} onClick={act("doc.split")}>Split document</Command>
         </div>
       </Section>
       <Section title="Number"><Command icon={Hash} onClick={act("doc.labels")}>Page labels</Command></Section>
@@ -149,7 +157,11 @@ export function RedactTools({ tab }: { tab: Tab }) {
     const hits = await attempt(() => call<SearchHit[]>("redact.find", { doc: tab.id, patterns: on, custom: custom.split(",").map((s) => s.trim()).filter(Boolean) }))
     if (!hits) return
     setFound(hits.length)
-    const annots: NewAnnot[] = hits.filter((h) => h.rects.length).map((h) => ({ page: h.page, kind: "redact", quads: h.rects.map((r) => quadOf(r, tab.geometry[h.page].rotate)), color: "#dc2626", fill: "#000000" }))
+    // Searching again must not mark the same words twice.
+    const marked = tab.annots?.filter((a) => a.kind === "redact") ?? []
+    const covered = (page: number, [x0, y0, x1, y1]: Rect) =>
+      marked.some((a) => a.page === page && a.rect[0] <= (x0 + x1) / 2 && a.rect[2] >= (x0 + x1) / 2 && a.rect[1] <= (y0 + y1) / 2 && a.rect[3] >= (y0 + y1) / 2)
+    const annots: NewAnnot[] = hits.filter((h) => h.rects.length && !h.rects.every((r) => covered(h.page, r))).map((h) => ({ page: h.page, kind: "redact", quads: h.rects.map((r) => quadOf(r, tab.geometry[h.page].rotate)), color: "#dc2626", fill: "#000000" }))
     if (annots.length) await change("annot.add", { annots })
   }
   const apply = async () => {
@@ -182,7 +194,7 @@ export function RedactTools({ tab }: { tab: Tab }) {
 const CIPHERS: Record<string, string> = { aes256: "AES-256", aes128: "AES-128", rc4_128: "RC4, 128-bit (outdated)", rc4_40: "RC4, 40-bit (outdated)" }
 export function ProtectTools({ tab }: { tab: Tab }) {
   const now = useDocData<{ protected: boolean; has_open_password: boolean; has_owner_password: boolean; algorithm: string | null; pending: boolean }>(tab, "security.get")
-  const fact = (label: string, value: string) => <Row label={label}><span className="w-full text-right">{value}</span></Row>
+  const fact = (label: string, value: string) => <Row label={label}><span className="w-full text-right text-xs/relaxed">{value}</span></Row>
   return (
     <>
       <Section title="This document">
@@ -194,7 +206,7 @@ export function ProtectTools({ tab }: { tab: Tab }) {
       <Section title="Encryption">
         <div className="grid">
           <Command icon={Lock} onClick={act("doc.protect")}>{now?.protected ? "Change password or limits" : "Protect with a password"}</Command>
-          {now?.protected && <Command icon={LockOpen} onClick={() => change("security.remove").then(() => void toast.success("Protection is removed when you save"))}>Remove protection</Command>}
+          {now?.protected && <Command icon={LockOpen} onClick={() => void removeProtection()}>Remove protection</Command>}
           <Command icon={FileLock} onClick={act("doc.export_protected")}>Export a protected copy</Command>
         </div>
       </Section>

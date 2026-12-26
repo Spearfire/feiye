@@ -27,7 +27,7 @@ function Control({ f, t, tint, page }: { f: Field; t: PageTransform; tint: boole
     title: f.has_custom_script ? `${name}\nThis field has a custom script, which is not run.` : name,
     "aria-required": f.required || undefined,
     className: cn(
-      "absolute rounded-[1px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+      "absolute rounded-[1px] outline-none focus-visible:ring-2 focus-visible:ring-marker",
       tint && !f.read_only && "bg-[#8fc7ff]/25",
       f.required && !f.value?.length && "ring-destructive/70 ring-1",
     ),
@@ -43,7 +43,7 @@ function Control({ f, t, tint, page }: { f: Field; t: PageTransform; tint: boole
       return f.signed ? (
         <button {...common} className="absolute" onClick={() => setPrefs({ left: "signatures" })} />
       ) : (
-        <button {...common} className={cn(common.className, "text-primary border-primary/60 border border-dashed text-xs font-medium")}
+        <button {...common} className={cn(common.className, "text-marker border-marker/60 border border-dashed text-xs font-medium")}
           onClick={() => set({ dialog: { kind: "sign", field: f.name, page, rect: f.rect } })}>
           {box.height > 14 && "Sign here"}
         </button>
@@ -88,6 +88,7 @@ function TextControl({ f, t, common, box }: { f: Field; t: PageTransform; common
   const commit = async () => {
     setFocused(false)
     if (value !== committed && (await setValue(f, value || null)) === undefined) setLocal(committed)
+    set({ typing: false })
   }
   const props = {
     ...common,
@@ -95,9 +96,11 @@ function TextControl({ f, t, common, box }: { f: Field; t: PageTransform; common
     maxLength: f.max_len ?? undefined,
     onFocus: () => setFocused(true),
     onBlur: () => void commit(),
-    onChange: (e: any) => setLocal(e.target.value),
+    onChange: (e: any) => {
+      set({ typing: true })
+      setLocal(e.target.value)
+    },
     onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
-      e.stopPropagation()
       if (e.key === "Escape") setLocal(committed)
       if (e.key === "Enter" && !f.multiline) e.currentTarget.blur()
     },
@@ -146,7 +149,8 @@ function Designer({ tab, f, t }: { tab: Tab; f: Field; t: PageTransform }) {
     <div
       data-interactive
       data-field={f.name}
-      className={cn("border-primary/70 bg-primary/10 text-primary absolute cursor-move overflow-hidden border text-[10px] leading-tight font-medium", chosen && "ring-primary ring-2")}
+      data-field-id={f.id}
+      className={cn("border-marker/70 bg-marker/10 text-marker absolute cursor-move overflow-hidden border text-[10px] leading-tight font-medium", chosen && "ring-marker ring-2")}
       style={now}
       onPointerDown={start(false)}
       onPointerMove={move}
@@ -155,7 +159,7 @@ function Designer({ tab, f, t }: { tab: Tab; f: Field; t: PageTransform }) {
     >
       <span className="px-1">{f.name}</span>
       {chosen && (
-        <div className="bg-primary absolute right-0 bottom-0 size-2.5 cursor-nwse-resize" onPointerDown={start(true)} onPointerMove={move} onPointerUp={end} />
+        <div className="bg-marker absolute right-0 bottom-0 size-2.5 cursor-nwse-resize" onPointerDown={start(true)} onPointerMove={move} onPointerUp={end} />
       )}
     </div>
   )

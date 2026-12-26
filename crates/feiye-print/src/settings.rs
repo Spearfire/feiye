@@ -124,6 +124,9 @@ pub enum LayoutKind {
         cols: u32,
         #[serde(default = "one")]
         rows: u32,
+        /// Rows and columns may swap when the pages then need no turning.
+        #[serde(default)]
+        either_way: bool,
         #[serde(default)]
         order: Order,
         #[serde(default)]

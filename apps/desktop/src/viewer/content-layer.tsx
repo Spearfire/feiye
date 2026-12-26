@@ -6,6 +6,7 @@ import { call } from "@/lib/host"
 import { patchTab, set, type Tab } from "@/lib/store"
 import type { ContentObject, Point } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { replacePicture } from "./page-menu"
 
 /** Outlines existing text lines and pictures so they can be edited, moved or removed. */
 export function ContentLayer({ tab, page, t }: { tab: Tab; page: number; t: PageTransform }) {
@@ -38,14 +39,16 @@ export function ContentLayer({ tab, page, t }: { tab: Tab; page: number; t: Page
           key={o.id}
           data-interactive
           data-content={o.kind}
+          data-content-item={JSON.stringify(o)}
           title={o.editable ? undefined : (o.reason ?? "This item cannot be edited.")}
           className={cn(
             "absolute rounded-[2px] border border-dashed",
-            o.editable ? "border-primary/60 hover:bg-primary/10 cursor-move" : "border-muted-foreground/40 cursor-not-allowed",
-            chosen && "border-primary bg-primary/10 border-solid",
+            o.editable ? "border-marker/60 hover:bg-marker/10 cursor-move" : "border-black/30 cursor-not-allowed",
+            chosen && "border-marker bg-marker/10 border-solid",
           )}
           style={{ ...b, left: b.left + (mine ? drag.to[0] - drag.from[0] : 0), top: b.top + (mine ? drag.to[1] - drag.from[1] : 0) }}
           onPointerDown={(e) => {
+            if (e.button !== 0) return
             e.stopPropagation()
             if (!o.editable) return void toast.info(o.reason ?? "This item cannot be edited.")
             patchTab(tab.id, { selected: [`content:${page}:${o.id}`] })
@@ -54,7 +57,11 @@ export function ContentLayer({ tab, page, t }: { tab: Tab; page: number; t: Page
           }}
           onPointerMove={(e) => mine && setDrag({ ...drag, to: [e.clientX, e.clientY] })}
           onPointerUp={() => void drop(o)}
-          onDoubleClick={() => o.kind === "text" && o.editable && set({ editing: { page, content: JSON.stringify(o) } })}
+          onDoubleClick={() => {
+            if (!o.editable) return
+            if (o.kind === "text") set({ editing: { page, content: JSON.stringify(o) } })
+            else void replacePicture(page, o.id)
+          }}
         />
       )
     })

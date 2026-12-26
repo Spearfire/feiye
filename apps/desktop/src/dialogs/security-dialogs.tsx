@@ -16,6 +16,13 @@ import { addSignature, loadSignatures, trimmed, type SavedSignature } from "@/to
 import { close, Modal, Radios } from "./modal"
 import { useProtection, type Permissions } from "./protection"
 
+/** True when the document will be saved without protection. */
+export async function removeProtection() {
+  const ok = (await change("security.remove")) !== undefined
+  if (ok) toast.success("Protection is removed when you save")
+  return ok
+}
+
 interface Security {
   protected: boolean; has_open_password: boolean; has_owner_password: boolean; algorithm: string | null; permissions: Permissions
 }
@@ -25,16 +32,16 @@ export function ProtectDialog({ tab }: { tab: Tab }) {
   useEffect(() => void attempt(async () => {
     const s = await call<Security>("security.get", { doc: tab.id })
     setNow(s)
-    if (s.protected) form.load(s.permissions, s.has_owner_password)
+    if (s.protected) form.load(s.permissions, s.has_owner_password, s.has_open_password)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [tab.id])
   return (
     <Modal title="Password protection" width={480} action="Protect" disabled={!form.ok} onAction={async () => {
-      if (await change("security.set", form.value).then(() => true)) {
+      if ((await change("security.set", form.value)) !== undefined) {
         close()
         toast.success("Protection is applied when you save")
       }
-    }} extra={now?.protected && <Button type="button" variant="outline" onClick={() => void change("security.remove").then(() => (close(), toast.success("Protection is removed when you save")))}>Remove protection</Button>}>
+    }} extra={now?.protected && <Button type="button" variant="outline" onClick={() => void removeProtection().then((ok) => ok && close())}>Remove protection</Button>}>
       {form.ui}
     </Modal>
   )
@@ -69,7 +76,8 @@ export function SanitizeDialog({ tab }: { tab: Tab }) {
     const all = await call<{ id: string; label: string; count: number; detail: string }[]>("sanitize.inspect", { doc: tab.id })
     const list = all.filter((i) => i.count)
     setFound(list)
-    setOn(list.map((i) => i.id))
+    // What people can see is only removed when asked for.
+    setOn(list.map((i) => i.id).filter((id) => !["comments", "form_data", "links", "bookmarks", "signatures", "hidden_text"].includes(id)))
   }), [tab.id])
   return (
     <Modal title="Hidden information" width={480} note={found?.length ? "Choose what to remove. Old versions of the content stored in the file go too." : undefined} action="Remove" disabled={!on.length} danger onAction={async () => {
@@ -133,13 +141,14 @@ export function SignPadDialog() {
   }
   const typed = () => {
     const c = document.createElement("canvas")
-    c.width = 2400
-    c.height = 420
     const g = c.getContext("2d")!
+    g.font = `200px ${FONTS[font]}`
+    c.width = Math.ceil(g.measureText(text).width) + 240
+    c.height = 420
     g.font = `200px ${FONTS[font]}`
     g.fillStyle = ink
     g.textBaseline = "middle"
-    g.fillText(text, 60, 210)
+    g.fillText(text, 120, 210)
     return trimmed(c)
   }
   const choose = async (file?: File) => {
@@ -242,7 +251,7 @@ export function SignDialog({ tab, page, rect, field, certify }: { tab: Tab; page
   }
   return (
     <Modal title={level === "0" ? "Sign with a certificate" : "Certify with a certificate"} width={520} action="Sign" disabled={!one || (one.source === "file" && !password)} onAction={go}
-      extra={<Button type="button" variant="outline" onClick={() => setMaking(true)}><Plus />Add certificate</Button>}>
+      extra={!!list?.length && <Button type="button" variant="outline" onClick={() => setMaking(true)}><Plus />Add certificate</Button>}>
       {list?.length === 0 && (
         <div className="grid justify-items-center gap-3 py-4 text-center"><BadgeCheck className="text-muted-foreground size-8" /><p className="text-muted-foreground max-w-80 text-xs/relaxed text-pretty">You need a certificate to sign. Use one you were given, or make your own.</p><Button type="button" onClick={() => setMaking(true)}><FilePlus2 />Add certificate</Button></div>
       )}

@@ -21,13 +21,25 @@ struct Add {
 #[derive(Deserialize)]
 struct Update {
     doc: u32,
-    id: String,
+    #[serde(default)]
+    id: Option<String>,
+    /// Several comments changed as one step.
+    #[serde(default)]
+    ids: Vec<String>,
     patch: Props,
 }
 #[derive(Deserialize)]
 struct Move {
     doc: u32,
     ids: Vec<String>,
+    dx: f64,
+    dy: f64,
+}
+#[derive(Deserialize)]
+struct Duplicate {
+    doc: u32,
+    ids: Vec<String>,
+    page: usize,
     dx: f64,
     dy: f64,
 }
@@ -99,10 +111,16 @@ pub fn register(r: &mut Registry) {
         app.session(a.doc)?.edit(Permission::Annotate, label, |tx| annot::add(tx, a.annots))
     });
     r.json("annot.update", |app, a: Update| {
-        app.session(a.doc)?.edit(Permission::Annotate, "Change comment", |tx| annot::update(tx, &a.id, a.patch))
+        app.session(a.doc)?.edit(Permission::Annotate, "Change comment", |tx| {
+            let each = |id: &String| annot::update(tx, id, a.patch.clone());
+            a.ids.iter().chain(&a.id).map(each).collect::<Result<Vec<_>>>()
+        })
     });
     r.json("annot.move", |app, a: Move| {
         app.session(a.doc)?.edit(Permission::Annotate, "Move comment", |tx| annot::shift(tx, &a.ids, a.dx, a.dy))
+    });
+    r.json("annot.duplicate", |app, a: Duplicate| {
+        app.session(a.doc)?.edit(Permission::Annotate, "Paste comment", |tx| annot::duplicate(tx, &a.ids, a.page, a.dx, a.dy))
     });
     r.json("annot.delete", |app, a: Ids| {
         app.session(a.doc)?.edit(Permission::Annotate, "Delete comment", |tx| annot::delete(tx, &a.ids))

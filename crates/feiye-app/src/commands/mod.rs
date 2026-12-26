@@ -9,6 +9,7 @@ mod edit;
 mod security;
 mod convert;
 mod print;
+mod recovery;
 mod view;
 
 pub(crate) fn register(r: &mut Registry) {
@@ -18,6 +19,7 @@ pub(crate) fn register(r: &mut Registry) {
     edit::register(r);
     security::register(r);
     convert::register(r);
+    recovery::register(r);
     print::register(r);
     view::register(r);
 }

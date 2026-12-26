@@ -144,9 +144,14 @@ impl Maker<'_> {
     /// The sheet in the orientations the settings allow, portrait first.
     fn sheets(&self, paper: &Paper) -> Result<Vec<Sheet>> {
         match self.s.orientation {
-            Orientation::Auto => Ok(vec![self.sheet(paper, false)?, self.sheet(paper, true)?]),
+            Orientation::Auto => self.either_way(paper),
             o => Ok(vec![self.sheet(paper, o == Orientation::Landscape)?]),
         }
+    }
+
+    /// Portrait and landscape, whatever the settings say: paper made to measure has no choice.
+    fn either_way(&self, paper: &Paper) -> Result<Vec<Sheet>> {
+        Ok(vec![self.sheet(paper, false)?, self.sheet(paper, true)?])
     }
 }
 
@@ -216,7 +221,10 @@ pub fn plan(s: &PrintSettings, cx: &Context) -> Result<Plan> {
             // Tiles are glued side by side; nothing may go on the back.
             (m.poster(&pages, &p)?, Duplex::Off)
         }
-        LayoutKind::Multiple { cols, rows, order, border, gap } => (m.multiple(&pages, (*cols, *rows), *order, *border, *gap)?, s.duplex),
+        LayoutKind::Multiple { cols, rows, either_way, order, border, gap } => {
+            let grids = if *either_way && cols != rows { vec![(*cols, *rows), (*rows, *cols)] } else { vec![(*cols, *rows)] };
+            (m.multiple(&pages, &grids, *order, *border, *gap)?, s.duplex)
+        },
         LayoutKind::Booklet { subset, binding, from, to } => m.booklet(&pages, *subset, *binding, (*from, *to))?,
     };
     if sides.is_empty() {

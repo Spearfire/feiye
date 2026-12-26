@@ -200,12 +200,31 @@ fn images(app: &Arc<App>, a: Images) -> Result<Vec<PathBuf>> {
     feiye_convert::export_images(&view, &a.dir, &pages, &o, &track(app, &a.job))
 }
 
+/// A copy with only some of the pages, and nothing left of the others.
+fn subset(doc: &Document, pages: &[usize]) -> Result<Document> {
+    let mut part = feiye_edit::newdoc::extract(&feiye_edit::Source::new(doc), pages)?.doc()?.clone();
+    part.version = doc.version.clone();
+    Ok(part)
+}
+
 fn file(app: &Arc<App>, a: File) -> Result<Vec<PathBuf>> {
     let s = app.session(a.doc)?;
     // A PDF copy leaves without its protection, which is the owner's decision.
     s.require(if a.format.is_pdf_copy() { Permission::Owner } else { Permission::Copy })?;
-    let (doc, view) = snapshot(&s)?;
-    let pages = chosen(a.pages, view.page_count())?;
+    let (mut doc, mut view) = snapshot(&s)?;
+    let mut pages = chosen(a.pages, view.page_count())?;
+    if a.format.is_pdf_copy() {
+        if pages.len() < view.page_count() {
+            doc = subset(&doc, &pages)?;
+            pages = (0..pages.len()).collect();
+        }
+    } else if a.format != Format::PdfImage && doc.catalog().is_ok_and(|c| c.has(b"AcroForm")) {
+        // Answers live in the fields, not on the page the text is read from.
+        let mut scratch = WorkingDoc::open(s.work(|w| Ok(w.bytes()))?.to_vec(), None)?;
+        scratch.edit("Flatten form", |tx| feiye_forms::flatten(tx, None).map(|_| ()))?;
+        doc = scratch.doc()?.clone();
+        view = Arc::new(app.engine.open(scratch.bytes(), None)?);
+    }
     let name = base_name(&s);
     let source = export::Source { engine: &app.engine, view: &view, doc: &doc, name: &name };
     let options = a.options.unwrap_or_default();
@@ -247,7 +266,8 @@ fn pdf(app: &Arc<App>, a: Pdf) -> Result<Vec<PathBuf>> {
         out = scratch.export(feiye_doc::SaveStyle::Compact)?;
     }
     if !all {
-        feiye_convert::keep_pages(&mut doc, &pages)?;
+        // Also drops the bookmarks, fields and attachments of the pages left out.
+        doc = subset(&doc, &pages)?;
     }
     if a.reduce {
         out = optimize::run(&app.engine, doc.clone(), &optimize::Settings::from(optimize::Preset::default()), &progress)?;

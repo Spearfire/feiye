@@ -2,9 +2,11 @@
  * Every command the interface offers, once. Menus, the command palette, tooltips and
  * keyboard shortcuts are all generated from this table.
  */
-import { copySelection, goTo, selectAll, travel, turnPage, viewer, zoomStep, zoomTo } from "@/viewer/api"
-import { adopt, change, checkForUpdate, closeTabs, confirm, openFiles, save, setPrefs, undo } from "./docs"
+import { copySelection, endEditing, goTo, selectAll, travel, turnPage, viewer, zoomStep, zoomTo } from "@/viewer/api"
+import { canCopyItems, canPasteItems, copyItems, duplicateItems, nudgeItems, pasteItems } from "./clipboard"
+import { adopt, change, checkForUpdate, closeTabs, confirm, openFiles, save, setPrefs, settle, undo } from "./docs"
 import { call, host } from "./host"
+import { addBookmark, deletePages, duplicatePages, rotatePages } from "./pages"
 import { startSearch, stepHit } from "./search"
 import { activeTab, get, patchTab, patchView, set, type DialogState, type LeftPanel, type PageMode, type RightPanel, type Tool } from "./store"
 import type { DocState } from "./types"
@@ -21,18 +23,21 @@ export interface Action {
   always?: boolean
   enabled?: () => boolean
   checked?: () => boolean
+  /** Other names people look for in the command search. */
+  words?: string
   /** Starts a new group in its menu. */
   divide?: boolean
   run: () => unknown
 }
 
-export const openDialog = (dialog: DialogState) => set({ dialog })
+export async function openDialog(dialog: DialogState) {
+  await settle()
+  set({ dialog })
+}
 export const toggleLeft = (p: LeftPanel) => setPrefs({ left: get().prefs.left === p ? null : p })
 export function toggleRight(p: RightPanel) {
   const right = get().prefs.right === p ? null : p
   setPrefs({ right })
-  const t = activeTab()
-  if (t) patchTab(t.id, { organize: right === "pages" })
   set({ tool: "select", pending: null, editing: null })
 }
 export const pickTool = (tool: Tool) => set((s) => ({ tool: s.tool === tool && tool !== "select" ? "select" : tool, editing: null }))
@@ -63,8 +68,8 @@ const mode = (id: string, label: string, m: PageMode): Action => ({
     setPrefs({ mode: m })
   },
 })
-const tool = (t: Tool, label: string, letter?: string): Action => ({
-  id: `tool.${t}`, label, group: "Tools", letter, checked: () => get().tool === t, run: () => pickTool(t),
+const tool = (t: Tool, label: string, letter?: string, words?: string): Action => ({
+  id: `tool.${t}`, label, group: "Tools", letter, words, checked: () => get().tool === t, run: () => pickTool(t),
 })
 const left = (p: LeftPanel, label: string): Action => ({
   id: `panel.${p}`, label, group: "View", checked: () => get().prefs.left === p, run: () => toggleLeft(p),
@@ -79,11 +84,11 @@ const dialog = (id: string, label: string, d: DialogState, group: Action["group"
 export const actions: Action[] = [
   { id: "file.open", label: "Open…", group: "File", keys: ["Ctrl+O"], always: true, run: () => openFiles() },
   { id: "file.new", label: "New blank document", group: "File", keys: ["Ctrl+N"], always: true, run: () => adopt(call<DocState>("doc.new", { width: 595.28, height: 841.89 })) },
-  dialog("file.merge", "Combine files…", { kind: "merge" }, "File", { always: true }),
+  dialog("file.merge", "Combine files…", { kind: "merge" }, "File", { always: true, words: "merge join binder" }),
   { id: "file.save", label: "Save", group: "File", keys: ["Ctrl+S"], run: () => save() },
   { id: "file.save_as", label: "Save as…", group: "File", keys: ["Ctrl+Shift+S"], run: () => save(get().active, true) },
-  dialog("file.export", "Export…", { kind: "export" }, "File", { keys: ["Ctrl+E"] }),
-  dialog("file.optimize", "Reduce file size…", { kind: "optimize" }, "File"),
+  dialog("file.export", "Export…", { kind: "export" }, "File", { keys: ["Ctrl+E"], words: "convert word docx jpeg png tables csv save as other" }),
+  dialog("file.optimize", "Reduce file size…", { kind: "optimize" }, "File", { words: "compress smaller optimize" }),
   dialog("file.print", "Print…", { kind: "print" }, "File", { keys: ["Ctrl+P"] }),
   dialog("file.properties", "Document properties…", { kind: "properties" }, "File", { keys: ["Ctrl+D"] }),
   {
@@ -91,16 +96,18 @@ export const actions: Action[] = [
     run: () => call("platform.reveal", { path: activeTab()!.doc.path }),
   },
   {
-    id: "file.revert", label: "Undo all changes", group: "File", enabled: () => !!activeTab()?.doc.undo,
+    id: "file.revert", label: "Revert to opened version", group: "File", enabled: () => !!activeTab()?.doc.undo,
     run: async () => {
-      if (await confirm("Undo all changes?", "The document goes back to how it was when you opened it.", "Undo all", true)) await change("doc.revert")
+      if (await confirm("Revert to opened version?", "All changes since you opened the document are undone.", "Revert", true)) await change("doc.revert")
     },
   },
   { id: "file.close", label: "Close", group: "File", keys: ["Ctrl+W", "Ctrl+F4"], run: () => closeTabs([get().active!]) },
 
   { id: "edit.undo", label: "Undo", group: "Edit", keys: ["Ctrl+Z"], enabled: () => !!activeTab()?.doc.undo, run: () => undo() },
   { id: "edit.redo", label: "Redo", group: "Edit", keys: ["Ctrl+Y", "Ctrl+Shift+Z"], enabled: () => !!activeTab()?.doc.redo, run: () => undo(true) },
-  { id: "edit.copy", label: "Copy text", group: "Edit", keys: ["Ctrl+C"], enabled: () => !!activeTab()?.selection, run: copySelection },
+  { id: "edit.copy", label: "Copy", group: "Edit", keys: ["Ctrl+C"], enabled: () => !!activeTab()?.selection || canCopyItems(), run: () => (canCopyItems() ? copyItems() : copySelection()) },
+  { id: "edit.paste", label: "Paste", group: "Edit", keys: ["Ctrl+V"], enabled: canPasteItems, run: () => pasteItems() },
+  { id: "edit.duplicate", label: "Duplicate", group: "Edit", keys: ["Ctrl+Shift+V"], enabled: canCopyItems, run: duplicateItems },
   { id: "edit.select_all", label: "Select all text", group: "Edit", keys: ["Ctrl+A"], run: selectAll },
   { id: "edit.delete", label: "Delete selected item", group: "Edit", keys: ["Delete", "Backspace"], enabled: () => !!activeTab()?.selected.length, run: deleteSelected },
   {
@@ -116,8 +123,15 @@ export const actions: Action[] = [
 
   { id: "view.zoom_in", label: "Zoom in", group: "View", keys: ["Ctrl+=", "Ctrl++"], run: () => zoomStep(1) },
   { id: "view.zoom_out", label: "Zoom out", group: "View", keys: ["Ctrl+-"], run: () => zoomStep(-1) },
+  dialog("view.zoom_to", "Zoom to…", { kind: "zoom" }, "View", { keys: ["Ctrl+M"], words: "percent scale magnify" }),
   { id: "view.actual", label: "Actual size", group: "View", keys: ["Ctrl+1"], run: () => zoomTo(1) },
-  { id: "view.fit_page", label: "Fit page", group: "View", keys: ["Ctrl+0"], checked: () => activeTab()?.view.fit === "page", run: () => (patchView({ fit: "page" }), setPrefs({ fit: "page" })) },
+  { id: "view.fit_page", label: "Fit page", group: "View", keys: ["Ctrl+0"], checked: () => activeTab()?.view.fit === "page", run: () => {
+    patchView({ fit: "page" })
+    setPrefs({ fit: "page" })
+    // While scrolling, show the whole of one page rather than parts of two.
+    const v = activeTab()!.view
+    if (v.mode === "continuous" || v.mode === "double-continuous") goTo(v.page, null, false)
+  } },
   { id: "view.fit_width", label: "Fit width", group: "View", keys: ["Ctrl+2"], checked: () => activeTab()?.view.fit === "width", run: () => (patchView({ fit: "width" }), setPrefs({ fit: "width" })) },
   mode("view.single", "Single page", "single"),
   mode("view.continuous", "Scrolling", "continuous"),
@@ -129,6 +143,7 @@ export const actions: Action[] = [
   { id: "view.read", label: "Read mode", group: "View", keys: ["Ctrl+H"], checked: () => get().reading, run: () => set((s) => ({ reading: !s.reading })) },
   { id: "view.fullscreen", label: "Full screen", group: "View", keys: ["F11", "Ctrl+L"], checked: () => get().fullscreen, run: () => setFullscreen(!get().fullscreen) },
   { id: "view.annots", label: "Hide comments and fields", group: "View", checked: () => get().prefs.hide_annots, run: () => setPrefs({ hide_annots: !get().prefs.hide_annots }) },
+  { id: "view.side", label: "Side panel", group: "View", keys: ["F4"], checked: () => !!get().prefs.left, run: () => toggleLeft(get().prefs.left ?? "pages") },
   left("pages", "Page thumbnails"),
   left("outline", "Bookmarks"),
   left("search", "Search"),
@@ -159,7 +174,13 @@ export const actions: Action[] = [
   right("protect", "Protect and certify"),
   right("export", "Convert"),
   right("compare", "Compare documents"),
-  tool("highlight", "Highlight", "u"),
+  tool("edit-content", "Edit text and pictures", undefined, "change replace fix typo move image"),
+  tool("add-text", "Add text to the page", undefined, "insert write"),
+  tool("link", "Add a link", undefined, "hyperlink url web address"),
+  tool("distance", "Measure distance", undefined, "ruler length dimension"),
+  tool("perimeter", "Measure perimeter", undefined, "ruler length"),
+  tool("area", "Measure area", undefined, "ruler surface square"),
+  tool("highlight", "Highlight", "u", "mark yellow"),
   tool("underline", "Underline"),
   tool("strikeout", "Strike through", "k"),
   tool("squiggly", "Squiggly underline"),
@@ -167,7 +188,7 @@ export const actions: Action[] = [
   tool("textbox", "Text box", "x"),
   tool("callout", "Callout"),
   tool("typewriter", "Type text", "t"),
-  tool("ink", "Pencil", "d"),
+  tool("ink", "Pencil", "d", "draw freehand pen sketch"),
   tool("eraser", "Eraser", "e"),
   tool("line", "Line", "l"),
   tool("arrow", "Arrow", "a"),
@@ -176,22 +197,33 @@ export const actions: Action[] = [
   tool("polygon", "Polygon"),
   tool("polyline", "Connected lines"),
   tool("cloud", "Cloud"),
-  tool("redact", "Mark for redaction", "y"),
+  tool("redact", "Mark for redaction", "y", "black out censor"),
+  tool("blur", "Blur an area", undefined, "hide soften"),
+  tool("pixelate", "Pixelate an area", undefined, "mosaic hide censor"),
+  { id: "tool.sign_pad", label: "Create a signature or initials…", group: "Tools", words: "autograph draw sign", run: () => openDialog({ kind: "sign-pad" }) },
 
   dialog("doc.header_footer", "Header and footer…", { kind: "decor", what: "header_footer" }),
   dialog("doc.watermark", "Watermark…", { kind: "decor", what: "watermark" }),
   dialog("doc.background", "Background…", { kind: "decor", what: "background" }),
   dialog("doc.bates", "Bates numbering…", { kind: "decor", what: "bates" }),
-  dialog("doc.labels", "Page labels…", { kind: "labels" }),
+  dialog("doc.labels", "Page labels…", { kind: "labels" }, "Document", { words: "numbering roman" }),
+  { id: "doc.bookmark", label: "Add a bookmark", group: "Document", keys: ["Ctrl+B"], words: "outline", run: () => addBookmark() },
+  { id: "doc.rotate_pages", label: "Rotate pages right", group: "Document", keys: ["Ctrl+Shift+R"], words: "turn", run: () => rotatePages(90) },
+  { id: "doc.duplicate_pages", label: "Duplicate pages", group: "Document", run: () => duplicatePages() },
+  { id: "doc.delete_pages", label: "Delete pages", group: "Document", keys: ["Ctrl+Shift+D"], words: "remove", enabled: () => (activeTab()?.doc.page_count ?? 0) > 1, run: () => deletePages() },
+  dialog("doc.crop", "Crop pages…", { kind: "crop" }, "Document", { words: "trim margins" }),
+  dialog("doc.resize", "Change page size…", { kind: "resize" }, "Document", { words: "resize scale a4 letter paper" }),
+  dialog("doc.replace", "Replace pages…", { kind: "replace" }, "Document", { words: "swap" }),
   dialog("doc.insert", "Insert pages…", { kind: "insert" }, "Document", { keys: ["Ctrl+Shift+I"] }),
-  dialog("doc.extract", "Extract or split pages…", { kind: "extract" }),
-  dialog("doc.protect", "Password protection…", { kind: "protect" }),
+  dialog("doc.extract", "Extract pages…", { kind: "extract" }, "Document", { words: "save some pages" }),
+  dialog("doc.split", "Split document…", { kind: "extract", split: true }, "Document", { words: "divide separate" }),
+  dialog("doc.protect", "Password protection…", { kind: "protect" }, "Document", { words: "encrypt lock security permissions" }),
   dialog("doc.export_protected", "Export a protected copy…", { kind: "export", format: "pdf", protect: true }),
   { id: "doc.signature_field", label: "Add a signature field", group: "Document", run: () => pickTool("field-signature") },
   dialog("doc.timestamp", "Add a timestamp…", { kind: "timestamp" }),
   dialog("doc.sign", "Sign with a certificate…", { kind: "sign" }),
   dialog("doc.sanitize", "Remove hidden information…", { kind: "sanitize" }),
-  dialog("doc.ocr", "Recognize text (OCR)…", { kind: "ocr" }),
+  dialog("doc.ocr", "Recognize text (OCR)…", { kind: "ocr" }, "Document", { words: "scan searchable" }),
   {
     id: "doc.flatten", label: "Flatten comments and fields", group: "Document",
     run: async () => {
@@ -205,7 +237,7 @@ export const actions: Action[] = [
   dialog("help.about", "About Feiye", { kind: "about" }, "Help", { always: true }),
 ]
 for (const id of [
-  "file.save", "file.print", "file.properties", "file.close", "edit.copy", "edit.find", "edit.settings", "view.actual", "view.single", "view.cover", "view.read",
+  "doc.bookmark", "doc.rotate_pages", "doc.insert", "edit.delete", "file.save", "file.print", "file.properties", "file.close", "edit.copy", "edit.find", "edit.settings", "view.actual", "view.single", "view.cover", "view.read",
   "panel.pages", "go.first", "go.back", "doc.labels", "doc.protect", "doc.ocr", "help.update",
 ]) {
   const a = actions.find((a) => a.id === id)
@@ -237,7 +269,7 @@ export function installShortcuts() {
     const el = e.target as HTMLElement
     const typing = el.matches("input, textarea, select, [contenteditable]")
     const c = chord(e)
-    if (get().dialog || el.closest("[role=menu], [role=dialog], [role=listbox]")) {
+    if (get().dialog || get().ask || el.closest("[role=menu], [role=dialog], [role=listbox]:not([data-shortcuts])")) {
       if (/^(Ctrl\+(P|F|S|O|R|G)|F3|F5)$/.test(c)) e.preventDefault()
       return
     }
@@ -254,11 +286,12 @@ export function installShortcuts() {
       e.preventDefault()
       const { tabs, active } = get()
       const i = tabs.findIndex((t) => t.id === active)
+      endEditing()
       if (tabs.length > 1) set({ active: tabs[(i + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length].id })
       return
     }
     // Never let the web view reload, print or search on its own.
-    if (/^(Ctrl\+(R|P|F|G|S|O|N|D|H|L|J|U)|F5|F3|F7)$/.test(c)) e.preventDefault()
+    if (/^(Ctrl\+(R|P|F|G|S|O|N|D|H|L|J|U|B|M|E|K)|Ctrl\+Shift\+(R|I|D)|F5|F3|F7)$/.test(c)) e.preventDefault()
     const a = keymap.get(c)
     if (a) {
       const editing = /^(Ctrl\+(C|A|Z|Y|X|V)|Delete|Backspace|Home|End|Ctrl\+Arrow.*|Ctrl\+Shift\+Z)$/.test(c)
@@ -267,15 +300,22 @@ export function installShortcuts() {
       return runAction(a.id)
     }
     if (typing) return
+    const step = e.shiftKey ? 10 : 1
+    const nudge = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key]
+    if (nudge && !e.ctrlKey && !e.altKey && !el.closest("[data-panel], [data-bar]") && nudgeItems(nudge[0], nudge[1])) return e.preventDefault()
+    // Focused controls keep the keys they understand.
+    if (e.key === " " && el.closest("button, a, [role=button], [role=checkbox], [role=radio]")) return
+    if (e.key.startsWith("Arrow") && el.closest("[role=tab], [role=radio], [role=slider], [role=toolbar] [role=radiogroup]")) return
     const v = viewer()
     const view = activeTab()?.view
     if (v && view && !e.ctrlKey && !e.altKey) {
       const paged = view.mode === "single" || view.mode === "double"
       const h = v.size().height
+      const leaf = (dir: 1 | -1) => (paged && v.atEdge(dir) ? turnPage(dir, true) : v.scrollBy(0, dir * h * 0.9))
       const act: Record<string, () => void> = {
-        PageDown: () => (paged && view.fit === "page" ? turnPage(1) : v.scrollBy(0, h * 0.9)),
-        PageUp: () => (paged && view.fit === "page" ? turnPage(-1) : v.scrollBy(0, -h * 0.9)),
-        " ": () => (paged && view.fit === "page" ? turnPage(e.shiftKey ? -1 : 1) : v.scrollBy(0, e.shiftKey ? -h * 0.9 : h * 0.9)),
+        PageDown: () => leaf(1),
+        PageUp: () => leaf(-1),
+        " ": () => leaf(e.shiftKey ? -1 : 1),
         ArrowDown: () => v.scrollBy(0, 60),
         ArrowUp: () => v.scrollBy(0, -60),
         ArrowRight: () => (paged ? turnPage(1) : v.scrollBy(60, 0)),

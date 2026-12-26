@@ -132,6 +132,16 @@ pub fn walk_tree<'a>(doc: &'a Document, root: &'a Dictionary, leaf: &str, f: &mu
     go(doc, root, leaf, 0, f)
 }
 
+/// What a certifying signature still allows: 1 nothing, 2 filling in and signing, 3 comments too.
+pub fn certified_level(doc: &Document) -> Option<i64> {
+    let sig = dict(doc, dict(doc, doc.catalog().ok()?, "Perms")?, "DocMDP")?;
+    let level = array(doc, sig, "Reference").and_then(|refs| {
+        let params = refs.iter().find_map(|r| dict(doc, as_dict(resolve(doc, r))?, "TransformParams"))?;
+        int(doc, params, "P")
+    });
+    Some(level.unwrap_or(2))
+}
+
 /// Whether the file holds at least one filled signature (then only incremental saves are safe).
 pub fn is_signed(doc: &Document) -> bool {
     let signature = |d: &Dictionary| d.has(b"ByteRange") && d.has(b"Contents");

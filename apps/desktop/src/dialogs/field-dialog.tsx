@@ -6,7 +6,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { change } from "@/lib/docs"
 import type { Tab } from "@/lib/store"
 import type { Field } from "@/lib/types"
-import { close, Labelled, Modal } from "./modal"
+import { closeIf, Labelled, Modal } from "./modal"
 
 type Format = { type: string; [k: string]: any }
 const DATES = ["yyyy-mm-dd", "dd/mm/yyyy", "mm/dd/yyyy", "d mmm yyyy", "mmmm d, yyyy", "dd.mm.yyyy"]
@@ -32,9 +32,18 @@ export function FieldDialog({ tab, id }: { tab: Tab; id: string }) {
   const calc = !f.calculate ? "none" : "op" in f.calculate ? f.calculate.op : "expr"
   const numbers = tab.fields?.filter((x) => x.kind === "text" && x.name !== field.name).map((x) => x.name) ?? []
   const chosen = f.calculate && "op" in f.calculate ? f.calculate.fields : []
+  /** Buttons of one group need different values, or choosing one would choose them all. */
+  const distinct = (p: Partial<Field>) => {
+    if (f.kind !== "radio") return p
+    const taken = tab.fields!.filter((x) => x.id !== id && x.name === f.name).map((x) => x.on_value)
+    if (!taken.includes(f.on_value)) return p
+    let n = 2
+    while (taken.includes(`${f.on_value}${n}`)) n++
+    return { ...p, on_value: `${f.on_value}${n}` }
+  }
   return (
-    <Modal title="Field properties" width={520} action="Save" disabled={!Object.keys(p).length} onAction={async () => (await change("form.update", { id, patch: p }), close())}
-      extra={<Button type="button" variant="outline" className="min-w-20" onClick={() => void change("form.delete", { ids: [id] }).then(close)}>Delete</Button>}>
+    <Modal title="Field properties" width={520} action="Save" disabled={!Object.keys(p).length} onAction={async () => closeIf(await change("form.update", { id, patch: distinct(p) }))}
+      extra={<Button type="button" variant="outline" className="min-w-20" onClick={() => void change("form.delete", { ids: [id] }).then(closeIf)}>Delete</Button>}>
       <Tabs defaultValue="general" className="h-96 gap-4">
         <TabsList className={`grid w-full ${text ? "grid-cols-4" : list ? "grid-cols-3" : "grid-cols-2"}`}>
           <TabsTrigger value="general">General</TabsTrigger><TabsTrigger value="look">Appearance</TabsTrigger>
@@ -89,8 +98,8 @@ export function FieldDialog({ tab, id }: { tab: Tab; id: string }) {
             {format?.type === "special" && <Row label="Kind"><Choice label="Kind" value={format.which as string} onChange={(which) => put({ format: { ...format, which } })} options={[["phone", "US phone number"], ["zip", "US ZIP code"], ["zip4", "US ZIP+4"], ["ssn", "US social security"]]} /></Row>}
             {format?.type === "mask" && <><Row label="Pattern"><TextInput aria-label="Pattern" value={format.mask} onChange={(e) => put({ format: { ...format, mask: e.target.value } })} /></Row><p className="text-muted-foreground text-xs">9 is a digit, A a letter, O either, X anything.</p></>}
             {format?.type === "number" && (
-              <Row label="Between"><TextInput aria-label="Lowest" placeholder="Any" value={f.range?.[0] ?? ""} onChange={(e) => put({ range: [e.target.value === "" || Number.isNaN(+e.target.value) ? null : +e.target.value, f.range?.[1] ?? null] })} />
-                <TextInput aria-label="Highest" placeholder="Any" value={f.range?.[1] ?? ""} onChange={(e) => put({ range: [f.range?.[0] ?? null, e.target.value === "" || Number.isNaN(+e.target.value) ? null : +e.target.value] })} /></Row>
+              <Row label="Between"><Limit label="Lowest" value={f.range?.[0]} onChange={(v) => put({ range: [v, f.range?.[1] ?? null] })} />
+                <Limit label="Highest" value={f.range?.[1]} onChange={(v) => put({ range: [f.range?.[0] ?? null, v] })} /></Row>
             )}
           </TabsContent>
         )}
@@ -104,5 +113,19 @@ export function FieldDialog({ tab, id }: { tab: Tab; id: string }) {
         )}
       </Tabs>
     </Modal>
+  )
+}
+
+/** A number that may be left out. Keeps half-typed text such as "-" or "2.". */
+function Limit({ label, value, onChange }: { label: string; value?: number | null; onChange: (v: number | null) => void }) {
+  const [text, setText] = useState(value == null ? "" : String(value))
+  const bad = !!text.trim() && Number.isNaN(+text)
+  return (
+    <TextInput aria-label={label} aria-invalid={bad} placeholder="Any" value={text} onChange={(e) => {
+      const t = e.target.value
+      setText(t)
+      if (!t.trim()) onChange(null)
+      else if (!Number.isNaN(+t)) onChange(+t)
+    }} />
   )
 }

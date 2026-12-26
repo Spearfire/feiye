@@ -13,7 +13,7 @@ impl Maker<'_> {
                 // A real printer needs a paper it knows; a file can have exactly the page's size.
                 let file = self.s.printer == crate::PDF_PRINTER;
                 let own = feiye_platform::paper_by_size(self.cx.papers, size.0, size.1).filter(|_| !file).cloned();
-                self.single(page, &self.sheets(&own.unwrap_or_else(|| custom(size.0, size.1)))?, mode, custom_scale)
+                self.single(page, &self.either_way(&own.unwrap_or_else(|| custom(size.0, size.1)))?, mode, custom_scale)
             } else {
                 self.single(page, &chosen, mode, custom_scale)
             };

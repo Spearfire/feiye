@@ -3,7 +3,8 @@ import { change, setPrefs } from "@/lib/docs"
 import { boundsOf, normRect, type PageTransform } from "@/lib/geometry"
 import { patchTab, set, type Tab } from "@/lib/store"
 import type { Annot, Point, Rect } from "@/lib/types"
-import { cn } from "@/lib/utils"
+import { clamp, cn } from "@/lib/utils"
+import { endEditing } from "./api"
 import { hitShape, pts } from "./shapes"
 
 const RESIZABLE: Annot["kind"][] = ["textbox", "typewriter", "square", "circle", "stamp", "ink", "cloud", "polygon", "area", "callout"]
@@ -16,6 +17,7 @@ type Drag = { kind: "move" | "vertex"; index: number; from: Point; to: Point } |
 export function AnnotLayer({ tab, page, t, interactive }: { tab: Tab; page: number; t: PageTransform; interactive: boolean }) {
   const svg = useRef<SVGSVGElement>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
+  const click = useRef({ id: "", time: 0 })
   const list = tab.annots?.filter((a) => a.page === page && !a.hidden && !a.reply_to) ?? []
   const chosen = list.filter((a) => tab.selected.includes(a.id))
   if (!list.length) return null
@@ -35,8 +37,16 @@ export function AnnotLayer({ tab, page, t, interactive }: { tab: Tab; page: numb
       : tab.selected.includes(a.id)
         ? tab.selected
         : [a.id]
+    endEditing()
     patchTab(tab.id, { selected, selection: null })
-    set({ editing: null })
+    // Dragging captures the pointer, which would swallow the browser's own double click.
+    const again = click.current.id === a.id && performance.now() - click.current.time < 400
+    click.current = { id: again ? "" : a.id, time: performance.now() }
+    if (again && !add) {
+      if (TEXT.includes(a.kind) && a.editable && !a.locked) set({ editing: { page, annot: a.id } })
+      else setPrefs({ left: "comments" })
+      return
+    }
     if (a.locked || !a.editable || FIXED.includes(a.kind)) return
     svg.current!.setPointerCapture(e.pointerId)
     setDrag({ kind: "move", index: 0, from: at(e), to: at(e) })
@@ -65,6 +75,16 @@ export function AnnotLayer({ tab, page, t, interactive }: { tab: Tab; page: numb
     }
     return normRect(t.toUser([l, tp]), t.toUser([r, bt]))
   }
+  /** Keeps what is dragged on its page. */
+  const limited = (d: Drag, to: Point): Point => {
+    if (d.kind !== "move") return [clamp(to[0], 0, t.width), clamp(to[1], 0, t.height)]
+    const boxes = chosen.map((a) => t.box(a.rect))
+    const axis = (i: 0 | 1, lo: number, hi: number, full: number) => (hi - lo > full ? to[i] : clamp(to[i], d.from[i] - lo, d.from[i] + full - hi))
+    return [
+      axis(0, Math.min(...boxes.map((b) => b.left)), Math.max(...boxes.map((b) => b.left + b.width)), t.width),
+      axis(1, Math.min(...boxes.map((b) => b.top)), Math.max(...boxes.map((b) => b.top + b.height)), t.height),
+    ]
+  }
   const finish = async () => {
     const d = drag
     setDrag(null)
@@ -80,13 +100,13 @@ export function AnnotLayer({ tab, page, t, interactive }: { tab: Tab; page: numb
 
   const one = chosen.length === 1 ? chosen[0] : null
   const canEdit = one && one.editable && !one.locked && interactive
-  const handle = "fill-background stroke-primary"
+  const handle = "fill-white stroke-marker"
   return (
     <svg
       ref={svg}
       data-testid="annots"
       className="pointer-events-none absolute inset-0 size-full overflow-visible"
-      onPointerMove={(e) => drag && setDrag({ ...drag, to: at(e) })}
+      onPointerMove={(e) => drag && setDrag({ ...drag, to: limited(drag, at(e)) })}
       onPointerUp={() => void finish()}
       onPointerCancel={() => setDrag(null)}
     >
@@ -100,10 +120,6 @@ export function AnnotLayer({ tab, page, t, interactive }: { tab: Tab; page: numb
               data-kind={a.kind}
               className="cursor-pointer"
               onPointerDown={(e) => select(a, e)}
-              onDoubleClick={() => {
-                if (TEXT.includes(a.kind) && a.editable && !a.locked) set({ editing: { page, annot: a.id } })
-                else setPrefs({ left: "comments" })
-              }}
             >
               {hitShape(a, t, {})}
               {(a.contents || a.author) && <title>{[a.author, a.contents].filter(Boolean).join("\n")}</title>}
@@ -122,7 +138,7 @@ export function AnnotLayer({ tab, page, t, interactive }: { tab: Tab; page: numb
             height={b.height + 6}
             rx={3}
             fill="none"
-            className="stroke-primary"
+            className="stroke-marker"
             strokeWidth={1.25}
             strokeDasharray={drag ? "4 3" : undefined}
           />
@@ -134,7 +150,7 @@ export function AnnotLayer({ tab, page, t, interactive }: { tab: Tab; page: numb
             <polyline
               points={pts(t, one.points.map((p, i) => (i === drag.index ? t.toUser(drag.to) : p)))}
               fill="none"
-              className="stroke-primary"
+              className="stroke-marker"
               strokeDasharray="4 3"
             />
           )}
@@ -149,7 +165,7 @@ export function AnnotLayer({ tab, page, t, interactive }: { tab: Tab; page: numb
       )}
       {canEdit && RESIZABLE.includes(one.kind) && !VERTICES.includes(one.kind) && !drag && (
         <g className="pointer-events-auto" data-interactive>
-          {([[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as [number, number][]).map((h) => {
+          {([[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as [number, number][]).filter((h) => one.kind !== "stamp" || (h[0] && h[1])).map((h) => {
             const b = t.box(one.rect)
             const x = b.left - 3 + ((h[0] + 1) / 2) * (b.width + 6)
             const y = b.top - 3 + ((h[1] + 1) / 2) * (b.height + 6)

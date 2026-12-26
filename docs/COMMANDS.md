@@ -32,8 +32,9 @@ NewAnnot = Annot without id/created/modified/status/editable; everything but pag
   Extra: image_path? | image_data? (base64 PNG/JPEG, alpha kept) for stamp; file_path? for file; overlay_text? for redact.
 annot.list    {doc, page?}                         -> Annot[]   (links, widgets and popups are not listed)
 annot.add     {doc, annots:NewAnnot[]}             -> Annot[]   (one undo step)
-annot.update  {doc, id, patch:Partial<Annot>}      -> Annot     (moving `rect` moves/scales points, quads and strokes)
+annot.update  {doc, id? | ids?, patch:Partial<Annot>} -> Annot[]     (moving `rect` moves/scales points, quads and strokes)
 annot.move    {doc, ids, dx, dy}                   -> Annot[]
+annot.duplicate {doc, ids, page, dx, dy}          -> Annot[]   (copies with their looks, moved by dx, dy)
 annot.delete  {doc, ids}                           (also replies, popups and grouped partners)
 annot.reply   {doc, id, contents, author}          -> Annot
 annot.status  {doc, id, state:"None"|"Accepted"|"Cancelled"|"Completed"|"Rejected", author}
@@ -74,8 +75,9 @@ page.replace {doc,pages,path,password?,from?} page.extract {doc,pages,path,separ
 page.split {doc,dir,prefix?,mode:{every:n}|{max_mb:n}|{bookmarks:true}|{ranges:[a,b][]}} -> string[]
 page.crop {doc,pages?,rect?:Rect|null (null resets),margins?:[top,right,bottom,left]} (margins as displayed)
 page.resize {doc,pages?,width,height,scale_content?}
-page.labels {doc} -> string[] ; page.set_labels {doc,ranges:{from,style:"decimal"|"roman"|"ROMAN"|"alpha"|"ALPHA"|"none",prefix?,start?}[]}
-doc.merge {files:{path,password?,pages?}[],bookmarks?=true} -> State (new unsaved session)
+page.labels {doc} -> string[] ; page.label_ranges {doc} -> the ranges of page.set_labels, or null ; page.set_labels {doc,ranges:{from,style:"decimal"|"roman"|"ROMAN"|"alpha"|"ALPHA"|"none",prefix?,start?}[]}
+doc.merge {files:({path,password?}|{doc})&{pages?}[],bookmarks?=true} -> State (new unsaved session; open documents count as they are on screen)
+doc.probe {path,password?} -> {page_count}
 doc.new {width,height,pages?} -> State
 decor.header_footer {doc,pages?,texts:{tl,tc,tr,bl,bc,br},font?,size?,color?,margins?:[t,r,b,l],start?} tokens {page} {pages} {date} {title} {file} {bates}
 decor.watermark {doc,pages?,text?,image_path?,font?,size? (0=fit),color?,opacity?,angle?,scale?,position?:"center"|"tl"|"tc"|"tr"|"cl"|"cr"|"bl"|"bc"|"br",behind?,tile?}
@@ -100,7 +102,7 @@ content.edit_text {doc,page,id,text,font?,size?,color?} content.move {doc,page,i
 ```
 Permissions = {print:"none"|"low"|"high", change:"none"|"assemble"|"fill"|"comment"|"any", copy:bool, accessibility:bool}
 security.get {doc} -> {protected, has_open_password, has_owner_password, algorithm, permissions, pending:bool}
-security.set {doc, open_password?, owner_password?, permissions, algorithm?:"aes256"|"aes128", encrypt_metadata?=true}  (applied on save)
+security.set {doc, open_password? ("" removes the one the document has; leaving it out then fails), owner_password?, permissions, algorithm?:"aes256"|"aes128", encrypt_metadata?=true}  (applied on save)
 security.remove {doc}
 sign.identities {} -> {id,name,issuer,email,expires,source:"file"|"windows",path?,expired}[]
 sign.create_identity {name,organization?,unit?,email?,country?,path (.p12),password,bits?=2048,years?=5} -> identity
@@ -139,7 +141,7 @@ PrintSettings = {printer,copies=1,collate=true,color:"color"|"gray"|"mono"="colo
   pages?:number[],subset:"all"|"odd"|"even"="all",reverse=false,
   layout:{type:"size",mode:"fit"|"fill"|"actual"|"shrink"|"custom",scale?=100,paper_from_pdf?=false}
        | {type:"poster",scale=100,overlap=0.36 (pt->points: 0.005in),cut_marks=false,labels=false,only_large=false}
-       | {type:"multiple",cols=2,rows=1,order:"horizontal"|"horizontal_reversed"|"vertical"|"vertical_reversed"="horizontal",border=false,gap=0}
+       | {type:"multiple",cols=2,rows=1,either_way=false (rows and columns may swap to keep pages upright),order:"horizontal"|"horizontal_reversed"|"vertical"|"vertical_reversed"="horizontal",border=false,gap=0}
        | {type:"booklet",subset:"both"|"front"|"back"="both",binding:"left"|"right"|"left_tall"|"right_tall"="left",from?,to?},
   paper?:id,custom_paper?:[w,h],orientation:"auto"|"portrait"|"landscape"="auto",auto_rotate=true,center=true,duplex:"off"|"long"|"short"="off",bin?:id,
   content:"document"|"markups"|"stamps"|"forms_only"="markups",as_image=true,dpi=300,output?:path (for "pdf"),job_name?}
@@ -148,4 +150,11 @@ print.preview {doc,settings,side,width} -> bytes (u32 w, u32 h, RGBA)   exactly 
 print.run {doc,settings,job?} -> {sides} ; print.properties {printer,window?} -> bool (opens the driver's own dialog and remembers the result)
 platform.info {} -> {os,version,default_pdf_app:bool,scale?} ; platform.reveal {path} ; platform.open_url {url} (http/https/mailto only)
 platform.set_default_app {} ; ocr.languages {} -> {id,name}[] ; ocr.run {doc,pages?,language?,skip_text_pages?=true,job?} -> {pages} (adds an invisible, searchable text layer)
+```
+
+## recovery (crate feiye-app)
+```
+recovery.write {doc} -> bool   (keeps a copy of unsaved work; removed again by doc.save and doc.close)
+recovery.list {} -> {id,name,path?,time}[]   (left behind by an earlier run)
+recovery.open {id,password?} -> State   recovery.drop {ids}
 ```

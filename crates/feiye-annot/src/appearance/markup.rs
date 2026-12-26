@@ -21,7 +21,8 @@ pub fn draw(kind: Kind, pen: &Pen, quads: &[Quad]) -> Option<Drawing> {
             c.opacity(pen.opacity, Blend::Multiply).fill_color(color);
             for [tl, tr, bl, br] in quads {
                 // Slightly bowed ends, like a real marker.
-                let h = distance(*tl, *bl);
+                // Areas taller than a line keep almost straight ends.
+                let h = distance(*tl, *bl).min(15.0);
                 let along = lerp([0.0; 2], [tr[0] - tl[0], tr[1] - tl[1]], h / 5.0 / distance(*tl, *tr).max(1e-6));
                 let out = |p: Point, s: f64| [p[0] + along[0] * s, p[1] + along[1] * s];
                 pad = pad.max(h / 5.0);

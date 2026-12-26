@@ -86,7 +86,13 @@ impl Session {
     /// Direct access for whole-document operations (rewrite, undo, export).
     /// The display is refreshed if the revision changed.
     pub fn with_work<T>(&self, need: Permission, f: impl FnOnce(&mut WorkingDoc) -> Result<T>) -> Result<T> {
-        check(&self.work.lock(), need)?;
+        {
+            let mut w = self.work.lock();
+            check(&w, need)?;
+            if need == Permission::Annotate && feiye_doc::structure::certified_level(w.doc()?).is_some_and(|l| l < 3) {
+                return Err(Error::NotPermitted("it was certified, and a comment would break the certification".into()));
+            }
+        }
         self.tracked(f)
     }
 

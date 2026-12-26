@@ -10,12 +10,12 @@
  * and every bar has one height. Change sizes here, nowhere else.
  */
 :root {
-  --title: 36px;
-  --tabs: 34px;
-  --tools: 40px;
-  --rail: 44px;
-  --panel: 288px;
-  --status: 28px;
+  --title: 37px;
+  --tabs: 35px;
+  --tools: 41px;
+  --rail: 45px;
+  --panel: 289px;
+  --status: 29px;
 
   /* shadcn/ui, neutral theme, unchanged. */
   --background: oklch(1 0 0);
@@ -84,6 +84,8 @@
 }
 
 @theme inline {
+  /* Outlines and handles on the page. Paper is white in both themes, so this never changes. */
+  --color-marker: oklch(0.546 0.215 262.881);
   --font-sans: "Inter Variable", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -124,6 +126,15 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+    /* Quiet scrollbars that match the theme. */
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--muted-foreground) 45%, transparent) transparent;
+  }
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
   }
   html,
   body,
@@ -142,12 +153,6 @@
   [role="button"]:not(:disabled) {
     cursor: default;
   }
-}
-
-/* Quiet scrollbars that match the theme. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklch, var(--muted-foreground) 45%, transparent) transparent;
 }
 
 /* Reading themes recolour only the paper, never the interface. */

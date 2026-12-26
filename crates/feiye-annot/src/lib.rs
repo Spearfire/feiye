@@ -17,7 +17,7 @@ mod read;
 mod stamps;
 mod summary;
 
-pub use edit::{add, delete, reply, set_status, shift, update};
+pub use edit::{add, delete, duplicate, reply, set_status, shift, update};
 pub use erase::erase;
 pub use exchange::{export, import, Format as ExchangeFormat};
 pub use flatten::flatten;

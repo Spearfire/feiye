@@ -30,8 +30,8 @@ export function Welcome() {
             [Combine, "Combine", () => runAction("file.merge")],
             [FileImage, "From images", fromImages],
             [FilePlus2, "Blank page", () => runAction("file.new")],
-          ] as const).map(([Icon, label, run], i) => (
-            <Button key={label} variant={i ? "outline" : "default"} className="h-16 flex-col gap-2" onClick={() => void run()}>
+          ] as const).map(([Icon, label, run]) => (
+            <Button key={label} variant="outline" className="h-16 flex-col gap-2" onClick={() => void run()}>
               <Icon className="size-4!" />
               {label}
             </Button>
@@ -42,7 +42,7 @@ export function Welcome() {
             <CardHeader>
               <CardTitle>Recent files</CardTitle>
               <CardAction>
-                <Button variant="ghost" size="sm" onClick={() => void attempt(async () => (await call("recent.clear"), set({ recent: await call<RecentFile[]>("recent.list") })))}>Clear</Button>
+                <Button variant="ghost" size="xs" onClick={() => void attempt(async () => (await call("recent.clear"), set({ recent: await call<RecentFile[]>("recent.list") })))}>Clear</Button>
               </CardAction>
             </CardHeader>
             <CardContent>

@@ -103,7 +103,7 @@ pub(crate) fn build(job: &Job, step: &dyn Fn(usize, usize) -> Result<()>) -> Res
                             *forms.entry(item.page).or_insert(f)
                         }
                     };
-                    place(tx, job, &mut c, item, form)?;
+                    place(tx, job, &mut c, item, form, side.size())?;
                 }
                 draw_marks(&mut c, side);
             }
@@ -136,8 +136,13 @@ fn clean_catalog(tx: &mut Tx, job: &Job) -> Result<()> {
     Ok(())
 }
 
-fn place(tx: &mut Tx, job: &Job, c: &mut Canvas, item: &Placed, form: Option<ObjectId>) -> Result<()> {
-    c.save().rect(&item.clip).clip();
+fn place(tx: &mut Tx, job: &Job, c: &mut Canvas, item: &Placed, form: Option<ObjectId>, sheet: (f64, f64)) -> Result<()> {
+    c.save();
+    // Clipping exactly along the edge of the paper leaves a pale line in some readers.
+    let k = &item.clip;
+    if k.x0 > 0.01 || k.y0 > 0.01 || k.x1 < sheet.0 - 0.01 || k.y1 < sheet.1 - 0.01 {
+        c.rect(k).clip();
+    }
     match form {
         Some(id) => {
             c.transform(&item.matrix()).xobject(id);

@@ -1,11 +1,14 @@
 import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, Lock, LockOpen, Trash2 } from "lucide-react"
 import { Choice, ColorPicker, IconButton, NumberInput, Row, Section } from "@/components/parts"
 import { Slider } from "@/components/ui/slider"
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { Button } from "@/components/ui/button"
+import { call } from "@/lib/host"
+import { replacePicture } from "@/viewer/page-menu"
 import { deleteSelected } from "@/lib/actions"
-import { change, setPrefs } from "@/lib/docs"
+import { attempt, change, setPrefs } from "@/lib/docs"
 import { get, styleFor, useStore, type Style, type Tab } from "@/lib/store"
-import type { LineEnd } from "@/lib/types"
+import type { ContentObject, LineEnd } from "@/lib/types"
 import { KIND } from "./comments"
 
 const TEXT = ["textbox", "callout", "typewriter", "add-text", "date"]
@@ -27,6 +30,10 @@ export function StyleEditor({ tab }: { tab: Tab }) {
   const kind = one?.kind ?? tool
   if (!one && ["select", "hand", "eraser", "snapshot", "zoom"].includes(tool)) return null
 
+  const content = tab.selected.find((s) => s.startsWith("content:"))
+  if (content && tool === "edit-content") return <ContentStyle key={content} tab={tab} id={content} />
+  if (["edit-content", "add-image", "crop", "link"].includes(kind)) return null
+
   const fallback = styleFor(prefs, kind)
   const style: Style = one
     ? {
@@ -38,15 +45,16 @@ export function StyleEditor({ tab }: { tab: Tab }) {
   const apply = async (patch: Partial<Style>) => {
     // The next thing drawn looks like the last thing styled.
     setPrefs({ styles: { ...get().prefs.styles, [kind]: { ...get().prefs.styles[kind], ...patch } } })
-    for (const a of chosen) if (!a.locked && a.editable) await change("annot.update", { id: a.id, patch })
+    const ids = chosen.filter((a) => !a.locked && a.editable).map((a) => a.id)
+    if (ids.length) await change("annot.update", { ids, patch })
   }
   const has = (list: string[]) => list.includes(kind)
   const title = one ? (chosen.length > 1 ? `${chosen.length} items` : KIND[one.kind][0]) : "Appearance"
   return (
     <Section title={title} action={one && (
-      <div className="-mr-1.5 flex">
+      <div className="-mr-2.5 flex">
         <IconButton icon={one.locked ? Lock : LockOpen} label={one.locked ? "Unlock" : "Lock"} onClick={async () => {
-          for (const a of chosen) await change("annot.update", { id: a.id, patch: { locked: !one.locked } })
+          await change("annot.update", { ids: chosen.map((a) => a.id), patch: { locked: !one.locked } })
         }} />
         <IconButton icon={Trash2} label="Delete" keys="Delete" disabled={one.locked} onClick={() => void deleteSelected()} />
       </div>
@@ -78,7 +86,8 @@ export function StyleEditor({ tab }: { tab: Tab }) {
       {has(ENDS) && (["Start", "End"] as const).map((l, i) => (
         <Row key={l} label={l}><Choice label={`Line ${l.toLowerCase()}`} value={style.line_ends[i]} onChange={(v) => void apply({ line_ends: i ? [style.line_ends[0], v] : [v, style.line_ends[1]] })} options={END_NAMES} /></Row>
       ))}
-      {!has(["select", "redact", "note", "file", "caret", "typewriter", "add-text", "date", "check", "cross", "dot"]) && <Opacity value={style.opacity} onChange={(opacity) => void apply({ opacity })} />}
+      {one?.kind === "stamp" && <Row label="Angle"><NumberInput label="Angle" unit="°" min={-360} max={360} step={15} value={one.rotation ?? 0} onChange={(rotation) => void change("annot.update", { ids: [one.id], patch: { rotation } })} /></Row>}
+      {!has(["select", "redact", "note", "file", "caret", "typewriter", "add-text", "edit-content", "add-image", "crop", "link", "date", "check", "cross", "dot"]) && <Opacity value={style.opacity} onChange={(opacity) => void apply({ opacity })} />}
     </Section>
   )
 }
@@ -90,5 +99,36 @@ export function Opacity({ value, onChange, label = "Opacity" }: { value: number;
       <Slider aria-label={label} className="flex-1" min={0.05} max={1} step={0.05} value={[v]} onValueChange={([x]) => setLive(x)} onValueCommit={([x]) => (setLive(null), onChange(x))} />
       <span className="w-9 shrink-0 text-right text-xs tabular-nums">{Math.round(v * 100)}%</span>
     </Row>
+  )
+}
+
+/** Look of text, or the source of a picture, that belongs to the page itself. */
+function ContentStyle({ tab, id }: { tab: Tab; id: string }) {
+  const [o, setO] = useState<ContentObject | null>(null)
+  const [, at, ...rest] = id.split(":")
+  const page = +at
+  const item = rest.join(":")
+  useEffect(() => {
+    let live = true
+    void attempt(() => call<ContentObject[]>("content.objects", { doc: tab.id, page })).then((l) => live && setO(l?.find((x) => x.id === item) ?? null))
+    return () => {
+      live = false
+    }
+  }, [tab.id, tab.doc.revision, page, item])
+  if (!o?.editable) return null
+  if (o.kind !== "text")
+    return <Section title="Picture"><Button variant="outline" onClick={() => void replacePicture(page, o.id)}>Replace picture</Button></Section>
+  const font = o.font ?? { family: "sans", bold: false, italic: false }
+  const apply = (patch: object) => void change("content.edit_text", { page, id: o.id, text: o.text, font, size: o.size, color: o.color, ...patch })
+  return (
+    <Section title="Text">
+      <Row label="Color"><ColorPicker label="Text color" value={o.color ?? "#000000"} onChange={(color) => apply({ color })} /></Row>
+      <Row label="Font"><Choice label="Font" value={font.family} onChange={(family) => apply({ font: { ...font, family } })} options={[["sans", "Sans serif"], ["serif", "Serif"], ["mono", "Monospace"]]} /></Row>
+      <Row label="Size"><NumberInput label="Font size" unit="pt" min={1} max={400} value={o.size ?? 12} onChange={(size) => apply({ size })} /></Row>
+      <Row label="Style">
+        <IconButton icon={Bold} label="Bold" pressed={font.bold} onClick={() => apply({ font: { ...font, bold: !font.bold } })} />
+        <IconButton icon={Italic} label="Italic" pressed={font.italic} onClick={() => apply({ font: { ...font, italic: !font.italic } })} />
+      </Row>
+    </Section>
   )
 }

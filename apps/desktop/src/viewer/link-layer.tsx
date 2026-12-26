@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
+import { openDialog } from "@/lib/actions"
 import { attempt, confirm } from "@/lib/docs"
 import type { PageTransform } from "@/lib/geometry"
 import { call } from "@/lib/host"
 import type { Tab } from "@/lib/store"
 import type { Link, LinkTarget, Rect } from "@/lib/types"
+import { cn } from "@/lib/utils"
 import { goTo, turnPage } from "./api"
 
 const cache = new Map<string, Promise<Link[]>>()
@@ -52,7 +54,7 @@ export async function followTarget(t: LinkTarget) {
   })
 }
 
-export function LinkLayer({ tab, page, t, active }: { tab: Tab; page: number; t: PageTransform; active: boolean }) {
+export function LinkLayer({ tab, page, t, active, editing }: { tab: Tab; page: number; t: PageTransform; active: boolean; editing: boolean }) {
   const [links, setLinks] = useState<Link[]>([])
   useEffect(() => {
     if (!active) return
@@ -67,12 +69,13 @@ export function LinkLayer({ tab, page, t, active }: { tab: Tab; page: number; t:
       key={l.id}
       data-interactive
       data-testid="link"
+      data-link={JSON.stringify(l)}
       title={describeTarget(l.target)}
       aria-label={describeTarget(l.target)}
       tabIndex={-1}
-      className="hover:bg-primary/10 absolute cursor-pointer rounded-[2px]"
+      className={cn("hover:bg-marker/10 absolute cursor-pointer rounded-[2px]", editing && !l.id.startsWith("web-") && "border-marker/60 border border-dashed")}
       style={{ ...t.box(l.rect), cursor: "pointer" }}
-      onClick={() => void followTarget(l.target)}
+      onClick={() => (editing && !l.id.startsWith("web-") ? void openDialog({ kind: "link", page, rect: l.rect, id: l.id }) : void followTarget(l.target))}
     />
   ))
 }

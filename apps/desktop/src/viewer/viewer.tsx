@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { boundsOf } from "@/lib/geometry"
-import { activeTab, get, patchTab, patchView, set, useStore, useTab, type Tab, type Tool } from "@/lib/store"
+import { activeTab, get, patchTab, patchView, useStore, useTab, type Tab, type Tool } from "@/lib/store"
 import type { Rect } from "@/lib/types"
 import { clamp, cn } from "@/lib/utils"
-import { setViewer, turnPage, zoomTo } from "./api"
+import { endEditing, setViewer, turnPage, zoomTo } from "./api"
 import { computeLayout, firstVisible, GAP } from "./layout"
+import { PageMenu } from "./page-menu"
 import { PageView } from "./page-view"
 
 const CROSS: Tool[] = ["hand", "select", "edit-content", "eraser"]
@@ -21,6 +22,9 @@ interface Anchor {
   sx: number
   sy: number
 }
+
+/** Where each open document was left, to the point rather than the page. */
+const places = new Map<number, Anchor>()
 
 export function Viewer() {
   const tab = useTab()
@@ -71,7 +75,8 @@ function ViewerFor({ tab }: { tab: Tab }) {
       if (y >= q.y - GAP && x >= q.x - GAP) p = q
     if (sx == null && (view.mode === "single" || view.mode === "double")) p = layout.pages[0]
     anchor.current = { page: p.page, fx: (x - p.x) / p.t.width, fy: (y - p.y) / p.t.height, sx: px, sy: py }
-  }, [])
+    places.set(tab.id, anchor.current)
+  }, [tab.id])
 
   const scrollTo = useCallback(
     (page: number, y?: number | null) => {
@@ -96,7 +101,10 @@ function ViewerFor({ tab }: { tab: Tab }) {
     if (!size.width) return
     if (!placed.current) {
       placed.current = true
-      return scrollTo(view.page)
+      const known = places.get(tab.id)
+      // A page chosen while another document was in front wins over the old place.
+      if (known?.page !== view.page && !(known && Math.abs(known.page - view.page) < 2 && !paged)) return scrollTo(view.page)
+      anchor.current = known
     }
     const a = anchor.current
     const p = a && layout.pages.find((p) => p.page === a.page)
@@ -139,6 +147,18 @@ function ViewerFor({ tab }: { tab: Tab }) {
         patchView({ zoom: clamp(live.current.layout.zoom * k, 0.05, 64), fit: "none" })
       },
       zoom: () => live.current.layout.zoom,
+      locate(x, y) {
+        const r = box.current?.getBoundingClientRect()
+        if (!r) return null
+        const [px, py] = [x - r.left + box.current!.scrollLeft, y - r.top + box.current!.scrollTop]
+        const p = live.current.layout.pages.find((p) => px >= p.x && px <= p.x + p.t.width && py >= p.y && py <= p.y + p.t.height)
+        return p ? { page: p.page, at: p.t.toUser([px - p.x, py - p.y]) } : null
+      },
+      atEdge(dir) {
+        const el = box.current
+        return !el || (dir > 0 ? el.scrollTop + el.clientHeight >= el.scrollHeight - 2 : el.scrollTop <= 1)
+      },
+      toEnd: () => box.current?.scrollTo({ top: box.current.scrollHeight }),
       scrollBy: (dx, dy) => box.current?.scrollBy({ left: dx, top: dy }),
       focus: () => box.current?.focus({ preventScroll: true }),
       size: () => ({ width: box.current?.clientWidth ?? 0, height: box.current?.clientHeight ?? 0 }),
@@ -184,7 +204,7 @@ function ViewerFor({ tab }: { tab: Tab }) {
         const now = performance.now()
         if (now - lastTurn.current < 180) return
         lastTurn.current = now
-        turnPage(e.deltaY > 0 ? 1 : -1)
+        turnPage(e.deltaY > 0 ? 1 : -1, true)
       }
     }
     el.addEventListener("wheel", wheel, { passive: false })
@@ -203,7 +223,7 @@ function ViewerFor({ tab }: { tab: Tab }) {
     } else if (e.button === 0 && !(e.target as Element).closest("[data-page]")) {
       const t = activeTab()
       if (t && (t.selection || t.selected.length)) patchTab(t.id, { selection: null, selected: [] })
-      set({ editing: null })
+      endEditing()
     }
   }
   const onPointerMove = (e: React.PointerEvent) => {
@@ -220,11 +240,15 @@ function ViewerFor({ tab }: { tab: Tab }) {
       shown.push(p)
     }
   }
+  // The page a selection started on receives the pointer until the drag ends.
+  const start = tab.selection && layout.pages.find((p) => p.page === tab.selection!.anchor[0])
+  if (start && size.width && !shown.includes(start)) shown.push(start)
   const mid = scroll.top + size.height / 2
   const selectedAnnots = tab.annots?.filter((a) => tab.selected.includes(a.id)) ?? []
   const selectionBounds = selectedAnnots.length ? boundsOf(selectedAnnots.flatMap((a) => [[a.rect[0], a.rect[1]], [a.rect[2], a.rect[3]]])) : null
 
   return (
+    <PageMenu tab={tab}>
     <div
       ref={box}
       tabIndex={0}
@@ -265,5 +289,6 @@ function ViewerFor({ tab }: { tab: Tab }) {
         })}
       </div>
     </div>
+    </PageMenu>
   )
 }

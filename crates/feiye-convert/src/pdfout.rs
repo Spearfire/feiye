@@ -47,6 +47,9 @@ pub fn save(doc: &mut Document) -> Result<Vec<u8>> {
     let mut out = vec![];
     // Object and cross-reference streams came with PDF 1.5.
     let modern = doc.version.as_str() >= "1.5";
+    if !modern {
+        doc.reference_table.cross_reference_type = lopdf::xref::XrefType::CrossReferenceTable;
+    }
     let o = SaveOptions { use_object_streams: modern, use_xref_streams: modern, ..Default::default() };
     doc.save_with_options(&mut out, o)?;
     Ok(out)

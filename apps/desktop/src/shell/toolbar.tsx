@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { byId, runAction } from "@/lib/actions"
+import { findPage, pageLabel } from "@/lib/pages"
 import { useStore, type Tab } from "@/lib/store"
 import { goTo, viewer, zoomTo } from "@/viewer/api"
 
@@ -17,11 +18,12 @@ const Divider = () => <Separator orientation="vertical" className="mx-1 h-4! sel
 /** Three equal-weight columns, so page and zoom controls stay on the window's centre line. */
 export function Toolbar({ tab }: { tab: Tab }) {
   const tool = useStore((s) => s.tool)
+  const typing = useStore((s) => s.typing)
   return (
     <div className="bg-background grid h-[var(--tools)] shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b px-2" data-bar="tools" role="toolbar" aria-label="Main">
       <div className="flex items-center gap-0.5">
         <ActionButton id="file.open" icon={FolderOpen} />
-        <ActionButton id="file.save" icon={Save} disabled={!tab.doc.dirty && !!tab.doc.path} />
+        <ActionButton id="file.save" icon={Save} disabled={!tab.doc.dirty && !!tab.doc.path && !typing} />
         <ActionButton id="file.print" icon={Printer} />
         <ActionButton id="file.export" icon={ArrowDownToLine} />
         <Divider />
@@ -58,7 +60,7 @@ export function Toolbar({ tab }: { tab: Tab }) {
 
 function PageBox({ tab }: { tab: Tab }) {
   const [draft, setDraft] = useState<string | null>(null)
-  const page = tab.view.page + 1
+  const page = pageLabel(tab, tab.view.page)
   return (
     <div className="flex items-center gap-1.5 text-xs/relaxed tabular-nums">
       <Input
@@ -70,24 +72,31 @@ function PageBox({ tab }: { tab: Tab }) {
         onBlur={() => setDraft(null)}
         onKeyDown={(e) => {
           if (e.key !== "Enter") return
-          const n = parseInt(draft ?? "", 10)
-          if (n) goTo(n - 1)
+          const n = draft == null ? null : findPage(tab, draft)
+          if (n != null) goTo(n)
           setDraft(null)
           viewer()?.focus()
         }}
       />
-      <span className="text-muted-foreground w-12">of {tab.doc.page_count}</span>
+      <span className="text-muted-foreground min-w-12">{tab.labels ? `(${tab.view.page + 1} of ${tab.doc.page_count})` : `of ${tab.doc.page_count}`}</span>
     </div>
   )
 }
 
+/** After a view choice the arrow keys should scroll, not reopen the menu. */
+const toPage = (e: Event) => {
+  e.preventDefault()
+  viewer()?.focus()
+}
+
 function ZoomBox({ tab }: { tab: Tab }) {
   const [zoom, setZoom] = useState(1)
+  const right = useStore((s) => s.prefs.right)
   // The real zoom in fit modes is only known after layout.
   useEffect(() => {
     const id = requestAnimationFrame(() => setZoom(viewer()?.zoom() ?? 1))
     return () => cancelAnimationFrame(id)
-  }, [tab.view, tab.geometry, tab.organize])
+  }, [tab.view, tab.geometry, right])
   useEffect(() => {
     const update = () => requestAnimationFrame(() => setZoom(viewer()?.zoom() ?? 1))
     addEventListener("resize", update)
@@ -100,12 +109,14 @@ function ZoomBox({ tab }: { tab: Tab }) {
           {Math.round(zoom * 100)}%<ChevronDown className="opacity-50" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="center" className="w-40">
+      <DropdownMenuContent align="center" className="w-40" onCloseAutoFocus={toPage}>
         {["view.fit_page", "view.fit_width"].map((id) => (
           <DropdownMenuCheckboxItem key={id} checked={byId[id].checked!()} onCheckedChange={() => runAction(id)}>{byId[id].label}</DropdownMenuCheckboxItem>
         ))}
         <DropdownMenuSeparator />
-        {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 4, 8].map((z) => <DropdownMenuItem key={z} inset onSelect={() => zoomTo(z)}>{z * 100}%</DropdownMenuItem>)}
+        {[0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 8, 16].map((z) => <DropdownMenuItem key={z} onSelect={() => zoomTo(z)}>{z * 100}%</DropdownMenuItem>)}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => runAction("view.zoom_to")}>Other…</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -117,7 +128,7 @@ function LayoutMenu() {
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" aria-label="Page layout" title="Page layout"><BookOpen /></Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="center" className="w-60">
+      <DropdownMenuContent align="center" className="w-60" onCloseAutoFocus={toPage}>
         {["view.single", "view.continuous", "view.double", "view.double_continuous"].map((id) => (
           <DropdownMenuCheckboxItem key={id} checked={byId[id].checked!()} onCheckedChange={() => runAction(id)}>{byId[id].label}</DropdownMenuCheckboxItem>
         ))}

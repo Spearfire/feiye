@@ -49,7 +49,7 @@ export const PageView = memo(function PageView({ tab, page, t, x, y, visible, pr
       />
       <TextHighlights tab={tab} page={page} t={t} text={text} />
       <ToolLayer tab={tab} page={page} t={t} text={text} />
-      {(tool === "select" || tool === "hand") && <LinkLayer tab={tab} page={page} t={t} active={!!visible} />}
+      {["select", "hand", "link"].includes(tool) && <LinkLayer tab={tab} page={page} t={t} active={!!visible} editing={tool === "link"} />}
       {tab.fields?.length || designing ? <FormLayer tab={tab} page={page} t={t} designing={designing} /> : null}
       {!hide && <AnnotLayer tab={tab} page={page} t={t} interactive={tool === "select"} />}
       {tool === "edit-content" && <ContentLayer tab={tab} page={page} t={t} />}

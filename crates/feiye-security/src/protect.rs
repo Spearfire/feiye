@@ -215,6 +215,11 @@ pub enum Algorithm {
 /// Records the protection to apply on the next save.
 pub fn set(w: &mut WorkingDoc, r: Request) -> Result<()> {
     refuse_if_signed(w)?;
+    if r.open_password.is_none() && report(w).has_open_password {
+        return Err(Error::Invalid(
+            "This document has a password for opening. Enter it again to keep it, or choose to remove it.".into(),
+        ));
+    }
     let open = r.open_password.unwrap_or_default();
     let owner = r.owner_password.unwrap_or_default();
     if open.is_empty() && owner.is_empty() {
@@ -262,8 +267,12 @@ pub fn remove(w: &mut WorkingDoc) -> Result<()> {
     refuse_if_signed(w)?;
     let Some(mut s) = w.security().cloned() else { return Ok(()) };
     if s.source.is_none() {
-        // Protection chosen in this session and never saved.
+        // Protection chosen in this session, perhaps already saved.
+        let written = !s.pending;
         w.set_security(None);
+        if written {
+            w.mark_unsaved();
+        }
         return Ok(());
     }
     s.change = Some(SecurityChange::Remove);
@@ -399,6 +408,8 @@ fn write_encrypted(mut doc: Document, state: &EncryptionState) -> Result<Vec<u8>
     });
     if state.version() >= 5 {
         declare_aes256(&mut doc);
+    } else if state.version() == 4 && doc.version.as_str() < "1.6" {
+        doc.version = "1.6".into();
     }
     doc.encrypt(state).map_err(Error::pdf)?;
     let mut out = Vec::new();

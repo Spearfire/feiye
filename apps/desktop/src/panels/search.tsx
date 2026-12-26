@@ -27,7 +27,7 @@ export function SearchPanel({ tab }: { tab: Tab }) {
   let page = -1
   return (
     <>
-      <div className="grid gap-2 border-b p-3">
+      <div className="grid gap-2 border-b p-4">
         <InputGroup>
           <InputGroupAddon><Search /></InputGroupAddon>
           <InputGroupInput id="find" ref={input} placeholder="Find in document" value={text} onChange={(e) => setText(e.target.value)}
@@ -40,7 +40,7 @@ export function SearchPanel({ tab }: { tab: Tab }) {
             }} />
           {text && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-xs" aria-label="Clear search" onClick={() => (setText(""), clearSearch())}><X /></InputGroupButton></InputGroupAddon>}
         </InputGroup>
-        <div className="flex items-center justify-between">
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center">
           <div className="flex gap-0.5">
             <IconButton icon={CaseSensitive} label="Match case" pressed={s.match_case} onClick={() => toggle("match_case")} />
             <IconButton icon={WholeWord} label="Whole words" pressed={s.whole_word} onClick={() => toggle("whole_word")} />
@@ -49,7 +49,7 @@ export function SearchPanel({ tab }: { tab: Tab }) {
           <span className="text-muted-foreground text-xs tabular-nums" data-testid="search-count">
             {s.hits.length ? `${s.current + 1} of ${s.hits.length.toLocaleString()}` : s.text && !s.running ? "No results" : ""}
           </span>
-          <div className="flex gap-0.5">
+          <div className="flex justify-end gap-0.5">
             <IconButton icon={ChevronUp} label="Previous result" keys="Shift+F3" disabled={!s.hits.length} onClick={() => stepHit(-1)} />
             <IconButton icon={ChevronDown} label="Next result" keys="F3" disabled={!s.hits.length} onClick={() => stepHit(1)} />
           </div>
@@ -66,7 +66,7 @@ export function SearchPanel({ tab }: { tab: Tab }) {
           return (
             <div key={i}>
               {header && <h3 className="text-muted-foreground px-2.5 pt-3 pb-1 text-xs font-medium">Page {h.page + 1}</h3>}
-              <Item asChild size="xs" className={cn("hover:bg-muted", i === s.current && "bg-muted")}>
+              <Item asChild size="xs" className={cn("hover:bg-muted", i === s.current && "bg-background ring-border ring-1")}>
               <button onClick={() => show(i)} aria-current={i === s.current}>
                 <span className="min-w-0 text-left leading-snug break-words">
                 <span className="text-muted-foreground">{h.before}</span>

@@ -3,14 +3,16 @@ import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Check, Choice, GroupedChoice, IconButton, NumberInput, Row, TextInput } from "@/components/parts"
 import { Button } from "@/components/ui/button"
+import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { FieldDescription, FieldSet } from "@/components/ui/field"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { adopt, attempt, change, IMAGES, openFiles, PDF, refresh, runJob } from "@/lib/docs"
+import { adopt, attempt, change, confirm, IMAGES, openFiles, PDF, refresh, runJob, withPassword } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import { get, type Tab } from "@/lib/store"
 import type { DocState } from "@/lib/types"
-import { formatBytes, formatDate, plural } from "@/lib/utils"
-import { close, Labelled, Modal, Radios, usePageRange } from "./modal"
+import { formatBytes, formatDate, parsePages, plural } from "@/lib/utils"
+import { selectedPages } from "@/tools/page-selection"
+import { close, closeIf, Labelled, Modal, Radios, usePageRange } from "./modal"
 import { useProtection } from "./protection"
 
 const stem = (tab: Tab) => tab.doc.name.replace(/\.pdf$/i, "")
@@ -33,7 +35,7 @@ export function PropertiesDialog({ tab }: { tab: Tab }) {
   )
   const s = tab.doc.security
   return (
-    <Modal title="Document properties" width={600} action="Save changes" disabled={!Object.keys(edit).length} onAction={async () => (await change("info.set", edit), close())}>
+    <Modal title="Document properties" width={600} action="Save changes" disabled={!Object.keys(edit).length} onAction={async () => closeIf(await change("info.set", edit))}>
       <Tabs defaultValue="about" className="h-105 gap-4">
         <TabsList className="grid w-full grid-cols-4"><TabsTrigger value="about">Description</TabsTrigger><TabsTrigger value="file">File</TabsTrigger><TabsTrigger value="fonts">Fonts</TabsTrigger><TabsTrigger value="security">Security</TabsTrigger></TabsList>
         {info && (
@@ -105,7 +107,9 @@ export function ExportDialog({ tab, format: first, protect: locked }: { tab: Tab
   const image = IMAGE.includes(format)
   const pdf = format === "pdf"
   const geo = tab.geometry[range.pages?.[0] ?? tab.view.page]
+  const marks = tab.annots?.filter((a) => a.kind === "redact").length ?? 0
   const go = async () => {
+    if (marks && !(await confirm("Export with redactions still marked?", `What is under ${plural(marks, "redaction mark")} can still be read in the exported file. Apply the redactions first to remove it.`, "Export anyway"))) return
     let files: string[] | undefined
     if (image) {
       const dir = await host.pickFolder("Save images to")
@@ -135,8 +139,10 @@ export function ExportDialog({ tab, format: first, protect: locked }: { tab: Tab
           <Check label="Remove hidden information" checked={sanitize} onChange={setSanitize} />
           <Check label="Protect with a password" checked={protect} onChange={setProtect} />
           {protect && <FieldSet className="rounded-md border p-3">{protection.ui}</FieldSet>}
+          {sanitize && <FieldDescription>Comments, bookmarks and the searchable text behind scans stay. Choose these one by one under Remove hidden information in the Document menu.</FieldDescription>}
         </>
       )}
+      {tab.doc.security && !(pdf && protect) && <FieldDescription>The exported file is not protected, although this document is.</FieldDescription>}
       {(image || format === "pdf_image") && (
         <>
           <Row label="Resolution"><NumberInput label="Resolution" unit="dpi" min={10} max={2400} step={10} value={dpi} onChange={setDpi} /></Row>
@@ -191,34 +197,52 @@ export function OptimizeDialog({ tab }: { tab: Tab }) {
   )
 }
 
+interface Part { doc?: number; path?: string; password?: string; name: string; count: number; text: string }
 export function MergeDialog() {
-  const active = get().tabs.find((t) => t.id === get().active)
-  const [files, setFiles] = useState<string[]>(active?.doc.path ? [active.doc.path] : [])
+  const { tabs, active } = get()
+  const fromTab = (t: Tab): Part => ({ doc: t.id, name: t.doc.name, count: t.doc.page_count, text: "" })
+  const [parts, setParts] = useState<Part[]>(tabs.filter((t) => t.id === active).map(fromTab))
   const [bookmarks, setBookmarks] = useState(true)
+  const others = tabs.filter((t) => !parts.some((p) => p.doc === t.id))
+  const patch = (i: number, p: Partial<Part>) => setParts(parts.map((o, k) => (k === i ? { ...o, ...p } : o)))
   const move = (i: number, d: number) => {
-    const next = [...files]
+    const next = [...parts]
     next.splice(i + d, 0, ...next.splice(i, 1))
-    setFiles(next)
+    setParts(next)
   }
   const add = async () => {
     const more = await host.pickOpen({ title: "Add files", multiple: true, filters: [{ name: "PDF documents and images", extensions: ["pdf", ...IMAGES[0].extensions] }] })
-    setFiles((f) => [...f, ...more])
+    for (const path of more) {
+      // Asking for the password now, with the file's name, beats failing at the end.
+      const found = await attempt(() => withPassword(path, async (password) => ({ password, ...(await call<{ page_count: number }>("doc.probe", { path, password })) })))
+      if (found) setParts((l) => [...l, { path, password: found.password, name: fileName(path), count: found.page_count, text: "" }])
+    }
   }
+  const pages = parts.map((p) => (p.text.trim() ? parsePages(p.text, p.count) : undefined))
   return (
-    <Modal title="Combine files" width={520} action="Combine" disabled={files.length < 2} onAction={async () => {
-      if (await adopt(attempt(() => call<DocState>("doc.merge", { files: files.map((path) => ({ path })), bookmarks })))) close()
+    <Modal title="Combine files" width={560} action="Combine" disabled={parts.length < 2 || pages.includes(null)} onAction={async () => {
+      const files = parts.map((p, i) => ({ doc: p.doc, path: p.path, password: p.password, pages: pages[i] ?? undefined }))
+      if (await adopt(attempt(() => call<DocState>("doc.merge", { files, bookmarks })))) close()
     }}>
-      <ul className="grid gap-1.5">
-        {files.map((f, i) => (
-          <li key={`${f}${i}`} className="flex h-10 items-center gap-2 rounded-md border pr-1 pl-3">
-            <FileText className="text-muted-foreground size-4 shrink-0" /><span className="flex-1 truncate text-xs/relaxed" title={f}>{fileName(f)}</span>
-            <IconButton type="button" icon={ArrowUp} label="Move up" disabled={!i} onClick={() => move(i, -1)} />
-            <IconButton type="button" icon={ArrowDown} label="Move down" disabled={i === files.length - 1} onClick={() => move(i, 1)} />
-            <IconButton type="button" icon={X} label="Leave out" onClick={() => setFiles(files.filter((_, j) => j !== i))} />
-          </li>
+      {!parts.length && <FieldDescription>Add at least two files. Pictures become pages.</FieldDescription>}
+      <ItemGroup className="gap-1.5">
+        {parts.map((p, i) => (
+          <Item key={`${p.doc ?? p.path}${i}`} variant="outline" size="xs" role="listitem">
+            <ItemMedia variant="icon"><FileText /></ItemMedia>
+            <ItemContent className="min-w-0"><ItemTitle className="block w-full truncate" title={p.path ?? p.name}>{p.name}</ItemTitle></ItemContent>
+            <ItemActions className="gap-0.5">
+              <TextInput aria-label={`Pages of ${p.name}`} aria-invalid={pages[i] === null} className="w-28" placeholder={p.count > 1 ? `All ${p.count} pages` : "1 page"} disabled={p.count < 2} value={p.text} onChange={(e) => patch(i, { text: e.target.value })} />
+              <IconButton type="button" icon={ArrowUp} label="Move up" disabled={!i} onClick={() => move(i, -1)} />
+              <IconButton type="button" icon={ArrowDown} label="Move down" disabled={i === parts.length - 1} onClick={() => move(i, 1)} />
+              <IconButton type="button" icon={X} label="Leave out" onClick={() => setParts(parts.filter((_, j) => j !== i))} />
+            </ItemActions>
+          </Item>
         ))}
-      </ul>
-      <Button type="button" variant="outline" onClick={() => void add()}><Plus />Add files</Button>
+      </ItemGroup>
+      <div className="flex gap-2">
+        <Button type="button" variant="outline" className="flex-1" onClick={() => void add()}><Plus />Add files</Button>
+        {others.length > 0 && <Button type="button" variant="outline" className="flex-1" onClick={() => setParts([...parts, ...others.map(fromTab)])}><Plus />Add open documents</Button>}
+      </div>
       <Check label="Add a bookmark for each file" checked={bookmarks} onChange={setBookmarks} />
     </Modal>
   )
@@ -247,7 +271,7 @@ export function OcrDialog({ tab }: { tab: Tab }) {
         <>
           <Row label="Language"><Choice label="Language" value={language} onChange={setLanguage} options={(languages ?? []).map((l) => [l.id, l.name] as const)} /></Row>
           <Check label="Skip pages that already have text" checked={skip} onChange={setSkip} />
-          <Labelled label="Pages">{range.ui}</Labelled>
+          {range.ui && <Labelled label="Pages">{range.ui}</Labelled>}
         </>
       )}
     </Modal>
@@ -258,7 +282,7 @@ const SIZES: Record<string, [string, number, number]> = { same: ["Same as this p
 export function InsertDialog({ tab }: { tab: Tab }) {
   const [what, setWhat] = useState<"file" | "blank">("file")
   const [where, setWhere] = useState<"after" | "before" | "start" | "end">("after")
-  const [page, setPage] = useState(tab.view.page + 1)
+  const [page, setPage] = useState(() => (get().prefs.right === "pages" ? (selectedPages(tab.id).at(-1) ?? tab.view.page) : tab.view.page) + 1)
   const [size, setSize] = useState("same")
   const [count, setCount] = useState(1)
   const at = where === "start" ? 0 : where === "end" ? tab.doc.page_count : where === "before" ? page - 1 : page
@@ -271,7 +295,10 @@ export function InsertDialog({ tab }: { tab: Tab }) {
       const paths = await host.pickOpen({ title: "Insert pages from", multiple: true, filters: [{ name: "PDF documents and images", extensions: ["pdf", ...IMAGES[0].extensions] }] })
       if (!paths.length) return
       let to = at
-      for (const path of paths) to += (await change<number>("page.insert_file", { at: to, path })) ?? 0
+      for (const path of paths) {
+        const found = await attempt(() => withPassword(path, async (password) => (await call("doc.probe", { path, password }), { password })))
+        if (found) to += (await change<number>("page.insert_file", { at: to, path, password: found.password })) ?? 0
+      }
     }
     close()
   }
@@ -290,8 +317,8 @@ export function InsertDialog({ tab }: { tab: Tab }) {
   )
 }
 
-export function ExtractDialog({ tab }: { tab: Tab }) {
-  const [mode, setMode] = useState<"extract" | "split">("extract")
+export function ExtractDialog({ tab, split }: { tab: Tab; split?: boolean }) {
+  const mode = split ? "split" : "extract"
   const [separate, setSeparate] = useState(false)
   const [remove, setRemove] = useState(false)
   const [by, setBy] = useState<"every" | "max_mb" | "bookmarks">("every")
@@ -315,11 +342,10 @@ export function ExtractDialog({ tab }: { tab: Tab }) {
     toast.success(files.length === 1 ? `Saved ${fileName(files[0])}` : `Saved ${plural(files.length, "file")}`, files.length === 1 ? { action: { label: "Open", onClick: () => void openFiles(files) } } : openAction(files[0]))
   }
   return (
-    <Modal title="Extract or split" action="Save" disabled={mode === "extract" && !range.ok} onAction={go}>
-      <Row label="Do"><Choice label="Do" value={mode} onChange={setMode} options={[["extract", "Save some pages as a new PDF"], ["split", "Split into several PDFs"]]} /></Row>
+    <Modal title={split ? "Split document" : "Extract pages"} action={split ? "Split" : "Extract"} disabled={mode === "extract" && !range.ok} onAction={go}>
       {mode === "extract" ? (
         <>
-          <Labelled label="Pages">{range.ui}</Labelled>
+          {range.ui && <Labelled label="Pages">{range.ui}</Labelled>}
           <Check label="Save each page as its own file" checked={separate} onChange={setSeparate} />
           <Check label="Then remove these pages from this document" checked={remove} disabled={range.count >= tab.doc.page_count} onChange={setRemove} />
         </>

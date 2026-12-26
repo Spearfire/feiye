@@ -62,11 +62,21 @@ fn file_name(p: &Path) -> String {
 /// A file to take pages from, opened like a tab (with the same repairs) but never listed.
 /// Images count as one-page documents.
 fn open_source(app: &App, path: &Path, password: Option<&str>) -> Result<Session> {
+    // A document that is open counts as it is on screen, unsaved changes included.
+    if let Some(s) = app.sessions().into_iter().find(|s| s.origin.read().path.as_deref() == Some(path)) {
+        return copy_of(app, &s);
+    }
     let bytes = read_file(path)?;
     let bytes = if feiye_edit::is_image(&bytes) { newdoc::from_image(&bytes)?.bytes().to_vec() } else { bytes };
     let s = Session::open(0, app.engine.clone(), Origin::default(), bytes, password)?;
     s.require(Permission::Copy)?;
     Ok(s)
+}
+
+fn copy_of(app: &App, s: &Session) -> Result<Session> {
+    s.require(Permission::Copy)?;
+    let bytes = s.work(|w| Ok(w.bytes().to_vec()))?;
+    Session::open(0, app.engine.clone(), Origin::default(), bytes, None)
 }
 
 /// Opens a freshly built document in a new tab that has never been saved.
@@ -206,6 +216,7 @@ fn register_pages(r: &mut Registry) {
         })
     });
     r.json("page.labels", |app, a: Doc| app.session(a.doc)?.read(|d| Ok(labels::list(d))));
+    r.json("page.label_ranges", |app, a: Doc| app.session(a.doc)?.read(|d| Ok(labels::ranges(d))));
     r.json("page.set_labels", |app, a: SetLabels| {
         app.session(a.doc)?.edit(Assemble, "Change page numbering", |tx| labels::set(tx, &a.ranges))
     });
@@ -247,8 +258,16 @@ struct Split {
     mode: newdoc::SplitMode,
 }
 #[derive(Deserialize)]
-struct MergeFile {
+struct Probe {
     path: PathBuf,
+    password: Option<String>,
+}
+#[derive(Deserialize)]
+struct MergeFile {
+    #[serde(default)]
+    path: PathBuf,
+    /// An open document instead of a file.
+    doc: Option<u32>,
     password: Option<String>,
     pages: Pages,
 }
@@ -269,6 +288,9 @@ fn register_files(r: &mut Registry) {
     r.json("page.extract", extract);
     r.json("page.split", split);
     r.json("doc.merge", merge);
+    r.json("doc.probe", |app, a: Probe| {
+        Ok(serde_json::json!({ "page_count": open_source(app, &a.path, a.password.as_deref())?.state().page_count }))
+    });
     r.json("doc.new", |app, a: New| {
         open_new(app, "Untitled.pdf", newdoc::blank(a.width, a.height, a.pages.unwrap_or(1))?)
     });
@@ -345,7 +367,15 @@ fn split(app: &Arc<App>, a: Split) -> Result<Vec<PathBuf>> {
 
 fn merge(app: &Arc<App>, a: Merge) -> Result<State> {
     let mut files = vec![];
+    let mut names = vec![];
     for f in &a.files {
+        if let Some(id) = f.doc {
+            let s = app.session(id)?;
+            names.push(stem(&s.origin.read().name));
+            files.push(copy_of(app, &s)?);
+            continue;
+        }
+        names.push(stem(&file_name(&f.path)));
         let named = |e: Error| match e {
             Error::PasswordRequired | Error::BadPassword | Error::NotFound(_) => e,
             e => Error::Invalid(format!("{}: {e}", file_name(&f.path))),
@@ -354,10 +384,10 @@ fn merge(app: &Arc<App>, a: Merge) -> Result<State> {
     }
     let docs: Vec<Document> = files.iter().map(|s| s.read(|d| Ok(d.clone()))).collect::<Result<_>>()?;
     let mut parts = vec![];
-    for (d, f) in docs.iter().zip(&a.files) {
+    for ((d, f), name) in docs.iter().zip(&a.files).zip(names) {
         let source = Source::new(d);
         let pages = selection(f.pages.as_deref(), source.pages.len())?;
-        parts.push(newdoc::Part { source, name: stem(&file_name(&f.path)), pages });
+        parts.push(newdoc::Part { source, name, pages });
     }
     open_new(app, "Combined.pdf", newdoc::merge(&parts, a.bookmarks)?)
 }

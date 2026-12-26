@@ -5,7 +5,8 @@ import { Thumb } from "@/components/thumb"
 import { Button } from "@/components/ui/button"
 import { toggleRight, openDialog } from "@/lib/actions"
 import { change, confirm } from "@/lib/docs"
-import { patchTab, type Tab } from "@/lib/store"
+import { pageLabel } from "@/lib/pages"
+import type { Tab } from "@/lib/store"
 import { clamp, cn, plural } from "@/lib/utils"
 import { goTo } from "@/viewer/api"
 import { useSelectedPages } from "./page-selection"
@@ -87,7 +88,7 @@ export function OrganizeView({ tab }: { tab: Tab }) {
   const none = !picked.length
   return (
     <div className="flex h-full flex-col">
-      <header className="bg-background grid h-[var(--bar)] shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b px-2">
+      <header className="bg-background grid h-[var(--tools)] shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b px-2">
         <span className="text-muted-foreground pl-2 text-xs/relaxed">{none ? plural(n, "page") : `${picked.length.toLocaleString()} of ${plural(n, "page")} selected`}</span>
         <div className="flex gap-1">
           <IconButton icon={RotateCcw} label="Rotate left" disabled={none} onClick={() => void change("page.rotate", { pages: picked, degrees: -90 })} />
@@ -103,7 +104,7 @@ export function OrganizeView({ tab }: { tab: Tab }) {
           <Button onClick={() => toggleRight("pages")}>Done</Button>
         </div>
       </header>
-      <div ref={ref} tabIndex={0} role="listbox" aria-multiselectable aria-label="Pages" className="bg-desk relative min-h-0 flex-1 overflow-y-auto outline-none"
+      <div ref={ref} tabIndex={0} role="listbox" data-shortcuts aria-multiselectable aria-label="Pages" className="bg-desk relative min-h-0 flex-1 overflow-y-auto outline-none"
         style={{ scrollbarGutter: "stable both-edges" }} onScroll={(e) => { const top = e.currentTarget.scrollTop; setView((v) => ({ ...v, top })) }}
         onClick={(e) => e.target === e.currentTarget.firstChild && pick([])}
         onKeyDown={(e) => {
@@ -126,13 +127,13 @@ export function OrganizeView({ tab }: { tab: Tab }) {
             const on = picked.includes(p)
             return (
               <div key={p} role="option" aria-selected={on} aria-label={`Page ${p + 1}`} onClick={(e) => click(p, e)} onPointerDown={(e) => drag(p, e)}
-                onDoubleClick={() => (toggleRight("pages"), patchTab(tab.id, { organize: false }), goTo(p))}
+                onDoubleClick={() => (toggleRight("pages"), goTo(p))}
                 className={cn("absolute flex flex-col items-center justify-center gap-2 rounded-lg", on ? "bg-primary/15" : "hover:bg-foreground/5")}
                 style={{ left: left + (p % cols) * cell.w + 4, top: 16 + Math.floor(p / cols) * cell.h + 4, width: cell.w - 8, height: cell.h - 8 }}>
                 <span className="grid place-items-center" style={{ height: box }}>
                   <span className={cn("rounded-[2px]", on && "ring-primary ring-2")}><Thumb doc={tab.id} revision={tab.doc.revision} page={p} geo={tab.geometry[p]} box={box} /></span>
                 </span>
-                <span className={cn("text-muted-foreground text-xs tabular-nums", on && "text-primary font-semibold")}>{p + 1}</span>
+                <span className={cn("text-muted-foreground text-xs tabular-nums", on && "text-primary font-semibold")}>{pageLabel(tab, p)}</span>
               </div>
             )
           })}

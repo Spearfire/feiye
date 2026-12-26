@@ -1,5 +1,6 @@
 import { byId, toggleRight } from "@/lib/actions"
 import type { RightPanel as Id, Tab } from "@/lib/store"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { PanelHeader } from "./left"
 import { CommentTools, MeasureTools, SignTools } from "./markup-tools"
 import { ComparePanel, EditTools, ExportTools, FormTools, PagesTools, ProtectTools, RedactTools } from "./document-tools"
@@ -13,7 +14,7 @@ export function RightPanel({ tab, panel }: { tab: Tab; panel: Id }) {
   return (
     <aside data-panel="right" aria-label={byId[`open.${panel}`].label} className="bg-sidebar flex w-[var(--panel)] shrink-0 flex-col border-l">
       <PanelHeader title={byId[`open.${panel}`].label} onClose={() => toggleRight(panel)} />
-      <div className="min-h-0 flex-1 overflow-y-auto"><Body tab={tab} /></div>
+      <ScrollArea className="min-h-0 flex-1"><Body tab={tab} /></ScrollArea>
     </aside>
   )
 }

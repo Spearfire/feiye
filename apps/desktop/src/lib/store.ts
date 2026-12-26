@@ -47,13 +47,14 @@ export interface Tab {
   exact: boolean
   view: View
   annots: Annot[] | null
+  /** Page names, when they are not simply 1, 2, 3. */
+  labels: string[] | null
   fields: Field[] | null
   selection: Selection | null
   selected: string[]
   search: Search
   /** Back/forward positions. */
   history: { back: number[]; forward: number[] }
-  organize: boolean
 }
 export interface Style {
   color: Color
@@ -147,16 +148,21 @@ export interface JobInfo {
 }
 export type DialogState =
   | null
-  | { kind: "print" | "settings" | "shortcuts" | "about" | "properties" | "palette" | "goto" | "protect" | "timestamp" | "sanitize" | "optimize" | "merge" | "ocr" | "sign-pad" | "insert" | "extract" | "labels" }
+  | { kind: "print" | "settings" | "shortcuts" | "about" | "properties" | "palette" | "goto" | "protect" | "timestamp" | "sanitize" | "optimize" | "merge" | "ocr" | "sign-pad" | "insert" | "labels" | "crop" | "resize" | "replace" | "zoom" }
+  | { kind: "extract"; split?: boolean }
   | { kind: "export"; format?: string; protect?: boolean }
-  | { kind: "password"; path: string; wrong: boolean; resolve: (pw: string | null) => void }
-  | { kind: "unsaved"; names: string[]; resolve: (r: "save" | "discard" | "cancel") => void }
-  | { kind: "confirm"; title: string; body: string; action: string; danger?: boolean; resolve: (ok: boolean) => void }
   | { kind: "decor"; what: "header_footer" | "watermark" | "background" | "bates" }
   | { kind: "sign"; page?: number; rect?: [number, number, number, number]; field?: string; certify?: boolean }
   | { kind: "link"; page: number; rect: [number, number, number, number]; id?: string }
   | { kind: "field"; id: string }
   | { kind: "update"; version: string; notes: string; install: (cb: (f: number | null) => void) => Promise<void> }
+
+/** Questions the app waits on. They appear above any dialog, one after the other. */
+export type AskState =
+  | { kind: "password"; path: string; wrong: boolean; resolve: (pw: string | null) => void }
+  | { kind: "unsaved"; names: string[]; resolve: (r: "save" | "discard" | "cancel") => void }
+  | { kind: "confirm"; title: string; body: string; action: string; danger?: boolean; resolve: (ok: boolean) => void }
+  | { kind: "recover"; names: string[]; resolve: (ok: boolean) => void }
 
 interface State {
   tabs: Tab[]
@@ -167,6 +173,11 @@ interface State {
   prefs: Prefs
   recent: RecentFile[]
   dialog: DialogState
+  ask: AskState | null
+  /** Text is being typed on the page and not stored yet. */
+  typing: boolean
+  /** Copied comments. */
+  clip: { doc: number; ids: string[]; times: number } | null
   jobs: JobInfo[]
   reading: boolean
   fullscreen: boolean
@@ -183,6 +194,9 @@ export const useStore = create<State>(() => ({
   prefs: defaultPrefs,
   recent: [],
   dialog: null,
+  ask: null,
+  typing: false,
+  clip: null,
   jobs: [],
   reading: false,
   fullscreen: false,
@@ -219,11 +233,11 @@ export function makeTab(doc: DocState, sizes: [number, number][], prefs: Prefs, 
     exact: false,
     view: { mode: prefs.mode, cover: false, zoom: 1, fit: prefs.fit, turns: 0, page: Math.min(page, doc.page_count - 1) },
     annots: null,
+    labels: null,
     fields: null,
     selection: null,
     selected: [],
     search: emptySearch,
     history: { back: [], forward: [] },
-    organize: false,
   }
 }

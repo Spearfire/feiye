@@ -25,15 +25,15 @@ export function TitleBar() {
         <Menubar className="h-7 gap-0 border-0 bg-transparent p-0">
           {GROUPS.map((g) => (
             <MenubarMenu key={g}>
-              <MenubarTrigger className="text-muted-foreground aria-expanded:text-foreground">{g}</MenubarTrigger>
-              <MenubarContent className="max-h-[calc(100vh-4rem)] w-68 overflow-y-auto">
+              <MenubarTrigger className="text-muted-foreground aria-expanded:text-foreground focus-visible:bg-muted">{g}</MenubarTrigger>
+              <MenubarContent className="max-h-[calc(100vh-4rem)] w-72 overflow-y-auto">
                 {actions.filter((a) => a.group === g).map((a) => <Entry key={a.id} a={a} />)}
               </MenubarContent>
             </MenubarMenu>
           ))}
         </Menubar>
       </div>
-      <Button variant="secondary" className="text-muted-foreground w-56 justify-start font-normal lg:w-72" onClick={() => runAction("help.palette")}>
+      <Button variant="outline" className="w-48 justify-start font-normal lg:w-72" onClick={() => runAction("help.palette")}>
         <Search />
         <span className="flex-1 text-left">Search commands</span>
         <Kbd>Ctrl K</Kbd>

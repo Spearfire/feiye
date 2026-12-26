@@ -20,12 +20,17 @@ pub struct Engine {
 }
 
 impl Engine {
-    /// Loads and initialises the engine. PDFium has process-wide state: call once.
+    /// Loads and initialises the engine. PDFium has process-wide state, so there is only ever one.
     pub fn load(library: &Path) -> Result<Arc<Engine>> {
+        static ONE: Mutex<Option<Arc<Engine>>> = Mutex::new(None);
+        let mut one = ONE.lock();
+        if let Some(e) = &*one {
+            return Ok(e.clone());
+        }
         let api = Api::load(library)?;
         // SAFETY: first call into a freshly loaded library.
         unsafe { (api.FPDF_InitLibrary)() };
-        Ok(Arc::new(Engine { api, lock: Mutex::new(()) }))
+        Ok(one.insert(Arc::new(Engine { api, lock: Mutex::new(()) })).clone())
     }
 
     pub fn open(self: &Arc<Self>, bytes: Arc<Vec<u8>>, password: Option<&str>) -> Result<RenderDoc> {
