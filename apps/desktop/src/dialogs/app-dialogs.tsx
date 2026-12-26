@@ -8,7 +8,7 @@ import { Kbd } from "@/components/ui/kbd"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
-import { actions, isEnabled } from "@/lib/actions"
+import { runAction, actions, isEnabled } from "@/lib/actions"
 import { attempt, checkForUpdate, closeTabs, setPrefs } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import { defaultColors, get, useStore, type AskState, type DialogState, type Tab } from "@/lib/store"
@@ -89,7 +89,7 @@ export function PaletteDialog() {
               <CommandItem key={a.id} value={a.label} keywords={a.words ? [a.words, a.group] : [a.group]} onSelect={() => {
                 close()
                 // Let the palette give focus back before the command takes it.
-                setTimeout(() => void a.run(), 0)
+                setTimeout(() => runAction(a.id), 0)
               }}>
                 {a.label}
                 {(a.keys || a.letter) && <CommandShortcut className="tracking-normal">{a.keys?.[0] ?? a.letter!.toUpperCase()}</CommandShortcut>}

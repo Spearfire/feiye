@@ -23,6 +23,8 @@ Rules
 3. Feature crates take `&lopdf::Document` to read and `&mut feiye_doc::Tx` to change. They never see files being edited in place.
    `Tx` records changes, which gives undo and signature-safe incremental saves for free.
    Use `WorkingDoc::rewrite(.., purge = true)` only when old content must be unrecoverable.
+   For parts of pages, `draft` and `adopt` do the same without rewriting the file: `bytes()` leaves
+   out what was destroyed, `display_bytes()` still has it and is for drawing only.
 4. Anything visible is drawn with `feiye_content::Canvas`, so Unicode fallback and resources work everywhere.
 5. Command handlers in `feiye-app/src/commands/*.rs` are thin: parse, check `Permission`, call the crate, return.
 6. Error messages are written for the person using the app.

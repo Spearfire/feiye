@@ -4,7 +4,7 @@
  */
 import { copySelection, endEditing, goTo, selectAll, travel, turnPage, viewer, zoomStep, zoomTo } from "@/viewer/api"
 import { canCopyItems, canPasteItems, copyItems, duplicateItems, nudgeItems, pasteItems } from "./clipboard"
-import { adopt, change, checkForUpdate, closeTabs, confirm, openFiles, save, setPrefs, settle, undo } from "./docs"
+import { adopt, attempt, change, checkForUpdate, closeTabs, confirm, openFiles, save, setPrefs, settle, undo } from "./docs"
 import { call, host } from "./host"
 import { addBookmark, deletePages, duplicatePages, rotatePages } from "./pages"
 import { startSearch, stepHit } from "./search"
@@ -258,7 +258,7 @@ export const byId = Object.fromEntries(actions.map((a) => [a.id, a])) as Record<
 export const isEnabled = (a: Action) => (a.always || !!activeTab()) && (a.enabled?.() ?? true)
 export function runAction(id: string) {
   const a = byId[id]
-  if (a && isEnabled(a)) void a.run()
+  if (a && isEnabled(a)) void attempt(async () => a.run())
 }
 
 /** "Ctrl+Shift+S" for a keyboard event. */
