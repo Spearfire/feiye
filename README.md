@@ -16,7 +16,7 @@ Your documents never leave your computer. The app goes online only to look for u
 | Pages | Reorder, rotate, insert, delete, extract, split, combine, page labels |
 | Forms | Create and change fields, import and export form data, flatten |
 | Protect | AES-256 passwords and permissions, true redaction, blur and pixelate, removal of hidden information |
-| Convert | PNG, JPEG, TIFF, WebP, BMP, SVG, Word, RTF, HTML, Markdown, text, CSV, PDF/A, PostScript, smaller files |
+| Convert | PNG, JPEG, TIFF, WebP, BMP, SVG, Word, RTF, HTML, Markdown, text, CSV, PDF/A, smaller files |
 | Print | Live preview, save ink, grayscale, scaling, several pages per sheet, booklets, posters, both sides |
 | Also | Compare two versions, measure distances and areas, text recognition using what Windows provides |
 

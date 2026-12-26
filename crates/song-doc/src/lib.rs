@@ -10,6 +10,6 @@ pub mod structure;
 pub mod text;
 mod working;
 
-pub use append::last_startxref;
+pub use append::{build_section, last_startxref};
 pub use lopdf;
-pub use working::{ReuseSecurity, SaveStyle, Tx, WorkingDoc};
+pub use working::{NewProtection, ReuseSecurity, SaveStyle, SealedSource, SecurityChange, Tx, WorkingDoc};

@@ -1,5 +1,5 @@
 use crate::append::{build_section, last_startxref};
-use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId, SaveOptions};
+use lopdf::{Dictionary, Document, EncryptionState, LoadOptions, Object, ObjectId, SaveOptions};
 use song_core::{Error, Result};
 use std::collections::BTreeMap;
 use std::ops::Deref;
@@ -7,9 +7,49 @@ use std::sync::Arc;
 
 const MAX_UNDO: usize = 200;
 
+/// The protected file as it was opened. Holding the key material means a save can keep
+/// both passwords working even though only one of them was ever typed.
+#[derive(Debug, Clone)]
+pub struct SealedSource {
+    pub state: EncryptionState,
+    /// First element of `/ID`; older encryption mixes it into the key.
+    pub file_id: Vec<u8>,
+    /// The bytes on disk, still encrypted. Signatures cover these, not the working copy.
+    pub original: Arc<Vec<u8>>,
+}
+
+/// Protection the user chose for the next save.
+#[derive(Clone)]
+pub struct NewProtection {
+    pub open_password: String,
+    pub owner_password: String,
+    /// Raw `/P` value.
+    pub permissions: i32,
+    pub aes128: bool,
+    pub encrypt_metadata: bool,
+}
+
+impl std::fmt::Debug for NewProtection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NewProtection").field("permissions", &self.permissions).finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum SecurityChange {
+    Protect(NewProtection),
+    Remove,
+}
+
 /// Security the file had when opened, so saving can put the same protection back.
 #[derive(Debug, Clone)]
 pub struct ReuseSecurity {
+    /// Present when the file arrived protected.
+    pub source: Option<SealedSource>,
+    /// Replaces the protection the file came with.
+    pub change: Option<SecurityChange>,
+    /// `change` has not reached the disk yet.
+    pub pending: bool,
     /// Password the user typed (may be empty).
     pub password: String,
     /// Raw `/P` value.
@@ -98,8 +138,23 @@ impl WorkingDoc {
             return Ok(());
         };
         let permissions = encrypt.get(b"P").and_then(Object::as_i64).unwrap_or(-1) as i32;
-        self.security = Some(ReuseSecurity { password: password.to_string(), permissions, owner, encrypt });
-        doc.encryption_state = None;
+        let source = doc.encryption_state.take().map(|state| SealedSource {
+            state,
+            file_id: crate::structure::array(&doc, &doc.trailer, "ID")
+                .and_then(|a| a.first()?.as_str().ok())
+                .unwrap_or_default()
+                .to_vec(),
+            original: self.bytes.clone(),
+        });
+        self.security = Some(ReuseSecurity {
+            source,
+            change: None,
+            pending: false,
+            password: password.to_string(),
+            permissions,
+            owner,
+            encrypt,
+        });
         self.bytes = Arc::new(serialize(&mut doc, SaveStyle::Incremental)?);
         self.parsed = None;
         Ok(())
@@ -180,7 +235,7 @@ impl WorkingDoc {
             return Ok(value);
         }
         let changed: Vec<_> = before.keys().map(|id| (*id, doc.objects.get(id))).collect();
-        let tail = match build_section(&self.bytes, &doc.trailer, &changed, doc.max_id) {
+        let tail = match build_section(&self.bytes, &doc.trailer, &changed, doc.max_id, None) {
             Ok(t) => t,
             Err(e) => {
                 rollback(doc, before);
@@ -297,9 +352,21 @@ impl WorkingDoc {
         serialize(&mut copy, SaveStyle::Compact)
     }
 
+    /// Keeps revision numbers increasing when a reopened file takes over from `old`.
+    pub fn continue_from(&mut self, old: &WorkingDoc) {
+        self.revision = old.next_revision;
+        self.saved_revision = Some(self.revision);
+        self.next_revision = self.revision + 1;
+    }
+
     /// Call after a successful save. History is kept, so undo still works across saves.
     pub fn mark_saved(&mut self) {
         self.saved_revision = Some(self.revision);
+        match self.security.as_mut() {
+            Some(ReuseSecurity { change: Some(SecurityChange::Remove), .. }) => self.security = None,
+            Some(s) => s.pending = false,
+            None => {}
+        }
     }
     /// Marks the document as never saved (new or recovered files).
     pub fn mark_unsaved(&mut self) {

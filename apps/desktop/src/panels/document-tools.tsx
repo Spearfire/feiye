@@ -151,7 +151,7 @@ export function RedactTools({ tab }: { tab: Tab }) {
     if (annots.length) await change("annot.add", { annots })
   }
   const apply = async () => {
-    if (!(await confirm(`Apply ${plural(marks, "redaction")}?`, "Everything under the marks is permanently removed from the file, not just covered. Save under a new name if you need to keep the original.", "Apply redactions", true))) return
+    if (!(await confirm(`Apply ${plural(marks, "redaction")}?`, "Everything under the marks is permanently removed from the file, not just covered. Save under a new name if you need to keep the original." + (tab.fields?.some((f) => f.signed) ? " The signatures in this document are cleared, because the signed content changes." : ""), "Apply redactions", true))) return
     const r = await change<{ regions: number }>("redact.apply")
     if (r) toast.success("Redactions applied", { description: "Hidden information such as metadata may remain.", action: { label: "Check now", onClick: () => openDialog({ kind: "sanitize" }) } })
   }

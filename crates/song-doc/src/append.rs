@@ -18,11 +18,15 @@ pub fn last_startxref(bytes: &[u8]) -> Option<usize> {
 }
 
 /// Serialises `changed` (None = deleted) after `base`. Returns only the new tail.
+///
+/// `encrypt` is the `/Encrypt` entry of a protected `base`; the caller then passes objects
+/// that are already encrypted. Without it the entry is dropped, because working bytes are plain.
 pub fn build_section(
     base: &[u8],
     trailer: &Dictionary,
     changed: &[(ObjectId, Option<&Object>)],
     max_id: u32,
+    encrypt: Option<Object>,
 ) -> Result<Vec<u8>> {
     let prev = last_startxref(base).ok_or_else(|| Error::Pdf("missing startxref".into()))?;
     let use_table = base.get(prev..).is_some_and(|b| b.trim_ascii_start().starts_with(b"xref"));
@@ -50,6 +54,9 @@ pub fn build_section(
         t.remove(k.as_bytes());
     }
     t.set("Prev", prev as i64);
+    if let Some(e) = encrypt {
+        t.set("Encrypt", e);
+    }
     let xref_at = base.len() + out.len();
 
     if use_table {

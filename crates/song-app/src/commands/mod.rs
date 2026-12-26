@@ -22,16 +22,11 @@ pub(crate) fn register(r: &mut Registry) {
     view::register(r);
 }
 
-/// Final bytes for a save. Files that were opened with a password get their protection back.
+/// Final bytes for a save. Files that were opened with a password get their protection back,
+/// and are never written in the clear.
 pub(crate) fn finish_for_disk(
     w: &mut song_doc::WorkingDoc,
     style: song_doc::SaveStyle,
 ) -> song_core::Result<Vec<u8>> {
-    let bytes = w.export(style)?;
-    if w.security().is_some() {
-        // Replaced by song-security once that crate is wired in: never write a protected
-        // document out in the clear.
-        return Err(song_core::Error::Unsupported("Saving protected documents is not wired up yet.".into()));
-    }
-    Ok(bytes)
+    song_security::protect::seal(w, style)
 }

@@ -2,7 +2,7 @@ use parking_lot::{Mutex, RwLock};
 use serde::Serialize;
 use serde_json::{json, Value};
 use song_core::{Error, Result};
-use song_doc::{Tx, WorkingDoc};
+use song_doc::{SecurityChange, Tx, WorkingDoc};
 use song_render::{Engine, RenderDoc};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -133,6 +133,21 @@ impl Session {
         Ok(())
     }
 
+    /// Continues on a file just written from this document (a signed copy).
+    /// Its history starts afresh: undoing would take the signature apart.
+    pub fn adopt(&self, origin: Origin, bytes: Vec<u8>) -> Result<()> {
+        let mut w = self.work.lock();
+        let password = w.security().map(|s| s.password.clone());
+        let mut new = WorkingDoc::open(bytes, password.as_deref())?;
+        new.doc()?;
+        let view = Arc::new(self.engine.open(new.bytes(), None)?);
+        new.continue_from(&w);
+        *w = new;
+        *self.view.write() = view;
+        *self.origin.write() = origin;
+        Ok(())
+    }
+
     pub fn require(&self, p: Permission) -> Result<()> {
         check(&self.work.lock(), p)
     }
@@ -149,7 +164,7 @@ impl Session {
             dirty: w.is_dirty(),
             undo: w.undo_label().map(Into::into),
             redo: w.redo_label().map(Into::into),
-            security: w.security().map(|s| {
+            security: w.security().filter(|s| !matches!(s.change, Some(SecurityChange::Remove))).map(|s| {
                 let can = |p| check(&w, p).is_ok();
                 json!({
                     "owner": s.owner, "print": can(Permission::Print), "modify": can(Permission::Modify),

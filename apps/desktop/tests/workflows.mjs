@@ -132,7 +132,7 @@ try {
     const images = await run("export.images", { doc, dir: tmp, name: "{name} {page}", format: "png", pages: [0, 1], dpi: 72 })
     assert.equal(images.length, 2)
     assert.match(execFileSync("file", [images[0]], { encoding: "utf8" }), /PNG image data, 59\d x 84\d/)
-    for (const format of ["docx", "txt", "html", "md", "rtf", "svg", "pdf_17", "pdf_image", "ps"]) {
+    for (const format of ["docx", "txt", "html", "md", "rtf", "svg", "pdf_17", "pdf_image"]) {
       const [f] = await run("export.file", { doc, path: at(`out-${format}.${format.startsWith("pdf") ? "pdf" : format}`), format })
       if (format.startsWith("pdf")) check(f)
       if (format === "txt") assert.ok(readFileSync(f, "utf8").includes("Song is a small, fast reader"))

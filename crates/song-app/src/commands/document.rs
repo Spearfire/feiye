@@ -13,6 +13,10 @@ pub struct Doc {
     pub doc: u32,
 }
 #[derive(Deserialize)]
+struct ImagePath {
+    path: PathBuf,
+}
+#[derive(Deserialize)]
 struct Open {
     path: PathBuf,
     password: Option<String>,
@@ -54,6 +58,13 @@ pub fn register(r: &mut Registry) {
     r.json("doc.revert", revert);
     r.json("doc.undo", |app, a: Doc| step(app, a, false));
     r.json("doc.redo", |app, a: Doc| step(app, a, true));
+    r.json("image.size", |_, a: ImagePath| {
+        let (width, height) = image::ImageReader::open(&a.path)?
+            .with_guessed_format()?
+            .into_dimensions()
+            .map_err(|_| Error::Invalid("This picture could not be read.".into()))?;
+        Ok(serde_json::json!({ "width": width, "height": height }))
+    });
     r.json("settings.get", |app, _: serde_json::Value| Ok(app.store.settings()));
     r.json("settings.set", |app, s: Settings| app.store.update_settings(s));
     r.json("recent.list", |app, _: serde_json::Value| Ok(app.store.recent()));

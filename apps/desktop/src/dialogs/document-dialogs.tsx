@@ -77,7 +77,7 @@ export function PropertiesDialog({ tab }: { tab: Tab }) {
 const FORMATS = [
   ["png", "PNG images"], ["jpg", "JPEG images"], ["tiff", "TIFF images"], ["webp", "WebP images"], ["bmp", "BMP images"], ["svg", "SVG drawings"],
   ["docx", "Word document"], ["rtf", "Rich text"], ["html", "Web page"], ["md", "Markdown"], ["txt", "Plain text"], ["csv", "Tables as CSV"],
-  ["pdfa2b", "PDF/A-2b, for archiving"], ["pdf_17", "PDF 1.7, for older apps"], ["pdf_image", "PDF, pages as images"], ["ps", "PostScript"],
+  ["pdfa2b", "PDF/A-2b, for archiving"], ["pdf_17", "PDF 1.7, for older apps"], ["pdf_image", "PDF, pages as images"],
 ] as const
 type Format = (typeof FORMATS)[number][0]
 const IMAGE = ["png", "jpg", "tiff", "webp", "bmp"]
