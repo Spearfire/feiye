@@ -241,6 +241,24 @@ impl Effects {
         let g = Grid::new(dpi);
         ((g.follow + g.reach + 3) * g.cell + 2 * stroke(dpi)) as u32
     }
+    /// One colour of a drawing. `detail` marks text and thin lines, which may have to stay dark.
+    /// `None` for black and white, which needs dots instead of colours.
+    pub fn color(&self, rgb: [u8; 3], detail: bool) -> Option<[u8; 3]> {
+        let mut out = rgb;
+        if let Some(i) = self.ink {
+            let curve = i.curve();
+            let share = if i.keep_text_dark && detail { 1.0 - smooth(64.0, 112.0, luma(&rgb) as f64) } else { 0.0 };
+            out = rgb.map(|c| {
+                let light = curve[c as usize] as f64;
+                (light + (c as f64 - light) * share).round() as u8
+            });
+        }
+        match self.color {
+            ColorMode::Color => Some(out),
+            ColorMode::Gray => Some([luma(&out); 3]),
+            ColorMode::Mono => None,
+        }
+    }
     /// `top` is the sheet row of the first pixel row.
     pub fn apply(&self, rgb: &mut [u8], width: usize, top: u32, dpi: f64) {
         if width == 0 {

@@ -4,10 +4,11 @@ use crate::{write_atomic, App, Permission, Registry, Session};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use feiye_core::{Error, Result};
-use feiye_doc::{structure as st, text, SaveStyle};
+use feiye_core::{Color, Error, Result};
+use feiye_doc::{structure as st, text, SaveStyle, WorkingDoc};
 use feiye_platform::{self as platform, Capabilities, Margins, Media, OcrImage, PrintBackend, Printer, Ticket};
-use feiye_print::{ColorMode, Context, Document, Job, LayoutKind, PrintSettings, Running, PDF_PRINTER};
+use feiye_convert::recolor::{self, Recolor, Use};
+use feiye_print::{ColorMode, Context, Document, Effects, Job, LayoutKind, PrintSettings, Running, SaveInk, PDF_PRINTER};
 use feiye_render::RenderOptions;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -267,6 +268,12 @@ impl Desk {
                 return Ok(j.clone());
             }
         }
+        let job = Arc::new(self.build(app, &title, document, settings)?);
+        *self.job.lock() = Some((key, job.clone()));
+        Ok(job)
+    }
+
+    fn build(&self, app: &App, title: &str, document: Document, settings: PrintSettings) -> Result<Job> {
         let caps = self.capabilities(app, &settings.printer)?;
         let printer = settings.printer.clone();
         let cx = Context {
@@ -274,12 +281,37 @@ impl Desk {
             papers: &caps.papers,
             default_paper: &caps.default_paper,
             margins: &|m| self.margins(app, &printer, m),
-            title: &title,
+            title,
             date: &today(),
         };
-        let job = Arc::new(Job::new(document, settings, &cx)?);
-        *self.job.lock() = Some((key, job.clone()));
-        Ok(job)
+        Job::new(document, settings, &cx)
+    }
+
+    /// The same job with its colour effects already in the document, so text can stay text.
+    /// `None` when that is not possible and the pages have to become pictures.
+    fn in_vectors(&self, app: &App, s: &Session, job: &Job) -> Result<Option<Job>> {
+        let effects = Effects::new(&job.settings);
+        if job.settings.as_image || effects.is_none() || effects.color([0; 3], true).is_none() {
+            return Ok(None);
+        }
+        let source = self.document(app, s, &job.settings)?.1;
+        let mut doc = WorkingDoc::open(source.bytes.to_vec(), None)?.doc()?.clone();
+        let r = Recolor {
+            color: &|c, used| {
+                let [r, g, b] = effects.color([c.r, c.g, c.b], used == Use::Detail).unwrap_or([c.r, c.g, c.b]);
+                Color { r, g, b }
+            },
+            pixels: &|rgb, width, dpi| effects.apply(rgb, width, 0, dpi),
+        };
+        if !recolor::document(&app.engine, &mut doc, &r)? {
+            return Ok(None);
+        }
+        let version = doc.version.clone();
+        let bytes = Arc::new(feiye_convert::write_version(&mut doc, &version)?);
+        let view = Arc::new(app.engine.open(bytes.clone(), None)?);
+        let document = Document { engine: app.engine.clone(), view, bytes };
+        let settings = PrintSettings { color: ColorMode::Color, save_ink: SaveInk::Off, ..job.settings.clone() };
+        self.build(app, &s.origin.read().name.clone(), document, settings).map(Some)
     }
 
     fn run(&self, app: &Arc<App>, a: RunArg) -> Result<Value> {
@@ -287,8 +319,14 @@ impl Desk {
         let watched = a.job.as_deref().map(|id| app.job(id));
         let step = |done: usize, total: usize| watched.as_ref().map_or(Ok(()), |w| w.step(done, total));
         let sides = job.plan.sides.len();
+        let mut pictures = true;
         if job.settings.printer == PDF_PRINTER {
-            save_as_pdf(&*app.session(a.doc)?, &job, &step)?;
+            let s = app.session(a.doc)?;
+            step(0, sides)?;
+            let vectors = self.in_vectors(app, &s, &job)?;
+            let job = vectors.as_ref().unwrap_or(&job);
+            pictures = job.settings.as_image || !Effects::new(&job.settings).is_none();
+            save_as_pdf(&s, job, &step)?;
         } else {
             let s = &job.settings;
             let cancel = watched.as_ref().map_or_else(|| Arc::new(AtomicBool::new(false)), |w| w.cancel_flag());
@@ -310,7 +348,7 @@ impl Desk {
         // Finished: let go of the document's memory.
         *self.job.lock() = None;
         *self.document.lock() = None;
-        Ok(json!({ "sides": sides }))
+        Ok(json!({ "sides": sides, "pictures": pictures }))
     }
 
     fn properties(&self, app: &Arc<App>, a: PropertiesArg) -> Result<bool> {

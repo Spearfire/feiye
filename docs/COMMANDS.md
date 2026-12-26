@@ -147,7 +147,7 @@ PrintSettings = {printer,copies=1,collate=true,color:"color"|"gray"|"mono"="colo
   content:"document"|"markups"|"stamps"|"forms_only"="markups",as_image=true,dpi=300,output?:path (for "pdf"),job_name?}
 print.layout {doc,settings} -> {sheets,sides,paper:{width,height},margins,scale? (percent),sheet_pages:number[][]}
 print.preview {doc,settings,side,width} -> bytes (u32 w, u32 h, RGBA)   exactly what will print, incl. save-ink and grayscale
-print.run {doc,settings,job?} -> {sides} ; print.properties {printer,window?} -> bool (opens the driver's own dialog and remembers the result)
+print.run {doc,settings,job?} -> {sides,pictures:bool (pages became pictures)} ; print.properties {printer,window?} -> bool (opens the driver's own dialog and remembers the result)
 platform.info {} -> {os,version,default_pdf_app:bool,scale?} ; platform.reveal {path} ; platform.open_url {url} (http/https/mailto only)
 platform.set_default_app {} ; ocr.languages {} -> {id,name}[] ; ocr.run {doc,pages?,language?,skip_text_pages?=true,job?} -> {pages} (adds an invisible, searchable text layer)
 ```

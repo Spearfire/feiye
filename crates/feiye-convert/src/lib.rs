@@ -19,6 +19,7 @@ mod pdfa;
 mod pdfout;
 mod picture;
 mod raster;
+pub mod recolor;
 mod write;
 
 pub use extract::extract_images;

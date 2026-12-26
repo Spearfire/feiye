@@ -16,8 +16,21 @@ use std::sync::Arc;
 
 /// The lowest resolution each image is shown at anywhere.
 #[derive(Default)]
-struct Uses {
-    dpi: BTreeMap<ObjectId, f64>,
+pub(crate) struct Uses {
+    pub dpi: BTreeMap<ObjectId, f64>,
+}
+
+impl Uses {
+    pub fn measure(doc: &Document, progress: Progress) -> Result<Uses> {
+        let mut uses = Uses::default();
+        let pages = st::pages(doc);
+        for (n, p) in pages.iter().enumerate() {
+            progress(n, pages.len())?;
+            // An unreadable page only means its images keep their size.
+            let _ = interpret::page(doc, *p, &mut uses);
+        }
+        Ok(uses)
+    }
 }
 
 impl Visitor for Uses {
@@ -33,13 +46,7 @@ impl Visitor for Uses {
 }
 
 pub fn recompress(engine: &Arc<Engine>, doc: &mut Document, s: &Settings, progress: Progress) -> Result<()> {
-    let mut uses = Uses::default();
-    let pages = st::pages(doc);
-    for (n, p) in pages.iter().enumerate() {
-        progress(n, pages.len() * 4)?;
-        // An unreadable page only means its images keep their size.
-        let _ = interpret::page(doc, *p, &mut uses);
-    }
+    let uses = Uses::measure(doc, &|n, total| progress(n, total * 4))?;
     let masks: BTreeSet<ObjectId> = doc
         .objects
         .values()
@@ -149,10 +156,22 @@ fn smaller(
     if !to_gray && packed.len() as f64 > 0.9 * image.content.len() as f64 {
         return Ok(None);
     }
-    let mut out = replacement(image, &header);
+    Ok(Some(as_jpeg(image, &header, packed)))
+}
+
+fn as_jpeg(image: &Stream, h: &Header, packed: Vec<u8>) -> Stream {
+    let mut out = replacement(image, h);
     out.dict.set("Filter", st::name_object("DCTDecode"));
     out.set_content(packed);
-    Ok(Some(out))
+    out
+}
+
+/// New samples for `image`: photographs as JPEG, drawings without loss.
+pub(crate) fn encode(image: &Stream, h: &Header, data: Vec<u8>, quality: u8) -> Result<Stream> {
+    if is_drawing(&data, if h.pixels == Pixels::Gray { 1 } else { 3 }) {
+        return lossless(image, h, data);
+    }
+    Ok(as_jpeg(image, h, write::jpeg_bytes(h, quality, data)?))
 }
 
 /// The dictionary of the replaced image without what described its old samples.
@@ -168,7 +187,7 @@ fn replacement(image: &Stream, h: &Header) -> Stream {
     s
 }
 
-fn lossless(image: &Stream, h: &Header, data: Vec<u8>) -> Result<Stream> {
+pub(crate) fn lossless(image: &Stream, h: &Header, data: Vec<u8>) -> Result<Stream> {
     let (d, packed) = pack(h, data)?;
     let mut out = replacement(image, h);
     for k in ["Filter", "DecodeParms"] {

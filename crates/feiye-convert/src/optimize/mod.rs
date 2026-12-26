@@ -5,8 +5,7 @@
 
 mod audit;
 mod clean;
-mod gray;
-mod images;
+pub(crate) mod images;
 
 pub use audit::{audit, Category};
 
@@ -62,7 +61,7 @@ pub fn run(engine: &Arc<Engine>, mut doc: Document, s: &Settings, progress: Prog
     }
     doc.prune_objects();
     if s.gray {
-        gray::drawing(&mut doc)?;
+        crate::recolor::gray(&mut doc)?;
     }
     images::recompress(engine, &mut doc, s, progress)?;
     streams(&mut doc)?;

@@ -1,0 +1,141 @@
+//! Whole features through the command table, as the interface uses them.
+
+use feiye_app::{App, Paths, Reply};
+use feiye_doc::lopdf::{dictionary, Dictionary, Document, Object, Stream};
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+struct Desk {
+    app: Arc<App>,
+    dir: PathBuf,
+}
+
+impl Desk {
+    fn new(name: &str) -> Desk {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let dir = std::env::temp_dir().join(format!("feiye-desk-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let engine = root.join("vendor/pdfium/linux-x64/lib").join(feiye_render::library_name());
+        let app = App::new(Paths { engine, data: dir.join("data") }, Box::new(|_, _| {})).unwrap();
+        for f in ["report.pdf", "form.pdf"] {
+            std::fs::copy(root.join("tests/fixtures").join(f), dir.join(f)).unwrap();
+        }
+        Desk { app, dir }
+    }
+    fn path(&self, f: &str) -> String {
+        self.dir.join(f).display().to_string()
+    }
+    fn try_call(&self, name: &str, args: Value) -> feiye_core::Result<Value> {
+        self.app.dispatch(name, args).map(|r| match r {
+            Reply::Json(v) => v,
+            Reply::Binary(_) => Value::Null,
+        })
+    }
+    fn call(&self, name: &str, args: Value) -> Value {
+        self.try_call(name, args).unwrap_or_else(|e| panic!("{name}: {e}"))
+    }
+    fn open(&self, f: &str) -> u64 {
+        self.call("doc.open", json!({ "path": self.path(f) }))["id"].as_u64().unwrap()
+    }
+    fn text(&self, doc: u64, page: usize) -> String {
+        let v = self.app.session(doc as u32).unwrap().view();
+        v.text(page).unwrap().chars.iter().collect()
+    }
+    fn picture(&self, doc: u64, page: usize) -> (u32, Vec<u8>) {
+        let v = self.app.session(doc as u32).unwrap().view();
+        let b = v.render(page, &feiye_render::RenderOptions::default()).unwrap();
+        (b.width, b.data)
+    }
+}
+impl Drop for Desk {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// A page with every way of drawing colour.
+fn colourful(path: &Path) {
+    let mut d = Document::with_version("1.7");
+    let pages = d.new_object_id();
+    let tint = d.add_object(Stream::new(
+        dictionary! { "FunctionType" => 4, "Domain" => vec![0.into(), 1.into()],
+        "Range" => vec![0.into(), 1.into(), 0.into(), 1.into(), 0.into(), 1.into()] },
+        b"{ dup 0.2 mul 1 exch sub exch dup 0.9 mul 1 exch sub exch 1 exch sub }".to_vec(),
+    ));
+    let fade = d.add_object(dictionary! { "FunctionType" => 2, "Domain" => vec![0.into(), 1.into()], "N" => 1,
+        "C0" => vec![1.into(), 0.into(), 0.into()], "C1" => vec![0.into(), 0.into(), 1.into()] });
+    let photo: Vec<u8> = (0..32 * 32).flat_map(|i| [(i % 32 * 8) as u8, 40, (i / 32 * 8) as u8]).collect();
+    let image = d.add_object(Stream::new(
+        dictionary! { "Type" => "XObject", "Subtype" => "Image", "Width" => 32, "Height" => 32,
+        "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8 },
+        photo,
+    ));
+    // Opacity from a gradient: must not change with the colours.
+    let mask = d.add_object(Stream::new(
+        dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 400.into(), 400.into()],
+        "Group" => dictionary! { "S" => "Transparency", "CS" => "DeviceGray" } },
+        b"0.5 g 0 0 400 400 re f".to_vec(),
+    ));
+    let font = dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica" };
+    let res = dictionary! {
+        "Font" => dictionary! { "F" => font },
+        "XObject" => dictionary! { "I" => image },
+        "ColorSpace" => dictionary! { "Spot" => vec!["Separation".into(), "Warm".into(), "DeviceRGB".into(), tint.into()] },
+        "Shading" => dictionary! { "S" => dictionary! { "ShadingType" => 2, "ColorSpace" => "DeviceRGB",
+            "Coords" => vec![20.into(), 0.into(), 380.into(), 0.into()], "Function" => fade } },
+        "ExtGState" => dictionary! { "Half" => dictionary! { "SMask" => dictionary! { "S" => "Luminosity", "G" => mask } } },
+    };
+    let content = b"BT /F 24 Tf 20 360 Td (Black words) Tj ET 0 0 0 rg 20 250 100 80 re f \
+        1 0 0 rg 140 250 100 80 re f /Spot cs 1 scn 260 250 100 80 re f \
+        q 20 150 360 60 re W n /S sh Q q 100 0 0 100 20 30 cm /I Do Q \
+        q 40 0 0 40 140 30 cm BI /W 1 /H 1 /CS /RGB /BPC 8 ID \x00\xff\x00 EI Q \
+        q /Half gs 0 0 1 rg 200 30 100 100 re f Q";
+    let content = d.add_object(Stream::new(Dictionary::new(), content.to_vec()));
+    let page = d.add_object(dictionary! { "Type" => "Page", "Parent" => pages, "Contents" => content, "Resources" => res,
+        "MediaBox" => vec![0.into(), 0.into(), 400.into(), 400.into()] });
+    d.set_object(pages, dictionary! { "Type" => "Pages", "Count" => 1, "Kids" => vec![Object::from(page)] });
+    let root = d.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+    d.trailer.set("Root", root);
+    d.save(path).unwrap();
+}
+
+#[test]
+fn gray_and_light_pdfs_keep_their_text() {
+    let d = Desk::new("ink");
+    colourful(&d.dir.join("colours.pdf"));
+    let doc = d.open("colours.pdf");
+    let before = d.picture(doc, 0);
+    let at = |p: &(u32, Vec<u8>), x: u32, y: u32| {
+        let i = ((400 - y) * p.0 + x) as usize * 4;
+        [p.1[i], p.1[i + 1], p.1[i + 2]].map(i32::from)
+    };
+    for (n, extra) in [json!({ "color": "gray" }), json!({ "save_ink": "high" }), json!({ "color": "gray", "save_ink": "medium" })].iter().enumerate() {
+        let name = format!("out{n}.pdf");
+        let mut settings = json!({ "printer": "pdf", "as_image": false, "output": d.path(&name),
+            "layout": { "type": "size", "mode": "actual", "paper_from_pdf": true } });
+        settings.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        let r = d.call("print.run", json!({ "doc": doc, "settings": settings }));
+        assert_eq!(r["pictures"], false, "{extra}");
+        let out = d.open(&name);
+        assert!(d.text(out, 0).contains("Black words"));
+        let p = d.picture(out, 0);
+        if let Ok(keep) = std::env::var("KEEP") {
+            std::fs::copy(d.path(&name), Path::new(&keep).join(&name)).unwrap();
+        }
+        let gray = extra.get("color").is_some();
+        for (x, y) in [(70, 290), (190, 290), (310, 290), (60, 180), (200, 180), (340, 180), (100, 60), (160, 50), (250, 80)] {
+            let (old, new) = (at(&before, x, y), at(&p, x, y));
+            if gray {
+                assert!(new[0] == new[1] && new[1] == new[2], "{extra} {x},{y}: {new:?}");
+            }
+            if extra.get("save_ink").is_some() {
+                assert!(new.iter().sum::<i32>() > old.iter().sum::<i32>() + 20, "{extra} {x},{y}: {old:?} -> {new:?}");
+            }
+        }
+        // The darkest pixel of the heading is still black.
+        let dark = (20..150).flat_map(|x| (360..380).map(move |y| (x, y))).map(|(x, y)| at(&p, x, y)[0]).min().unwrap();
+        assert!(dark < 40, "{extra}: {dark}");
+        assert_eq!(at(&p, 390, 390), [255; 3]);
+    }
+}

@@ -352,7 +352,7 @@ fn next_line(s: &mut State, x: f64, y: f64) {
 }
 
 /// Rewrites the abbreviated keys and names of an inline image as an image XObject.
-fn expand_inline(image: &Stream, res: &Dictionary) -> Stream {
+pub fn expand_inline(image: &Stream, res: &Dictionary) -> Stream {
     let long = |v: &Object, colours: bool| -> Object {
         let one = |n: &[u8]| -> Vec<u8> {
             match (n, colours) {

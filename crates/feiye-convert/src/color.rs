@@ -178,7 +178,7 @@ fn lab(l: f64, a: f64, b: f64) -> Color {
     }
 }
 
-/// PDF functions of types 0, 2 and 3 (type 4, small PostScript programs, is not evaluated).
+/// PDF functions of all four types.
 #[derive(Debug)]
 pub enum Function {
     Sampled {
@@ -200,6 +200,12 @@ pub enum Function {
         parts: Vec<Function>,
         bounds: Vec<f64>,
         encode: Vec<f64>,
+    },
+    /// A small PostScript program.
+    Program {
+        domain: Vec<f64>,
+        range: Vec<f64>,
+        code: Vec<Step>,
     },
 }
 
@@ -225,6 +231,11 @@ impl Function {
                 let (bounds, encode) = (list("Bounds")?, list("Encode")?);
                 let whole = !parts.is_empty() && bounds.len() + 1 == parts.len() && encode.len() == 2 * parts.len();
                 whole.then_some(Function::Stitched { domain, parts, bounds, encode })
+            }
+            4 => {
+                let s = o.as_stream().ok()?.get_plain_content_with_limit(1 << 20).ok()?;
+                let range = list("Range").filter(|r| r.len() >= 2)?;
+                Some(Function::Program { domain, range, code: program(&String::from_utf8_lossy(&s))? })
             }
             _ => None,
         }
@@ -274,6 +285,14 @@ impl Function {
                 let hi = bounds.get(i).copied().unwrap_or(domain[1]);
                 parts[i].eval(&[lerp(x, lo, hi, encode[2 * i], encode[2 * i + 1])])
             }
+            Function::Program { domain, range, code } => {
+                let mut v: Vec<f64> =
+                    input.iter().zip(domain.chunks_exact(2)).map(|(x, d)| x.clamp(d[0], d[1])).collect();
+                execute(code, &mut v, 0)?;
+                let n = range.len() / 2;
+                let from = v.len().checked_sub(n)?;
+                Some(v[from..].iter().zip(range.chunks_exact(2)).map(|(x, r)| x.clamp(r[0], r[1])).collect())
+            }
             Function::Sampled { domain, range, encode, decode, size, samples } => {
                 let outputs = range.len() / 2;
                 let at: Vec<f64> = (0..size.len())
@@ -311,4 +330,133 @@ impl Function {
             }
         }
     }
+}
+
+/// One step of a type 4 function. Truth values are kept as 0 and 1.
+#[derive(Debug)]
+pub enum Step {
+    Number(f64),
+    Op(String),
+    If(Vec<Step>, Vec<Step>),
+}
+
+fn program(source: &str) -> Option<Vec<Step>> {
+    let clean: String = source.lines().map(|l| l.split('%').next().unwrap_or("")).collect::<Vec<_>>().join(" ");
+    let spaced = clean.replace('{', " { ").replace('}', " } ");
+    let mut words = spaced.split_whitespace();
+    (words.next()? == "{").then(|| block(&mut words, 0)).flatten()
+}
+
+fn block<'a>(words: &mut impl Iterator<Item = &'a str>, depth: usize) -> Option<Vec<Step>> {
+    if depth > 32 {
+        return None;
+    }
+    let mut out = vec![];
+    let mut blocks: Vec<Vec<Step>> = vec![];
+    loop {
+        match words.next()? {
+            "}" => return blocks.is_empty().then_some(out),
+            "{" => blocks.push(block(words, depth + 1)?),
+            "if" => out.push(Step::If(blocks.pop()?, vec![])),
+            "ifelse" => {
+                let no = blocks.pop()?;
+                out.push(Step::If(blocks.pop()?, no));
+            }
+            w => out.push(w.parse().map_or_else(|_| Step::Op(w.into()), Step::Number)),
+        }
+    }
+}
+
+fn execute(code: &[Step], v: &mut Vec<f64>, depth: usize) -> Option<()> {
+    if depth > 32 || v.len() > 1000 {
+        return None;
+    }
+    let truth = |b: bool| b as u8 as f64;
+    for step in code {
+        let op = match step {
+            Step::Number(n) => {
+                v.push(*n);
+                continue;
+            }
+            Step::If(yes, no) => {
+                let branch = if v.pop()? != 0.0 { yes } else { no };
+                execute(branch, v, depth + 1)?;
+                continue;
+            }
+            Step::Op(o) => o.as_str(),
+        };
+        match op {
+            "true" => v.push(1.0),
+            "false" => v.push(0.0),
+            "pop" => {
+                v.pop()?;
+            }
+            "dup" => v.push(*v.last()?),
+            "exch" => {
+                let n = v.len();
+                (n >= 2).then(|| v.swap(n - 1, n - 2))?;
+            }
+            "copy" => {
+                let n = v.pop()? as usize;
+                let from = v.len().checked_sub(n)?;
+                v.extend_from_within(from..);
+            }
+            "index" => {
+                let n = v.pop()? as usize;
+                v.push(*v.get(v.len().checked_sub(n + 1)?)?);
+            }
+            "roll" => {
+                let (j, n) = (v.pop()? as i64, v.pop()? as usize);
+                let from = v.len().checked_sub(n)?;
+                if n > 0 {
+                    v[from..].rotate_right(j.rem_euclid(n as i64) as usize);
+                }
+            }
+            "abs" | "neg" | "ceiling" | "floor" | "round" | "truncate" | "cvi" | "cvr" | "sqrt" | "sin" | "cos" | "ln"
+            | "log" | "not" => {
+                let a = v.pop()?;
+                v.push(match op {
+                    "abs" => a.abs(),
+                    "neg" => -a,
+                    "ceiling" => a.ceil(),
+                    "floor" => a.floor(),
+                    "round" => (a + 0.5).floor(),
+                    "truncate" | "cvi" => a.trunc(),
+                    "sqrt" => a.max(0.0).sqrt(),
+                    "sin" => a.to_radians().sin(),
+                    "cos" => a.to_radians().cos(),
+                    "ln" => a.ln(),
+                    "log" => a.log10(),
+                    "not" => truth(a == 0.0),
+                    _ => a,
+                });
+            }
+            _ => {
+                let (b, a) = (v.pop()?, v.pop()?);
+                v.push(match op {
+                    "add" => a + b,
+                    "sub" => a - b,
+                    "mul" => a * b,
+                    "div" => a / b,
+                    "idiv" => (b != 0.0).then(|| (a / b).trunc())?,
+                    "mod" => a % b,
+                    "exp" => a.powf(b),
+                    "atan" => a.atan2(b).to_degrees().rem_euclid(360.0),
+                    "eq" => truth(a == b),
+                    "ne" => truth(a != b),
+                    "gt" => truth(a > b),
+                    "ge" => truth(a >= b),
+                    "lt" => truth(a < b),
+                    "le" => truth(a <= b),
+                    "and" => (a as i64 & b as i64) as f64,
+                    "or" => (a as i64 | b as i64) as f64,
+                    "xor" => (a as i64 ^ b as i64) as f64,
+                    "bitshift" if b >= 0.0 => ((a as i64) << (b as u32).min(62)) as f64,
+                    "bitshift" => (a as i64 >> (-b as u32).min(62)) as f64,
+                    _ => return None,
+                });
+            }
+        }
+    }
+    v.iter().all(|x| x.is_finite()).then_some(())
 }

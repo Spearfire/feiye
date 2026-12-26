@@ -138,8 +138,10 @@ export function PrintDialog({ tab }: { tab: Tab }) {
     const { copies: _, ...remember } = o
     void call("settings.set", { print: remember }).catch(() => {})
     close()
-    const r = await runJob<{ sides: number }>(pdf ? "Saving" : "Printing", "print.run", { doc: tab.id, settings: { ...settings, output } })
-    if (r) toast.success(pdf ? "Saved as PDF" : `Sent ${plural(r.sides, "page")} to the printer`)
+    const r = await runJob<{ sides: number; pictures: boolean }>(pdf ? "Saving" : "Printing", "print.run", { doc: tab.id, settings: { ...settings, output } })
+    const changed = settings.color === "gray" || settings.save_ink !== "off"
+    if (r && pdf && r.pictures && changed && settings.color !== "mono") toast.warning("Saved as PDF", { description: "Some colors here can only be changed in pictures, so the text cannot be selected." })
+    else if (r) toast.success(pdf ? "Saved as PDF" : `Sent ${plural(r.sides, "page")} to the printer`)
   }
   const blocked = tab.doc.security && !tab.doc.security.print
   const paper = own ? undefined : caps?.papers.find((p) => p.id === o.paper)
@@ -181,7 +183,7 @@ export function PrintDialog({ tab }: { tab: Tab }) {
             <Row label="Color"><Choice label="Color" value={o.color} onChange={(color) => patch({ color })} options={[...(caps?.color === false ? [] : [["color", "Color"] as const]), ["gray", "Grayscale"], ["mono", "Black and white"]]} /></Row>
             <Row label="Save ink"><Choice label="Save ink" value={o.save_ink} onChange={(save_ink) => patch({ save_ink })} options={[["off", "Off"], ["low", "A little"], ["medium", "Medium"], ["high", "As much as possible"]]} /></Row>
             {o.save_ink !== "off" && <Row label=""><Check label="Keep text dark" checked={o.keep_text_dark} onChange={(keep_text_dark) => patch({ keep_text_dark })} /></Row>}
-            {pdf && (o.color !== "color" || o.save_ink !== "off") && <FieldDescription>Pages are saved as pictures with these settings, so their text cannot be selected.</FieldDescription>}
+            {pdf && o.color === "mono" && <FieldDescription>Black and white is made of dots, so pages are saved as pictures and their text cannot be selected.</FieldDescription>}
           </Section>
           {tab.doc.page_count > 1 && <Section title="Pages">
             {range.ui}
