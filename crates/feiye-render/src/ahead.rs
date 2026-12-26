@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 
 /// Reading ahead waits until nothing was asked for this long.
 const QUIET: Duration = Duration::from_millis(80);
+/// After this long the engines let go of what they can get back quickly.
+const REST: Duration = Duration::from_secs(4);
 /// Older guesses are dropped.
 const MAX_GUESSES: usize = 48;
 
@@ -16,6 +18,7 @@ enum Task {
     Sweep(usize),
     Draw(Weak<Inner>, usize, RenderOptions),
     Read(Weak<Inner>),
+    Rest(Vec<Arc<Inner>>),
 }
 
 #[derive(Default)]
@@ -25,6 +28,9 @@ struct Lists {
     read: VecDeque<Weak<Inner>>,
     reading: usize,
     last_use: Option<Instant>,
+    /// Used since the last rest.
+    awake: bool,
+    docs: Vec<Weak<Inner>>,
 }
 
 #[derive(Default)]
@@ -35,7 +41,17 @@ pub(crate) struct Queue {
 
 impl Queue {
     pub fn note_use(&self) {
-        self.lists.lock().last_use = Some(Instant::now());
+        let mut l = self.lists.lock();
+        l.last_use = Some(Instant::now());
+        // Somebody has to watch the clock again.
+        if !std::mem::replace(&mut l.awake, true) {
+            self.more.notify_one();
+        }
+    }
+    pub fn opened(&self, doc: &Arc<Inner>) {
+        let mut l = self.lists.lock();
+        l.docs.retain(|d| d.strong_count() > 0);
+        l.docs.push(Arc::downgrade(doc));
     }
     pub fn sweep(&self, core: usize) {
         self.lists.lock().sweep.push(core);
@@ -69,6 +85,18 @@ impl Queue {
             }
             if let Some((d, page, o)) = l.draw.pop_front() {
                 return Task::Draw(d, page, o);
+            }
+            if l.read.is_empty() && l.reading == 0 && l.awake {
+                match l.last_use.map(|t| t.elapsed()) {
+                    Some(since) if since < REST => {
+                        self.more.wait_for(&mut l, REST - since);
+                        continue;
+                    }
+                    _ => {
+                        l.awake = false;
+                        return Task::Rest(l.docs.iter().filter_map(Weak::upgrade).collect());
+                    }
+                }
             }
             // At most half of the engines, so the rest of the computer stays quick too.
             if l.read.is_empty() || l.reading >= (engines / 2).max(1) {
@@ -109,6 +137,22 @@ pub(crate) fn work(e: &Arc<Engine>) {
 fn step(e: &Arc<Engine>) {
     match e.queue.next(e.pool.len()) {
         Task::Sweep(core) => sweep(&e.pool.take_exactly(core)),
+        Task::Rest(docs) => {
+            for i in 0..e.pool.len() {
+                let lease = e.pool.take_exactly(i);
+                docs.iter().for_each(|d| d.rest(&lease));
+            }
+            drop(docs);
+            // Windows takes freed memory back by itself.
+            #[cfg(all(target_os = "linux", target_env = "gnu"))]
+            {
+                extern "C" {
+                    fn malloc_trim(pad: usize) -> std::ffi::c_int;
+                }
+                // SAFETY: may be called at any time.
+                unsafe { malloc_trim(0) };
+            }
+        }
         Task::Draw(doc, page, o) => {
             if let Some(d) = doc.upgrade() {
                 d.draw_ahead(page, &o);

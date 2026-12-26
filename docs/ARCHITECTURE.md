@@ -41,3 +41,5 @@ Windows scales by 125%, 150% and 175%, where a CSS pixel is not a whole number o
 - Lists in panels and dialogs scroll in a `ScrollArea`, whose bar takes no room.
 
 `npm run test:align` measures all of this and names whatever is off.
+
+How it got fast, what was measured and where the floor is: [SPEED.md](SPEED.md).

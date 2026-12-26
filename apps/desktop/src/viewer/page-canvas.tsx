@@ -6,14 +6,15 @@ import { paint } from "./unpack"
 
 /**
  * Milliseconds to wait before drawing. A single change is drawn at once; while one follows the other,
- * as with a pinch or a scroll, only the place where it comes to rest is.
+ * as with a pinch or a scroll, only the place where it comes to rest is. `free` is how many changes
+ * one click makes.
  */
-function useSettle(rest: number) {
-  const last = useRef(-Infinity)
+function useSettle(rest: number, free = 1) {
+  const last = useRef<number[]>([])
   return () => {
     const now = performance.now()
-    const quick = now - last.current < rest * 3
-    last.current = now
+    const quick = last.current.length === free && now - last.current[0] < rest * 3
+    last.current = [...last.current, now].slice(-free)
     return quick ? rest : 0
   }
 }
@@ -43,7 +44,8 @@ export const PageCanvas = memo(function PageCanvas({ doc, revision, page, turns,
   const { limited, scale, tile: whole } = lookOf({ page, t, w, h }, turns, annotations)
   const full = t.scale * dpr
   const settle = useSettle(50)
-  const settleTile = useSettle(90)
+  // The page grows, then the view moves.
+  const settleTile = useSettle(90, 2)
 
   const asked = useRef<Ticket | null>(null)
   const rank = useRef(priority)

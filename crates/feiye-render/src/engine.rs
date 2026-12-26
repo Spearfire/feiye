@@ -112,7 +112,9 @@ impl Engine {
             closed: AtomicBool::new(false),
         };
         *inner.seats[lease.index].lock() = Some(seat);
-        Ok(RenderDoc(Arc::new(inner)))
+        let inner = Arc::new(inner);
+        self.queue.opened(&inner);
+        Ok(RenderDoc(inner))
     }
 }
 
@@ -370,12 +372,23 @@ impl Inner {
                 None => seat.load(api, index)?,
             };
             seat.pages.push_front(entry);
-            while seat.pages.len() > PAGE_CACHE {
+            while seat.pages.len() > (PAGE_CACHE / self.engine.pool.len()).max(2) {
                 let old = seat.pages.pop_back().unwrap();
                 seat.unload(api, old);
             }
             f(api, seat.pages[0].page.0, seat.form.0)
         })
+    }
+
+    /// One engine keeps the document open, the others open it again when there is work.
+    pub fn rest(&self, lease: &Lease) {
+        let kept = self.seats[..lease.index].iter().any(|s| s.lock().is_some());
+        if !kept {
+            return;
+        }
+        if let Some(s) = self.seats[lease.index].lock().take() {
+            s.close(&lease.core.api);
+        }
     }
 
     /// Text of a page. Passing through must not push out the pages being read.
