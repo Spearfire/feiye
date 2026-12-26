@@ -323,6 +323,15 @@ impl Drop for RenderDoc {
     }
 }
 
+/// Pages that may be next. While nobody is leafing through they wait until the page asked for is
+/// done, as drawing side by side slows every one of them a little.
+struct Guesses<'a>(&'a Arc<Inner>, Vec<(usize, RenderOptions)>);
+impl Drop for Guesses<'_> {
+    fn drop(&mut self) {
+        self.0.engine.queue.draw(self.0, std::mem::take(&mut self.1));
+    }
+}
+
 impl Inner {
     fn check(&self, page: usize) -> Result<()> {
         if page < self.page_count {
@@ -442,14 +451,15 @@ impl Inner {
     }
 
     /// Guesses what comes next from what was asked before.
-    fn look_ahead(self: &Arc<Self>, page: usize, o: &RenderOptions, full: (u32, u32), pixels: usize) {
+    fn look_ahead(self: &Arc<Self>, page: usize, o: &RenderOptions, full: (u32, u32), pixels: usize) -> Guesses<'_> {
+        let none = Guesses(self, Vec::new());
         let e = &self.engine;
         if e.pool.len() < 2 || pixels > KEEP_PIXELS {
-            return;
+            return none;
         }
         // Only whole pages: where a part of a page goes next is anybody's guess.
         if o.tile.is_some_and(|t| t.x != 0 || t.y != 0 || t.width.abs_diff(full.0) > 1 || t.height.abs_diff(full.1) > 1) {
-            return;
+            return none;
         }
         let reader = self.reader.load(Ordering::Relaxed);
         let streak = {
@@ -467,7 +477,7 @@ impl Inner {
             streak
         };
         if streak == 0 && !reader {
-            return;
+            return none;
         }
         let room = (BUFFER / (pixels * 4)).max(1);
         let far = if pixels < 200_000 { 24 } else if reader { 4 } else { e.pool.len() * 2 }.min(room) as isize;
@@ -484,12 +494,16 @@ impl Inner {
             .filter(|p| !e.shelf.has(&self.key(*p, o)))
             .map(|p| (p, o.clone()))
             .collect();
-        e.queue.draw(self, wanted);
+        if streak != 0 {
+            e.queue.draw(self, wanted);
+            return none;
+        }
+        Guesses(self, wanted)
     }
 
     /// Checks a request and prepares for the next one. Returns the full page size and whether
     /// the picture is small enough to keep.
-    fn ask(self: &Arc<Self>, page: usize, o: &RenderOptions) -> Result<((u32, u32), bool)> {
+    fn ask(self: &Arc<Self>, page: usize, o: &RenderOptions) -> Result<((u32, u32), bool, Guesses<'_>)> {
         let full = self.output_size(page, o)?;
         let (w, h) = o.tile.map_or(full, |t| (t.width, t.height));
         if w == 0 || h == 0 {
@@ -497,13 +511,13 @@ impl Inner {
         }
         let pixels = w as usize * h as usize;
         self.engine.queue.note_use();
-        self.look_ahead(page, o, full, pixels);
-        Ok((full, pixels <= KEEP_PIXELS))
+        let guesses = self.look_ahead(page, o, full, pixels);
+        Ok((full, pixels <= KEEP_PIXELS, guesses))
     }
 
     /// Size and pixels, after `head` bytes left free for the caller.
     fn picture(self: &Arc<Self>, page: usize, o: &RenderOptions, head: usize) -> Result<(u32, u32, Vec<u8>)> {
-        let (full, keep) = self.ask(page, o)?;
+        let (full, keep, _guesses) = self.ask(page, o)?;
         let shelf = &self.engine.shelf;
         let direct = || self.draw(&self.engine.pool.take(self.rank(page)), page, o, full, head);
         if !keep {
@@ -527,7 +541,7 @@ impl Inner {
 
     /// The picture as it is kept, without unpacking it here.
     fn packed(self: &Arc<Self>, page: usize, o: &RenderOptions) -> Result<Arc<Packed>> {
-        let (full, keep) = self.ask(page, o)?;
+        let (full, keep, _guesses) = self.ask(page, o)?;
         let direct = || {
             let (w, h, data) = self.draw(&self.engine.pool.take(self.rank(page)), page, o, full, 0)?;
             Ok(Arc::new(Packed::new(w, h, &data)))

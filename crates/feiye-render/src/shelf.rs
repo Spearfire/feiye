@@ -12,6 +12,8 @@ use std::sync::Arc;
 const BUDGET: usize = 96 << 20;
 /// Shorter runs are cheaper to store as they are.
 const MIN_RUN: usize = 4;
+/// Fewer pixels are not worth another thread.
+const STRIP: usize = 400_000;
 const PIXELS: u32 = 0;
 const RUN: u32 = 1;
 const GRAY: u32 = 2;
@@ -39,20 +41,22 @@ impl Packed {
                 &px
             }
         };
-        let mut words = Vec::with_capacity(px.len() / 8);
-        let mut at = 0;
-        while at < px.len() {
-            let run = run_length(&px[at..]);
-            if run >= MIN_RUN {
-                words.extend([(run as u32) << 2 | RUN, px[at]]);
-                at += run;
-            } else {
-                let rest = &px[at..];
-                let n = rest.windows(MIN_RUN).position(|w| w[0] == w[1] && w[1] == w[2] && w[2] == w[3]).unwrap_or(rest.len());
-                store(&rest[..n], &mut words);
-                at += n;
-            }
-        }
+        // The one who asked is waiting, and strips can be packed side by side.
+        let strips = std::thread::available_parallelism().map_or(1, |n| n.get()).min(4).min(px.len() / STRIP).max(1);
+        let mut words = if strips == 1 {
+            pack(px)
+        } else {
+            let mut parts = px.chunks(px.len().div_ceil(strips));
+            let first = parts.next().unwrap_or_default();
+            std::thread::scope(|s| {
+                let others: Vec<_> = parts.map(|p| s.spawn(move || pack(p))).collect();
+                let mut words = pack(first);
+                for o in others {
+                    words.extend(o.join().unwrap_or_else(|e| std::panic::resume_unwind(e)));
+                }
+                words
+            })
+        };
         words.shrink_to_fit();
         Packed { width, height, words, raw: vec![] }
     }
@@ -113,6 +117,24 @@ impl Packed {
     fn size(&self) -> usize {
         self.words.len() * 4 + self.raw.len()
     }
+}
+
+fn pack(px: &[u32]) -> Vec<u32> {
+    let mut words = Vec::with_capacity(px.len() / 8);
+    let mut at = 0;
+    while at < px.len() {
+        let run = run_length(&px[at..]);
+        if run >= MIN_RUN {
+            words.extend([(run as u32) << 2 | RUN, px[at]]);
+            at += run;
+        } else {
+            let rest = &px[at..];
+            let n = rest.windows(MIN_RUN).position(|w| w[0] == w[1] && w[1] == w[2] && w[2] == w[3]).unwrap_or(rest.len());
+            store(&rest[..n], &mut words);
+            at += n;
+        }
+    }
+    words
 }
 
 /// Stores pixels without runs. Smoothed black text is gray, which needs a quarter of the room.
@@ -317,7 +339,8 @@ mod tests {
             seed >> 8
         };
         for case in 0..60 {
-            let (w, h) = (next() % 90 + 1, next() % 40 + 1);
+            // The last one is packed in strips.
+            let (w, h) = if case == 59 { (1301, 1407) } else { (next() % 90 + 1, next() % 40 + 1) };
             let mut px: Vec<u8> = vec![];
             while px.len() < (w * h * 4) as usize {
                 // Paper, flat colours, short repeats and noise.
