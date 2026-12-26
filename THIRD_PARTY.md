@@ -3,10 +3,11 @@
 | Component | Used for | License |
 |---|---|---|
 | [PDFium](https://pdfium.googlesource.com/pdfium/), built by [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) | Drawing pages, text extraction | BSD-3-Clause and Apache-2.0. PDFium includes other libraries; their licenses are installed in the app's `licenses` folder |
-| [shadcn/ui](https://ui.shadcn.com) | Interface components in `apps/desktop/src/components/ui` and `src/shadcn.css`: style "Mira", neutral theme, compiled from the registry at commit `7d685c2`. Unmodified except `sonner.tsx`, which takes the theme as a property | MIT, Copyright (c) 2023 shadcn |
+| [shadcn/ui](https://ui.shadcn.com) | Interface components in `apps/desktop/src/components/ui` and `src/shadcn.css`: style "Mira", neutral theme, compiled from the registry at commit `7d685c2`. Modified: `sonner.tsx` takes the theme as a property; `dialog.tsx`, `command.tsx`, `tabs.tsx`, `item.tsx`, `card.tsx`, `input-group.tsx` and `scroll-area.tsx` have sizes and positions that land on whole physical pixels | MIT, Copyright (c) 2023 shadcn |
 | [Radix UI](https://www.radix-ui.com) | Component behaviour | MIT |
 | [Lucide](https://lucide.dev) | Icons | ISC |
 | [Inter](https://rsms.me/inter/) | Interface typeface | SIL Open Font License 1.1 |
+| [Tomorrow](https://github.com/MonicaRizzolli/Tomorrow) | The letters of the logo, as outlines. Copyright 2019 The Tomorrow Project Authors | SIL Open Font License 1.1 |
 | [Tauri](https://tauri.app) | Window, installer, updater | MIT or Apache-2.0 |
 | [lopdf](https://github.com/J-F-Liu/lopdf) | Reading and writing PDF structure | MIT |
 | [rustybuzz](https://github.com/harfbuzz/rustybuzz), [unicode-bidi](https://github.com/servo/unicode-bidi) | Joined and right-to-left scripts | MIT; MIT or Apache-2.0 |

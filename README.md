@@ -60,8 +60,8 @@ The repository, or at least its releases, must be public for updates to reach pe
 2. Tag it and push the tag:
 
 ```powershell
-git tag v0.3.0
-git push origin v0.3.0
+git tag v0.3.1
+git push origin v0.3.1
 ```
 
 GitHub builds the installer and drafts a release. Publish the draft, and installed copies offer the update.
@@ -100,12 +100,13 @@ More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/COMMANDS.md](docs/CO
 cargo test
 ```
 
-The interface tests drive the real app in a browser, including checks that both sides of the window mirror each other to the pixel:
+The interface tests drive the real app in a browser, `test:align` measures the layout: at five Windows display scales and window sizes from 940 × 600 to 2560 × 1440, every control has to sit on whole physical pixels, in line with its neighbours, and centred where it should be:
 
 ```powershell
 cargo build -p feiye-devserver
 cd apps/desktop
 npm run build
+npm run test:align
 npm run test:ui
 npm run test:editing
 npm run test:tools

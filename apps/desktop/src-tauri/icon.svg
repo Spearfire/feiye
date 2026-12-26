@@ -1,8 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="1024" height="1024">
-  <!-- The hairline keeps the tile visible on a black taskbar. -->
-  <rect x=".5" y=".5" width="63" height="63" rx="13.500" fill="#0a0a0a" stroke="#404040" />
-  <g fill="#fafafa">
-    <path d="M30.500 53V31.500A20.500 20.500 0 0 0 10 11V32.500A20.500 20.500 0 0 1 30.500 53Z" />
-    <path d="M33.500 53V31.500A20.500 20.500 0 0 1 54 11V32.500A20.500 20.500 0 0 0 33.500 53Z" />
-  </g>
+  <!-- FEIYE in Tomorrow SemiBold, as outlines. The hairline keeps the tile visible on a black taskbar. -->
+  <rect x="0.5" y="0.5" width="63" height="63" rx="13.44" fill="#0a0a0a" stroke="#404040" stroke-width="1" />
+  <path fill="#fafafa" transform="translate(9 26.1081) scale(0.01598888)" d="M0 737V0H523V133H156V307H478V435H156V737ZM611 737V0H1143V133H767V291H1108V419H767V604H1143V737ZM1243 737V609H1321V128H1243V0H1551V128H1473L1471 609H1551V737ZM1858 737V473L1821 441L1606 0H1785L1921 331H1951L2086 0H2265L2050 441L2013 473V737ZM2345 737V0H2877V133H2501V291H2842V419H2501V604H2877V737Z" />
 </svg>

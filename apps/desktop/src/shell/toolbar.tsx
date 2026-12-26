@@ -24,7 +24,7 @@ export function Toolbar({ tab }: { tab: Tab }) {
   const tool = useStore((s) => s.tool)
   const typing = useStore((s) => s.typing)
   return (
-    <div className="bg-background centre-line h-[var(--bar)] shrink-0 border-b px-2 [--mid:368px]" data-bar="tools" role="toolbar" aria-label="Main">
+    <div className="bg-background centre-line h-[var(--bar)] shrink-0 border-b px-2 [--mid:336px] min-[1064px]:[--mid:368px]" data-bar="tools" role="toolbar" aria-label="Main">
       <div className="flex items-center gap-1">
         <ActionButton id="file.open" icon={FolderOpen} />
         <ActionButton id="file.save" icon={Save} disabled={!tab.doc.dirty && !!tab.doc.path && !typing} />
@@ -66,7 +66,7 @@ export function Toolbar({ tab }: { tab: Tab }) {
 }
 
 /** Both boxes in the middle: the same size, with their text in the middle too. */
-const readout = "border-input bg-input/20 dark:bg-input/30 h-7 w-28 px-1 text-center font-normal"
+const readout = "border-input bg-input/20 dark:bg-input/30 h-7 w-24 min-[1064px]:w-28 px-1 text-center font-normal"
 
 /** Shows "3 / 12"; while typing it holds just the page to go to. */
 function PageBox({ tab }: { tab: Tab }) {
@@ -97,7 +97,7 @@ function PageBox({ tab }: { tab: Tab }) {
         }}
       />
       {/* A text box sets its text up to a pixel lower than a button does, so at rest both boxes use the same one. */}
-      {draft == null && <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs/relaxed"><span data-centred>{shown}</span></span>}
+      {draft == null && <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden px-1 text-xs/relaxed whitespace-nowrap"><span data-centred>{shown}</span></span>}
       </span>
     </Tip>
   )

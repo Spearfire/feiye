@@ -105,6 +105,21 @@ try {
       assert.ok(Math.abs((await label()) - (await real())) < 1, `${await label()}% is shown, ${await real()}% is real`)
     }
   })
+  await test("scrolling never changes the zoom", async () => {
+    // Its pages are upright and sideways in turn, which used to change a fitted zoom on the way down.
+    await open("rotated.pdf")
+    await page.evaluate(() => feiye.view({ mode: "continuous", fit: "width" }))
+    const seen = new Set()
+    for (let i = 0; i < 8; i++) {
+      seen.add(await page.getByLabel("Zoom", { exact: true }).innerText())
+      await page.locator("[data-testid=viewer]").hover()
+      await page.mouse.wheel(0, 700)
+      await page.waitForTimeout(120)
+    }
+    assert.equal(seen.size, 1, [...seen].join(", "))
+    await page.evaluate(() => { const s = feiye.get(); feiye.set({ active: s.tabs[0].id, tabs: s.tabs.slice(0, 1) }) })
+    await page.waitForTimeout(300)
+  })
   await test("zooming out and in by the buttons", async () => {
     const zoom = async () => parseInt(await page.getByLabel("Zoom", { exact: true }).innerText())
     const before = await zoom()

@@ -29,3 +29,15 @@ Rules
 7. No network access except: updater (shell), RFC 3161 timestamps and links the user clicks. No telemetry.
 
 Tests: `cargo test`. Fixtures come from `scripts/make-fixtures.py`.
+
+## Layout on whole pixels
+
+Windows scales by 125%, 150% and 175%, where a CSS pixel is not a whole number of physical ones. A control that lands between two pixels looks blurred, or half a pixel off beside its neighbour. The rules that prevent it:
+
+- Sizes and gaps are multiples of 4, which are whole at every scale. Bars, rails and panels are defined once, at the top of `index.css`. A box inside another differs from it by a multiple of 8, so both margins are whole too.
+- Borders are one physical line, `--hair`. The grid adds it to the size of a bar instead of taking it from the content.
+- Widths that come from text use the `w-words` utility, which rounds up.
+- What is centred uses `centre-line` in bars, `useCentred` for dialogs, `useMiddle` for blocks and `snapInside` for pages, all from `lib/pixels.ts`.
+- Lists in panels and dialogs scroll in a `ScrollArea`, whose bar takes no room.
+
+`npm run test:align` measures all of this and names whatever is off.

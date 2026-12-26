@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="1024" height="1024">
+  <!-- Up to 48 pixels the whole word cannot be read, so its first letter stands for it. -->
+  <rect x="0.5" y="0.5" width="63" height="63" rx="13.44" fill="#0a0a0a" stroke="#404040" stroke-width="1" />
+  <path fill="#fafafa" transform="translate(21 16.499) scale(0.04206501)" d="M0 737V0H523V133H156V307H478V435H156V737Z" />
+</svg>
