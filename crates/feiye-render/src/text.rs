@@ -129,6 +129,8 @@ impl TextRun {
         with_text_page(api, page, |tp, n| {
             let mut runs: Vec<TextRun> = vec![];
             let mut fresh = true;
+            // Everything shown by one operator has one style.
+            let mut look: Option<(Handle, Look)> = None;
             for i in 0..n {
                 let ch = normalise(unsafe { (api.FPDFText_GetUnicode)(tp, i) });
                 match ch {
@@ -142,7 +144,11 @@ impl TextRun {
                 // A word broken at the end of a line comes without a line break.
                 let broken = ch == HYPHEN;
                 let ch = if broken { '-' } else { ch };
-                let run = Self::char_style(api, tp, i, ch);
+                let object = unsafe { (api.FPDFText_GetTextObject)(tp, i) };
+                if object.is_null() || look.as_ref().is_none_or(|l| l.0 != object) {
+                    look = Some((object, Look::of(api, tp, i)));
+                }
+                let run = Self::char_style(api, tp, i, ch, &look.as_ref().unwrap().1);
                 match runs.last_mut() {
                     // Synthesised spaces carry no style of their own.
                     Some(l) if !fresh && run.rect.is_empty() => l.text.push(ch),
@@ -170,18 +176,51 @@ impl TextRun {
         .unwrap_or_default()
     }
 
-    fn char_style(api: &Api, tp: Handle, i: c_int, ch: char) -> TextRun {
+    fn char_style(api: &Api, tp: Handle, i: c_int, ch: char, look: &Look) -> TextRun {
         let mut r = RectF::default();
         let mut m = MatrixF::default();
         let (mut x, mut y) = (0.0, 0.0);
+        // SAFETY: `tp` is open; all out-pointers are valid for the call.
+        unsafe {
+            (api.FPDFText_GetLooseCharBox)(tp, i, &mut r);
+            (api.FPDFText_GetMatrix)(tp, i, &mut m);
+            (api.FPDFText_GetCharOrigin)(tp, i, &mut x, &mut y);
+        }
+        let scale = (m.c as f64).hypot(m.d as f64);
+        TextRun {
+            text: ch.to_string(),
+            rect: Rect::new(r.left as f64, r.bottom as f64, r.right as f64, r.top as f64),
+            origin: [x, y],
+            size: look.size * if scale > 0.0 { scale } else { 1.0 },
+            bold: look.bold,
+            italic: look.italic,
+            fixed_pitch: look.fixed_pitch,
+            serif: look.serif,
+            color: look.color,
+            angle: (m.b as f64).atan2(m.a as f64).to_degrees(),
+            font: look.font.clone(),
+        }
+    }
+}
+
+/// What the characters of one text object have in common.
+struct Look {
+    font: String,
+    size: f64,
+    bold: bool,
+    italic: bool,
+    fixed_pitch: bool,
+    serif: bool,
+    color: Color,
+}
+
+impl Look {
+    fn of(api: &Api, tp: Handle, i: c_int) -> Look {
         let mut c = [0u32; 4];
         let mut flags = 0;
         let mut name = [0u8; 256];
         // SAFETY: `tp` is open; all out-pointers are valid for the call.
         let (size, weight, len) = unsafe {
-            (api.FPDFText_GetLooseCharBox)(tp, i, &mut r);
-            (api.FPDFText_GetMatrix)(tp, i, &mut m);
-            (api.FPDFText_GetCharOrigin)(tp, i, &mut x, &mut y);
             let [cr, cg, cb, ca] = &mut c;
             (api.FPDFText_GetFillColor)(tp, i, cr, cg, cb, ca);
             (
@@ -198,18 +237,13 @@ impl TextRun {
             _ => full,
         };
         let lower = font.to_lowercase();
-        let scale = (m.c as f64).hypot(m.d as f64);
-        TextRun {
-            text: ch.to_string(),
-            rect: Rect::new(r.left as f64, r.bottom as f64, r.right as f64, r.top as f64),
-            origin: [x, y],
-            size: size * if scale > 0.0 { scale } else { 1.0 },
+        Look {
+            size,
             bold: weight >= 600 || lower.contains("bold") || lower.contains("black") || flags & (1 << 18) != 0,
             italic: flags & (1 << 6) != 0 || lower.contains("italic") || lower.contains("oblique"),
             fixed_pitch: flags & 1 != 0 || lower.contains("courier") || lower.contains("mono"),
             serif: flags & 2 != 0,
             color: Color { r: c[0] as u8, g: c[1] as u8, b: c[2] as u8 },
-            angle: (m.b as f64).atan2(m.a as f64).to_degrees(),
             font,
         }
     }

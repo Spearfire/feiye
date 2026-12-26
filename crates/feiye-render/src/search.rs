@@ -1,10 +1,14 @@
 use crate::text::HYPHEN;
 use crate::{PageText, RenderDoc};
-use regex::{Regex, RegexBuilder};
+use parking_lot::Mutex;
+use regex::{Match, Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 use feiye_core::{Error, Rect, Result};
 
-#[derive(Debug, Clone, Default, Deserialize)]
+/// Pages read together.
+const BATCH: usize = 64;
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct SearchQuery {
     pub text: String,
@@ -29,6 +33,17 @@ pub struct SearchHit {
 
 impl SearchQuery {
     fn compile(&self) -> Result<Regex> {
+        // A document is searched in many steps, all with the same words.
+        static LAST: Mutex<Option<(SearchQuery, Regex)>> = Mutex::new(None);
+        if let Some((_, re)) = LAST.lock().as_ref().filter(|l| l.0 == *self) {
+            return Ok(re.clone());
+        }
+        let re = self.build()?;
+        *LAST.lock() = Some((self.clone(), re.clone()));
+        Ok(re)
+    }
+
+    fn build(&self) -> Result<Regex> {
         if self.text.trim().is_empty() {
             return Err(Error::Invalid("Enter something to search for.".into()));
         }
@@ -74,32 +89,64 @@ impl RenderDoc {
     pub fn search(&self, q: &SearchQuery, pages: std::ops::Range<usize>, limit: usize) -> Result<Vec<SearchHit>> {
         let re = q.compile()?;
         let mut hits = vec![];
-        for page in pages.start..pages.end.min(self.page_count()) {
-            let Ok(text) = self.text(page) else { continue };
-            let (s, map) = haystack(&text);
-            for m in re.find_iter(&s) {
-                if m.is_empty() {
-                    continue;
+        let end = pages.end.min(self.page_count());
+        // Reading everything at once would be a waste when the first pages give enough results.
+        for from in (pages.start..end).step_by(BATCH) {
+            self.read_pages(from..end.min(from + BATCH));
+            for page in from..end.min(from + BATCH) {
+                match self.packed_text(page) {
+                    Some(t) if !t.special => {
+                        let place = |m: &Match| {
+                            let start = t.char_at(m.start());
+                            let end = start + m.as_str().chars().count();
+                            let part = PageText { chars: m.as_str().chars().collect(), boxes: t.boxes(start, end) };
+                            (start, end, part.range_rects(0, end - start))
+                        };
+                        find(&re, page, &t.text, place, limit, &mut hits);
+                    }
+                    _ => {
+                        let Ok(t) = self.text(page) else { continue };
+                        let (s, map) = haystack(&t);
+                        let place = |m: &Match| {
+                            let (start, end) = (map[m.start()], map[m.end() - 1] + 1);
+                            (start, end, t.range_rects(start, end))
+                        };
+                        find(&re, page, &s, place, limit, &mut hits);
+                    }
                 }
-                let (start, end) = (map[m.start()], map[m.end() - 1] + 1);
-                let clean = |s: String| s.split_whitespace().collect::<Vec<_>>().join(" ");
-                let before: String = s[..m.start()].chars().rev().take(32).collect::<Vec<_>>().into_iter().rev().collect();
-                let after: String = s[m.end()..].chars().take(48).collect();
-                let pad = |on: bool| if on { " " } else { "" };
-                hits.push(SearchHit {
-                    page,
-                    start,
-                    end,
-                    rects: text.range_rects(start, end),
-                    before: format!("{}{}", clean(before.clone()), pad(before.ends_with(char::is_whitespace))),
-                    text: clean(m.as_str().into()),
-                    after: format!("{}{}", pad(after.starts_with(char::is_whitespace)), clean(after.clone())),
-                });
                 if hits.len() >= limit {
                     return Ok(hits);
                 }
             }
         }
         Ok(hits)
+    }
+}
+
+/// Adds the matches on one page. `place` gives the character range and its boxes.
+fn find(re: &Regex, page: usize, s: &str, place: impl Fn(&Match) -> (usize, usize, Vec<Rect>), limit: usize, hits: &mut Vec<SearchHit>) {
+    for m in re.find_iter(s) {
+        if m.is_empty() {
+            continue;
+        }
+        let (start, end, rects) = place(&m);
+        let clean = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+        let first = s[..m.start()].char_indices().rev().take(32).last().map_or(m.start(), |c| c.0);
+        let before = &s[first..m.start()];
+        let after = &s[m.end()..];
+        let after = &after[..after.char_indices().nth(48).map_or(after.len(), |c| c.0)];
+        let pad = |on: bool| if on { " " } else { "" };
+        hits.push(SearchHit {
+            page,
+            start,
+            end,
+            rects,
+            before: format!("{}{}", clean(before), pad(before.ends_with(char::is_whitespace))),
+            text: clean(m.as_str()),
+            after: format!("{}{}", pad(after.starts_with(char::is_whitespace)), clean(after)),
+        });
+        if hits.len() >= limit {
+            return;
+        }
     }
 }

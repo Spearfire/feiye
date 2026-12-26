@@ -99,6 +99,7 @@ api! {
     FPDFText_LoadPage(Handle) -> Handle;
     FPDFText_ClosePage(Handle);
     FPDFText_CountChars(Handle) -> c_int;
+    FPDFText_GetTextObject(Handle, c_int) -> Handle;
     FPDFText_GetUnicode(Handle, c_int) -> c_uint;
     FPDFText_GetLooseCharBox(Handle, c_int, *mut RectF) -> c_int;
     FPDFText_GetCharOrigin(Handle, c_int, *mut c_double, *mut c_double) -> c_int;

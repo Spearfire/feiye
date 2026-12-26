@@ -2,6 +2,7 @@
 import { toast } from "sonner"
 import { call, CommandError, host } from "./host"
 import { activeTab, defaultPrefs, get, makeTab, patchTab, set, tabById, type AskState, type Prefs, type Tab } from "./store"
+import { dropRenders } from "@/viewer/render-queue"
 import type { Annot, DocState, Field, Geometry, NewAnnot, RecentFile } from "./types"
 
 export const PDF = [{ name: "PDF documents", extensions: ["pdf"] }]
@@ -228,6 +229,7 @@ export async function closeTabs(ids: number[]): Promise<boolean> {
     if (!t) continue
     if (t.doc.path) await call("recent.update", { path: t.doc.path, page: t.view.page }).catch(() => {})
     await call("doc.close", { doc: id }).catch(() => {})
+    dropRenders(id)
     set((s) => {
       const i = s.tabs.findIndex((x) => x.id === id)
       const tabs = s.tabs.filter((x) => x.id !== id)

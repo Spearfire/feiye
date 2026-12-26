@@ -56,13 +56,15 @@ pub struct State {
 
 impl Session {
     pub fn open(id: u32, engine: Arc<Engine>, origin: Origin, bytes: Vec<u8>, password: Option<&str>) -> Result<Session> {
-        let work = match WorkingDoc::open(bytes.clone(), password) {
+        let bytes = Arc::new(bytes);
+        let work = match WorkingDoc::open_shared(bytes.clone(), password) {
             Ok(w) => w,
             Err(e @ (Error::PasswordRequired | Error::BadPassword)) => return Err(e),
             // The editor cannot read it, but the renderer may still cope and rewrite it cleanly.
-            Err(_) => WorkingDoc::open(engine.open(Arc::new(bytes), password)?.plain_copy()?, None)?,
+            Err(_) => WorkingDoc::open(engine.open(bytes, password)?.plain_copy()?, None)?,
         };
         let view = engine.open(work.bytes(), None)?;
+        view.prepare();
         Ok(Session { id, origin: RwLock::new(origin), engine, work: Mutex::new(work), view: RwLock::new(Arc::new(view)) })
     }
 
@@ -107,7 +109,9 @@ impl Session {
         let before = w.revision();
         let out = f(&mut w)?;
         if w.revision() != before {
-            match self.engine.open(w.bytes(), None) {
+            let state = w.state();
+            let text = state.text;
+            match self.engine.open_next(w.bytes(), &self.view(), text, move |page| state.look(page)) {
                 Ok(v) => *self.view.write() = Arc::new(v),
                 Err(e) => {
                     let _ = w.undo();
@@ -134,7 +138,9 @@ impl Session {
         let mut fixed = WorkingDoc::open(self.view().plain_copy()?, None)?;
         fixed.doc()?;
         fixed.set_security(security);
-        *self.view.write() = Arc::new(self.engine.open(fixed.bytes(), None)?);
+        let view = self.engine.open(fixed.bytes(), None)?;
+        view.prepare();
+        *self.view.write() = Arc::new(view);
         *w = fixed;
         Ok(())
     }
@@ -147,6 +153,7 @@ impl Session {
         let mut new = WorkingDoc::open(bytes, password.as_deref())?;
         new.doc()?;
         let view = Arc::new(self.engine.open(new.bytes(), None)?);
+        view.prepare();
         new.continue_from(&w);
         *w = new;
         *self.view.write() = view;

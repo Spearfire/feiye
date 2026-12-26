@@ -147,9 +147,10 @@ pub fn unique_name() -> String {
 pub fn add(tx: &mut Tx, annots: Vec<Props>) -> Result<Vec<Annot>> {
     let mut made = vec![];
     let mut per_page: BTreeMap<ObjectId, Vec<ObjectId>> = BTreeMap::new();
+    let pages = st::pages(tx);
     for p in annots {
         let page = p.page.ok_or_else(|| Error::Invalid("A comment needs a page.".into()))?;
-        let page_id = st::page(tx, page)?;
+        let page_id = *pages.get(page).ok_or_else(|| Error::NotFound(format!("There is no page {}", page + 1)))?;
         let ids = create(tx, p, page_id)?;
         made.push(Target { id: ids[0], page, page_id });
         per_page.entry(page_id).or_default().extend(ids);

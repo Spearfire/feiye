@@ -12,4 +12,4 @@ mod working;
 
 pub use append::{build_section, last_startxref};
 pub use lopdf;
-pub use working::{NewProtection, ReuseSecurity, SaveStyle, SealedSource, SecurityChange, Tx, WorkingDoc};
+pub use working::{NewProtection, ReuseSecurity, SaveStyle, SealedSource, SecurityChange, State, Tx, WorkingDoc};

@@ -5,7 +5,8 @@ use serde_json::{json, Value};
 use feiye_app::{App, Paths, Reply};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use tiny_http::{Header, Method, Response, Server};
+use std::io::Write;
+use tiny_http::{Method, Server};
 
 fn main() {
     let mut args = std::env::args().skip(1);
@@ -40,9 +41,13 @@ fn main() {
     }
 }
 
+/// Head and body leave in one piece. Sent one after the other, the body waits up to 40 ms for the
+/// browser to confirm the head, which the real window's channel never does.
 fn reply(rq: tiny_http::Request, status: u16, mime: &str, body: Vec<u8>) {
-    let h = Header::from_bytes("Content-Type", mime).unwrap();
-    let _ = rq.respond(Response::from_data(body).with_status_code(status).with_header(h));
+    let mut out = format!("HTTP/1.1 {status} -\r\nContent-Type: {mime}\r\nContent-Length: {}\r\n\r\n", body.len()).into_bytes();
+    out.extend_from_slice(&body);
+    let mut w = rq.into_writer();
+    let _ = w.write_all(&out).and_then(|_| w.flush());
 }
 
 fn handle(mut rq: tiny_http::Request, app: &Arc<App>, events: &Mutex<Vec<Value>>, dist: &Path) {

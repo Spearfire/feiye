@@ -44,9 +44,9 @@ export function useZoom() {
 
 export const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8, 12, 16, 32, 64]
 export const zoomTo = (z: number, at?: { x: number; y: number }) => viewer()?.zoomTo(clamp(z, 0.05, 64), at)
+export const zoomAfter = (z: number, dir: 1 | -1) => (dir > 0 ? ZOOMS.find((v) => v > z * 1.001) : ZOOMS.findLast((v) => v < z * 0.999))
 export function zoomStep(dir: 1 | -1) {
-  const z = viewer()?.zoom() ?? 1
-  const next = dir > 0 ? ZOOMS.find((v) => v > z * 1.001) : ZOOMS.findLast((v) => v < z * 0.999)
+  const next = zoomAfter(viewer()?.zoom() ?? 1, dir)
   if (next) zoomTo(next)
 }
 

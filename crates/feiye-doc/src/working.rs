@@ -84,6 +84,24 @@ enum Change {
 struct Step {
     label: String,
     change: Change,
+    before: State,
+    after: State,
+}
+
+/// Names what the document contains, so that work done for it can be recognised after an undo.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct State {
+    /// Differs whenever a page might read differently.
+    pub text: u64,
+    /// Pages that look different from the rest of this state, because only they were changed.
+    pub looks: Arc<BTreeMap<usize, u64>>,
+}
+
+impl State {
+    /// Equal numbers mean that the page looks the same.
+    pub fn look(&self, page: usize) -> u64 {
+        self.looks.get(&page).copied().unwrap_or(self.text)
+    }
 }
 
 pub struct WorkingDoc {
@@ -98,15 +116,20 @@ pub struct WorkingDoc {
     /// Content was destroyed (redaction, sanitising): old revisions must never reach disk.
     purge: bool,
     next_revision: u64,
+    state: State,
 }
 
 impl WorkingDoc {
     /// Takes the file as is. Encrypted files are decrypted into memory and need `password`
     /// (empty string tries the "no open password" case).
     pub fn open(bytes: Vec<u8>, password: Option<&str>) -> Result<Self> {
-        let bytes = strip_leading_junk(bytes);
+        Self::open_shared(Arc::new(bytes), password)
+    }
+
+    /// Like [`WorkingDoc::open`], for bytes that something else uses as well.
+    pub fn open_shared(bytes: Arc<Vec<u8>>, password: Option<&str>) -> Result<Self> {
         let mut w = WorkingDoc {
-            bytes: Arc::new(bytes),
+            bytes: strip_leading_junk(bytes),
             parsed: None,
             security: None,
             undo: vec![],
@@ -115,6 +138,7 @@ impl WorkingDoc {
             saved_revision: Some(0),
             purge: false,
             next_revision: 1,
+            state: State::default(),
         };
         if looks_encrypted(&w.bytes) {
             w.open_encrypted(password.unwrap_or(""), password.is_some())?;
@@ -167,6 +191,10 @@ impl WorkingDoc {
     /// Changes on every edit, undo and redo.
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+    /// Comes back to an earlier value when changes are undone.
+    pub fn state(&self) -> State {
+        self.state.clone()
     }
     pub fn is_dirty(&self) -> bool {
         self.saved_revision != Some(self.revision)
@@ -247,7 +275,9 @@ impl WorkingDoc {
                 return Err(e);
             }
         };
-        let objects = before.into_iter().map(|(id, old)| (id, old, doc.objects.get(&id).cloned())).collect();
+        let objects: Vec<_> = before.into_iter().map(|(id, old)| (id, old, doc.objects.get(&id).cloned())).collect();
+        let small = doc.trailer == trailer_before && objects.iter().all(|(_, old, new)| beside_text(old, new));
+        let pages = small.then(|| pages_showing(doc, &objects));
         let change = Change::Delta {
             base_len: self.bytes.len(),
             tail: tail.clone(),
@@ -256,7 +286,7 @@ impl WorkingDoc {
             max_id: (max_before, doc.max_id),
         };
         Arc::make_mut(&mut self.bytes).extend_from_slice(&tail);
-        self.push(label, change);
+        self.push(label, change, pages);
         Ok(value)
     }
 
@@ -282,11 +312,23 @@ impl WorkingDoc {
         let before = std::mem::replace(&mut self.bytes, after.clone());
         self.parsed = None;
         self.purge |= purge;
-        self.push(label, Change::Full { before, after });
+        self.push(label, Change::Full { before, after }, None);
     }
 
-    fn push(&mut self, label: &str, change: Change) {
-        self.undo.push(Step { label: label.to_string(), change });
+    /// `pages` lists the only pages that changed, when the text of the document did not.
+    fn push(&mut self, label: &str, change: Change, pages: Option<Vec<usize>>) {
+        // Numbers of revisions are never used twice, so neither are those of states.
+        let new = self.next_revision;
+        let before = self.state.clone();
+        self.state = match pages {
+            Some(list) => {
+                let mut looks = before.looks.clone();
+                Arc::make_mut(&mut looks).extend(list.into_iter().map(|p| (p, new)));
+                State { text: before.text, looks }
+            }
+            None => State { text: new, looks: Default::default() },
+        };
+        self.undo.push(Step { label: label.to_string(), change, before, after: self.state.clone() });
         if self.undo.len() > MAX_UNDO {
             self.undo.remove(0);
         }
@@ -318,6 +360,7 @@ impl WorkingDoc {
             }
         }
         let label = step.label.clone();
+        self.state = step.before.clone();
         self.redo.push(step);
         self.bump();
         Ok(Some(label))
@@ -342,6 +385,7 @@ impl WorkingDoc {
             }
         }
         let label = step.label.clone();
+        self.state = step.after.clone();
         self.undo.push(step);
         self.bump();
         Ok(Some(label))
@@ -379,6 +423,41 @@ impl WorkingDoc {
     }
 }
 
+/// Pages that were changed themselves or show a comment or field that was.
+fn pages_showing(doc: &Document, changed: &[(ObjectId, Option<Object>, Option<Object>)]) -> Vec<usize> {
+    let hit = |id: &ObjectId| changed.binary_search_by_key(id, |c| c.0).is_ok();
+    let shows = |id: ObjectId| {
+        let Some(d) = doc.get_dictionary(id).ok() else { return true };
+        let Ok(annots) = d.get(b"Annots") else { return false };
+        match crate::structure::resolve(doc, annots) {
+            Object::Array(a) => a.iter().any(|o| o.as_reference().is_ok_and(|id| hit(&id))),
+            _ => false,
+        }
+    };
+    doc.page_iter().enumerate().filter(|(_, id)| hit(id) || shows(*id)).map(|(i, _)| i).collect()
+}
+
+/// The change adds an object, or touches a comment, a field or which of them a page has.
+/// None of these is part of the text of a page.
+fn beside_text(old: &Option<Object>, new: &Option<Object>) -> bool {
+    let (Some(old), Some(new)) = (old, new) else { return old.is_none() };
+    if old == new {
+        return true;
+    }
+    let (Object::Dictionary(old), Object::Dictionary(new)) = (old, new) else { return false };
+    let is = |d: &Dictionary, k: &[u8], v: &[u8]| d.get(k).and_then(Object::as_name).is_ok_and(|n| n == v);
+    if is(old, b"Type", b"Page") && is(new, b"Type", b"Page") {
+        let rest = |d: &Dictionary| {
+            let mut d = d.clone();
+            d.remove(b"Annots");
+            d
+        };
+        return rest(old) == rest(new);
+    }
+    let marks = |d: &Dictionary| d.has(b"Subtype") && d.has(b"Rect") && !d.has(b"FontDescriptor");
+    marks(old) && marks(new)
+}
+
 fn put(doc: &mut Document, id: ObjectId, o: Option<Object>) {
     match o {
         Some(o) => doc.objects.insert(id, o),
@@ -408,15 +487,15 @@ pub(crate) fn serialize(doc: &mut Document, style: SaveStyle) -> Result<Vec<u8>>
     Ok(out)
 }
 
-fn strip_leading_junk(bytes: Vec<u8>) -> Vec<u8> {
+fn strip_leading_junk(bytes: Arc<Vec<u8>>) -> Arc<Vec<u8>> {
     match bytes[..bytes.len().min(1024)].windows(5).position(|w| w == b"%PDF-") {
-        Some(n) if n > 0 => bytes[n..].to_vec(),
+        Some(n) if n > 0 => Arc::new(bytes[n..].to_vec()),
         _ => bytes,
     }
 }
 
 fn looks_encrypted(bytes: &[u8]) -> bool {
-    bytes.windows(8).any(|w| w == b"/Encrypt")
+    memchr::memmem::find(bytes, b"/Encrypt").is_some()
 }
 
 /// The original encryption dictionary and whether `password` carries owner rights.

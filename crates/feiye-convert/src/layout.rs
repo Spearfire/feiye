@@ -6,14 +6,14 @@
 use crate::docmodel::{push, Align, Block, Family, Model, Page, Paragraph, Piece, Span, Style};
 use crate::interpret::{self, Context, Visitor};
 use crate::write::{self, Header, Pixels};
-use crate::{drawings, picture};
+use crate::{drawings, parallel, picture};
 use crate::Progress;
 use lopdf::{Document, ObjectId, Stream};
 use feiye_core::{Color, PageGeometry, Rect, Result};
 use feiye_doc::structure as st;
-use feiye_render::{Engine, RenderDoc, RenderOptions, Tile};
+use feiye_render::{Engine, RenderDoc, RenderOptions, TextRun, Tile};
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// Pictures that have to be redrawn are limited to this many pixels each.
 const PICTURE_PIXELS: f64 = 12_000_000.0;
@@ -64,13 +64,16 @@ pub fn build(
     let mut model = Model::default();
     let mut known = HashMap::new();
     let mut raw: Vec<(PageGeometry, Vec<Item>, Vec<Piece>)> = vec![];
-    for (n, &p) in pages.iter().enumerate() {
-        progress(n, pages.len())?;
-        let id = ids.get(p).copied();
+    let read = |n: usize| {
+        let id = ids.get(pages[n]).copied();
         let g = id.map_or_else(|| PageGeometry::new(Rect::new(0.0, 0.0, 612.0, 792.0), 0), |id| st::geometry(doc, id));
-        let (flat, turned): (Vec<Piece>, Vec<Piece>) =
-            pieces(view, doc, p, id, &g, Detail::Flow)?.into_iter().partition(|p| p.angle.abs() < 5.0);
-        let (mut flat, mut turned) = (flat, turned);
+        let parts: (Vec<Piece>, Vec<Piece>) =
+            pieces(view, doc, pages[n], id, &g, Detail::Flow)?.into_iter().partition(|p| p.angle.abs() < 5.0);
+        Ok((id, g, parts))
+    };
+    progress(0, pages.len())?;
+    parallel::ordered(pages.len(), parallel::cores(), read, |n, (id, g, (mut flat, mut turned))| {
+        let p = pages[n];
         let mut found = vec![];
         if let (true, Some(id)) = (pictures != Pictures::None, id) {
             let full = pictures == Pictures::Full;
@@ -91,13 +94,20 @@ pub fn build(
         let mut items: Vec<Item> = flat.into_iter().map(Item::Text).collect();
         items.extend(found);
         raw.push((g, items, turned));
-    }
+        progress(n, pages.len())
+    })?;
     model.body_size = body_size(&raw);
-    for (g, items, turned) in raw {
-        let mut blocks = vec![];
-        for region in reading_order(items, 0) {
-            blocks.extend(region_blocks(region));
-        }
+    let raw: Vec<_> = raw.into_iter().map(|(g, items, turned)| (g, Mutex::new(Some(items)), turned)).collect();
+    let mut ordered_blocks = Vec::with_capacity(raw.len());
+    let arrange = |n: usize| {
+        let items = raw[n].1.lock().ok().and_then(|mut i| i.take()).unwrap_or_default();
+        Ok(reading_order(items, 0).into_iter().flat_map(region_blocks).collect::<Vec<Block>>())
+    };
+    parallel::ordered(raw.len(), parallel::cores(), arrange, |_, b| {
+        ordered_blocks.push(b);
+        Ok(())
+    })?;
+    for ((g, _, turned), mut blocks) in raw.into_iter().zip(ordered_blocks) {
         blocks.extend(turned.into_iter().map(|p| Block::Paragraph(Paragraph { rects: vec![p.rect], spans: p.spans, ..Default::default() })));
         model.pages.push(Page { width: g.width, height: g.height, blocks });
     }
@@ -138,6 +148,20 @@ pub enum Detail {
     Exact,
 }
 
+fn family(r: &TextRun) -> Family {
+    if r.fixed_pitch {
+        return Family::Mono;
+    }
+    if r.serif {
+        return Family::Serif;
+    }
+    match feiye_content::Font::from_name(&r.font).family {
+        feiye_content::Family::Serif => Family::Serif,
+        feiye_content::Family::Mono => Family::Mono,
+        feiye_content::Family::Sans => Family::Sans,
+    }
+}
+
 /// Text of a page in the engine's order, split at wide gaps and line ends.
 pub fn pieces(
     view: &RenderDoc,
@@ -152,6 +176,7 @@ pub fn pieces(
     let runs = view.text_runs(page)?;
     let links = links(doc, id);
     let to_display = g.to_display();
+    let families: Vec<Family> = runs.iter().map(family).collect();
     let run_chars: Vec<Vec<char>> = runs.iter().map(|r| r.text.chars().collect()).collect();
     let (mut run, mut at) = (0, 0);
     let mut out: Vec<Piece> = vec![];
@@ -187,17 +212,7 @@ pub fn pieces(
         }
         let center = [(b.x0 + b.x1) / 2.0, (b.y0 + b.y1) / 2.0];
         let link = links.iter().find(|l| l.rect.contains(center)).map(|l| l.url.clone());
-        let family = if r.fixed_pitch {
-            Family::Mono
-        } else if r.serif {
-            Family::Serif
-        } else {
-            match feiye_content::Font::from_name(&r.font).family {
-                feiye_content::Family::Serif => Family::Serif,
-                feiye_content::Family::Mono => Family::Mono,
-                feiye_content::Family::Sans => Family::Sans,
-            }
-        };
+        let family = families[run.min(runs.len() - 1)];
         let style = Style {
             size: if exact { r.size } else { (r.size * 2.0).round() / 2.0 },
             bold: r.bold,

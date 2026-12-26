@@ -113,7 +113,12 @@ fn open(app: &Arc<App>, a: Open) -> Result<State> {
     let origin = Origin { name: file_name(&a.path), path: Some(a.path.clone()) };
     let s = app.add_session(|id| Session::open(id, app.engine.clone(), origin, bytes, a.password.as_deref()))?;
     remember(app, &a.path)?;
-    Ok(s.state())
+    let state = s.state();
+    // Sizes are asked for next, then boxes, comments and fields. Have them ready.
+    let view = s.view();
+    std::thread::spawn(move || view.page_sizes());
+    std::thread::spawn(move || drop(s.read(|_| Ok(()))));
+    Ok(state)
 }
 
 fn remember(app: &App, path: &Path) -> Result<()> {

@@ -7,10 +7,12 @@ import { activeTab, get, patchTab, patchView, set, swapPanes, useStore, useTab, 
 import { useRatio, useSnapped, watchSize } from "@/lib/pixels"
 import type { Rect } from "@/lib/types"
 import { clamp, cn } from "@/lib/utils"
-import { endEditing, reportZoom, setViewer, turnPage, type Side } from "./api"
-import { computeLayout, firstVisible, GAP } from "./layout"
+import { endEditing, reportZoom, setViewer, turnPage, zoomAfter, type Side } from "./api"
+import { computeLayout, firstVisible, GAP, type Placed } from "./layout"
 import { PageMenu } from "./page-menu"
 import { PageView } from "./page-view"
+import { lookOf } from "./picture"
+import { LATER, requestRender, type Ticket } from "./render-queue"
 
 const CROSS: Tool[] = ["hand", "select", "edit-content", "eraser"]
 const cursorFor = (tool: Tool) =>
@@ -291,17 +293,49 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
   }
 
   const overscan = Math.max(400, size.height * 0.75)
-  const shown = []
+  const shown: Placed[] = []
   if (size.width) {
-    for (let i = firstVisible(layout, scroll.top - overscan); i < layout.pages.length; i++) {
+    const from = firstVisible(layout, scroll.top - overscan)
+    // The rows before and after are always there, so that turning the page finds it drawn.
+    const above = firstVisible(layout, scroll.top) - (view.mode === "double-continuous" ? 2 : 1)
+    let after = view.mode === "double-continuous" ? 2 : 1
+    for (let i = Math.max(0, Math.min(from, above)); i < layout.pages.length; i++) {
       const p = layout.pages[i]
-      if (p.y > scroll.top + size.height + overscan) break
+      if (p.y > scroll.top + size.height && after-- <= 0 && p.y > scroll.top + size.height + overscan) break
       shown.push(p)
     }
   }
   // The page a selection started on receives the pointer until the drag ends.
   const start = tab.selection && layout.pages.find((p) => p.page === tab.selection!.anchor[0])
   if (start && size.width && !shown.includes(start)) shown.push(start)
+  // While nothing happens: the next zoom step both ways, and without scrolling the next page both ways.
+  const hidden = useStore((s) => s.prefs.hide_annots)
+  const onScreen = shown.filter((p) => p.y < scroll.top + size.height && p.y + p.h > scroll.top).map((p) => p.page).join()
+  useEffect(() => {
+    if (!focused || !onScreen) return
+    const tickets: Ticket[] = []
+    const timer = setTimeout(() => {
+      const pages = onScreen.split(",").map(Number)
+      const guess = (v: View, wanted: number[]) => {
+        for (const p of computeLayout(geometry, v, size.width, size.height).pages) {
+          if (!wanted.includes(p.page)) continue
+          const { limited, ...look } = lookOf(p, v.turns, !hidden)
+          if (!limited) tickets.push(requestRender(tab.doc.revision, { doc: tab.id, ...look }, LATER + 1))
+        }
+      }
+      if (paged) for (const page of [Math.max(...pages) + 1, Math.min(...pages) - 1]) if (geometry[page]) guess({ ...view, page }, [page, page + 1, page - 1])
+      for (const dir of [1, -1] as const) {
+        const zoom = zoomAfter(layout.zoom, dir)
+        if (zoom) guess({ ...view, zoom, fit: "none" }, pages)
+      }
+    }, 200)
+    return () => {
+      clearTimeout(timer)
+      tickets.forEach((t) => t.cancel())
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onScreen, layout, tab.doc.revision, hidden, focused])
+
   const mid = scroll.top + size.height / 2
   const selectedAnnots = tab.annots?.filter((a) => tab.selected.includes(a.id)) ?? []
   const selectionBounds = selectedAnnots.length ? boundsOf(selectedAnnots.flatMap((a) => [[a.rect[0], a.rect[1]], [a.rect[2], a.rect[3]]])) : null

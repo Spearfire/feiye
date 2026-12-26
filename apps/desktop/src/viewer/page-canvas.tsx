@@ -1,9 +1,22 @@
-import { memo, useEffect, useRef, useState } from "react"
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { PageTransform } from "@/lib/geometry"
-import { requestRender, type Ticket } from "./render-queue"
+import { lookOf } from "./picture"
+import { pictureNow, requestRender, type Ticket } from "./render-queue"
+import { paint } from "./unpack"
 
-/** Above this a page is drawn at reduced resolution with a sharp tile over the visible part. */
-const MAX_BASE = 14_000_000
+/**
+ * Milliseconds to wait before drawing. A single change is drawn at once; while one follows the other,
+ * as with a pinch or a scroll, only the place where it comes to rest is.
+ */
+function useSettle(rest: number) {
+  const last = useRef(-Infinity)
+  return () => {
+    const now = performance.now()
+    const quick = now - last.current < rest * 3
+    last.current = now
+    return quick ? rest : 0
+  }
+}
 
 interface Props {
   doc: number
@@ -27,41 +40,62 @@ export const PageCanvas = memo(function PageCanvas({ doc, revision, page, turns,
   const drawn = useRef(false)
   const [failed, setFailed] = useState(false)
   const dpr = window.devicePixelRatio || 1
-  const area = t.width * t.height * dpr * dpr
-  const limited = area > MAX_BASE
+  const { limited, scale, tile: whole } = lookOf({ page, t, w, h }, turns, annotations)
   const full = t.scale * dpr
-  // Exactly the pixels it covers, so nothing is stretched.
-  const [pw, ph] = [Math.round(w * dpr), Math.round(h * dpr)]
-  const scale = limited ? full * Math.sqrt(MAX_BASE / area) : full
+  const settle = useSettle(50)
+  const settleTile = useSettle(90)
 
-  useEffect(() => {
+  const asked = useRef<Ticket | null>(null)
+  const rank = useRef(priority)
+  /** Puts up a picture that was held back because its page is out of sight. */
+  const late = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => {
+    rank.current = priority
+    asked.current?.rank(priority)
+    if (priority <= 0) late.current?.()
+  }, [priority])
+
+  useLayoutEffect(() => {
+    const args = { doc, page, scale, turns, annotations, ...(whole && { tile: whole }) }
+    const show = (b: ArrayBuffer) => {
+      if (canvas.current) paint(b, canvas.current)
+      drawn.current = true
+      setFailed(false)
+    }
+    const wait = drawn.current ? settle() : 0
+    // Drawn before: it appears together with the page.
+    const ready = pictureNow(revision, args)
+    if (ready) {
+      if (rank.current <= 0) return show(ready)
+      const put = (late.current = () => {
+        late.current = null
+        show(ready)
+      })
+      const timer = setTimeout(() => late.current === put && put(), 30)
+      return () => {
+        clearTimeout(timer)
+        if (late.current === put) late.current = null
+      }
+    }
     let ticket: Ticket | null = null
     let live = true
-    // While zooming, the previous bitmap is stretched; wait for the gesture to settle.
-    const timer = setTimeout(
-      () => {
-        ticket = requestRender(revision, { doc, page, scale, turns, annotations, ...(!limited && { tile: [0, 0, pw, ph] as const }) }, priority)
-        void ticket.bitmap.then((b) => {
-          const c = canvas.current
-          if (!live || !c) return
-          if (!b) return setFailed(!drawn.current)
-          c.width = b.width
-          c.height = b.height
-          c.getContext("2d", { alpha: false })!.drawImage(b, 0, 0)
-          drawn.current = true
-          setFailed(false)
-        })
-      },
-      drawn.current ? 50 : 0,
-    )
+    const draw = () => {
+      ticket = asked.current = requestRender(revision, args, rank.current)
+      void ticket.picture.then((b) => {
+        if (!live) return
+        if (b) show(b)
+        else setFailed(!drawn.current)
+      })
+    }
+    // Until then the previous picture is stretched.
+    const timer = wait ? setTimeout(draw, wait) : void draw()
     return () => {
       live = false
       clearTimeout(timer)
       ticket?.cancel()
     }
-    // Priority only orders the queue; changing it must not restart a render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, revision, page, scale, turns, annotations, pw, ph])
+  }, [doc, revision, page, scale, turns, annotations, whole?.[2], whole?.[3]])
 
   const [l, tp, r, b] = visible
     ? [Math.floor(visible.left * dpr), Math.floor(visible.top * dpr), Math.ceil(visible.right * dpr), Math.ceil(visible.bottom * dpr)]
@@ -76,18 +110,18 @@ export const PageCanvas = memo(function PageCanvas({ doc, revision, page, turns,
     }
     let ticket: Ticket | null = null
     let live = true
-    const timer = setTimeout(() => {
+    const draw = () => {
       ticket = requestRender(revision, { doc, page, scale: full, turns, annotations, tile: [l, tp, r - l, b - tp] }, -1)
-      void ticket.bitmap.then((bmp) => {
-        if (!live || !bmp) return
-        c.width = bmp.width
-        c.height = bmp.height
-        c.getContext("2d", { alpha: false })!.drawImage(bmp, 0, 0)
+      void ticket.picture.then((p) => {
+        if (!live || !p) return
+        paint(p, c)
         Object.assign(c.style, {
           display: "block", left: `${l / dpr}px`, top: `${tp / dpr}px`, width: `${(r - l) / dpr}px`, height: `${(b - tp) / dpr}px`,
         })
       })
-    }, 90)
+    }
+    const wait = settleTile()
+    const timer = wait ? setTimeout(draw, wait) : void draw()
     return () => {
       live = false
       clearTimeout(timer)

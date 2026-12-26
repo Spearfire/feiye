@@ -27,6 +27,9 @@ struct RenderArg {
     annotations: bool,
     #[serde(default)]
     grayscale: bool,
+    /// Blocks of runs and pixels instead of plain rows; the picture is the same.
+    #[serde(default)]
+    packed: bool,
 }
 fn yes() -> bool {
     true
@@ -88,20 +91,13 @@ pub fn register(r: &mut Registry) {
 /// Little-endian `u32 width, u32 height`, then RGBA rows.
 fn render(app: &Arc<App>, a: RenderArg) -> Result<Vec<u8>> {
     let view = app.session(a.doc)?.view();
-    let bmp = view.render(
-        a.page,
-        &RenderOptions {
-            scale: a.scale.clamp(0.01, 64.0),
-            quarter_turns: a.turns,
-            tile: a.tile.map(|[x, y, w, h]| Tile { x, y, width: w.max(0) as u32, height: h.max(0) as u32 }),
-            annotations: a.annotations,
-            grayscale: a.grayscale,
-            ..Default::default()
-        },
-    )?;
-    let mut out = Vec::with_capacity(bmp.data.len() + 8);
-    out.extend_from_slice(&bmp.width.to_le_bytes());
-    out.extend_from_slice(&bmp.height.to_le_bytes());
-    out.extend_from_slice(&bmp.data);
-    Ok(out)
+    let o = RenderOptions {
+        scale: a.scale.clamp(0.01, 64.0),
+        quarter_turns: a.turns,
+        tile: a.tile.map(|[x, y, w, h]| Tile { x, y, width: w.max(0) as u32, height: h.max(0) as u32 }),
+        annotations: a.annotations,
+        grayscale: a.grayscale,
+        ..Default::default()
+    };
+    if a.packed { view.render_packed(a.page, &o) } else { view.render_block(a.page, &o) }
 }

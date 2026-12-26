@@ -7,7 +7,7 @@ use std::io::Write;
 /// Offset stored after the last `startxref`.
 pub fn last_startxref(bytes: &[u8]) -> Option<usize> {
     let key = b"startxref";
-    let pos = bytes.windows(key.len()).rposition(|w| w == key)?;
+    let pos = memchr::memmem::rfind(bytes, key)?;
     let digits: String = bytes[pos + key.len()..]
         .iter()
         .skip_while(|b| b.is_ascii_whitespace())

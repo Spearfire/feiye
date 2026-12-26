@@ -1,7 +1,8 @@
 import { memo, useEffect, useRef } from "react"
 import { snap, snapInside, useRatio } from "@/lib/pixels"
 import type { Geometry } from "@/lib/types"
-import { requestRender } from "@/viewer/render-queue"
+import { LATER, requestRender } from "@/viewer/render-queue"
+import { paint } from "@/viewer/unpack"
 
 /** A page picture that fits inside a square of `box` px, and sits exactly central in `space` px of width. */
 export const Thumb = memo(function Thumb({ doc, revision, page, geo, turns = 0, box, space = box }: { doc: number; revision: number; page: number; geo: Geometry; turns?: number; box: number; space?: number }) {
@@ -11,14 +12,10 @@ export const Thumb = memo(function Thumb({ doc, revision, page, geo, turns = 0, 
   const ratio = useRatio()
   const [width, height] = [snapInside(w * k, space, ratio), snap(h * k, ratio)]
   useEffect(() => {
-    const ticket = requestRender(revision, { doc, page, scale: k * ratio, turns, annotations: true, tile: [0, 0, Math.round(width * ratio), Math.round(height * ratio)] }, 5)
+    const ticket = requestRender(revision, { doc, page, scale: k * ratio, turns, annotations: true, tile: [0, 0, Math.round(width * ratio), Math.round(height * ratio)] }, LATER)
     let live = true
-    void ticket.bitmap.then((b) => {
-      const c = ref.current
-      if (!live || !b || !c) return
-      c.width = b.width
-      c.height = b.height
-      c.getContext("2d", { alpha: false })!.drawImage(b, 0, 0)
+    void ticket.picture.then((b) => {
+      if (live && b && ref.current) paint(b, ref.current)
     })
     return () => {
       live = false
