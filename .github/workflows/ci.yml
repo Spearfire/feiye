@@ -31,5 +31,6 @@ jobs:
           npm install --no-save playwright@1.56
           npm run test:ui
           npm run test:editing
+          npm run test:tools
           npm run test:workflows
         working-directory: apps/desktop

@@ -22,6 +22,7 @@ mod pdfout;
 mod picture;
 mod raster;
 pub mod recolor;
+pub mod tagging;
 mod write;
 
 pub use extract::extract_images;

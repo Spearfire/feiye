@@ -178,7 +178,7 @@ impl Body<'_> {
                 self.spans(&p.spans);
                 self.xml.push_str("</w:p>");
             }
-            Block::Table(rows) => {
+            Block::Table(rows, _) => {
                 if new_page {
                     let _ = write!(self.xml, "<w:p><w:pPr>{page}<w:spacing w:after=\"0\"/></w:pPr></w:p>");
                 }
@@ -207,7 +207,7 @@ impl Body<'_> {
                 // Word joins tables that touch, and a cell or body may not end with one.
                 self.xml.push_str("</w:tbl><w:p><w:pPr><w:spacing w:after=\"0\"/></w:pPr></w:p>");
             }
-            Block::Picture { index, width, height } => {
+            Block::Picture { index, width, height, .. } => {
                 let k = (self.area.0 / width).min(self.area.1 * 0.95 / height).min(1.0);
                 let emu = |v: f64| ((v * k * 12700.0) as i64).max(1);
                 self.pictures += 1;

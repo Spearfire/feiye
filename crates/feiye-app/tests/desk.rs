@@ -179,3 +179,41 @@ fn batches_number_on_and_survive_bad_files() {
     assert_eq!(d.try_call("doc.open", json!({ "path": d.path("locked/other.pdf") })).unwrap_err().code(), "password_required");
     assert!(d.try_call("batch.run", json!({ "files": files, "steps": [{ "command": "doc.close" }], "dir": d.path("x") })).is_err());
 }
+
+#[test]
+fn tags_describe_the_page_without_changing_it() {
+    let d = Desk::new("tags");
+    colourful(&d.dir.join("colours.pdf"));
+    for (file, figures) in [("report.pdf", 6), ("form.pdf", 0), ("colours.pdf", 1)] {
+        let doc = d.open(file);
+        let (text, look) = (d.text(doc, 0), d.picture(doc, 0));
+        assert_eq!(d.call("access.check", json!({ "doc": doc }))["tagged"], false);
+        d.call("access.tag", json!({ "doc": doc, "language": "en" }));
+        assert_eq!(d.text(doc, 0), text, "{file}");
+        assert_eq!(d.picture(doc, 0), look, "{file}: the page looks the same");
+        let r = d.call("access.check", json!({ "doc": doc }));
+        assert_eq!((&r["tagged"], &r["language"]), (&json!(true), &json!("en")));
+        let found = r["figures"].as_array().unwrap();
+        assert!(found.len() >= figures, "{file}: {r}");
+        if let Some(f) = found.first() {
+            d.call("access.set", json!({ "doc": doc, "alt": { f["id"].as_str().unwrap(): "Sales by month" }, "language": "de" }));
+            let r = d.call("access.check", json!({ "doc": doc }));
+            assert_eq!((&r["figures"][0]["alt"], &r["language"]), (&json!("Sales by month"), &json!("de")));
+        }
+        assert!(d.try_call("access.tag", json!({ "doc": doc, "language": "en" })).is_err(), "not twice by accident");
+        // Every mark on the page has an owner in the tree.
+        d.app.session(doc as u32).unwrap().read(|pdf| {
+            for page in feiye_doc::structure::pages(pdf) {
+                let content = String::from_utf8_lossy(&pdf.get_page_content(page)).into_owned();
+                assert_eq!(content.matches("BDC").count() + content.matches("BMC").count(), content.matches("EMC").count());
+                assert!(content.contains("/MCID"));
+            }
+            Ok(())
+        }).unwrap();
+        if let Ok(keep) = std::env::var("KEEP") {
+            d.call("doc.save", json!({ "doc": doc, "path": Path::new(&keep).join(format!("tagged-{file}")) }));
+        }
+        d.call("access.tag", json!({ "doc": doc, "language": "en", "replace": true }));
+        assert_eq!(d.picture(doc, 0), look, "{file}: tagged again");
+    }
+}

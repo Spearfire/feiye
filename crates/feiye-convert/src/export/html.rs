@@ -48,7 +48,7 @@ pub fn write(m: &Model, breaks: bool) -> Vec<u8> {
                     spans(&mut o, &p.spans, m.body_size, p.heading.is_some());
                     let _ = writeln!(o, "</{tag}>");
                 }
-                Block::Table(rows) => {
+                Block::Table(rows, _) => {
                     o.push_str("<table>\n");
                     for r in rows {
                         o.push_str("<tr>");

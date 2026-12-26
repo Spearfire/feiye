@@ -1,4 +1,4 @@
-import {
+import { Accessibility,
   Replace, Scaling, Archive, Clock, FileImage, FileLock, FileText, Globe, LockOpen, Table, Baseline, Droplets, FileDown, FileStack, Hash, ImagePlus, Images, Link2, ListChecks, ListTree, Lock, MousePointerClick, PaintBucket, PanelTop, ScanText, Scissors, SquareCheck,
   CircleDot, SquareDashed, SquarePen, Shrink, Signature, Stamp, TextCursorInput, Type, FileOutput, FileInput, Eraser, EyeOff, Grid2x2, Crop, Trash2, Upload, Download, RotateCcw, FileSearch, PenLine, ShieldCheck, type LucideIcon,
 } from "lucide-react"
@@ -57,7 +57,12 @@ export function EditTools({ tab }: { tab: Tab }) {
           {decor?.map((k) => <Command key={k} icon={Trash2} onClick={() => change("decor.remove", { kind: k })}>{NAMES[k] ?? k}</Command>)}
         </div>
       </Section>
-      <Section title="Scans"><Command icon={ScanText} onClick={act("doc.ocr")}>Recognize text (OCR)</Command></Section>
+      <Section title="Scans and accessibility">
+        <div className="grid">
+          <Command icon={ScanText} onClick={act("doc.ocr")}>Recognize text (OCR)</Command>
+          <Command icon={Accessibility} onClick={act("doc.access")}>Tags and descriptions</Command>
+        </div>
+      </Section>
     </>
   )
 }

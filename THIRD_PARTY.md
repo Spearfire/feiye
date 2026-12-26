@@ -9,6 +9,8 @@
 | [Inter](https://rsms.me/inter/) | Interface typeface | SIL Open Font License 1.1 |
 | [Tauri](https://tauri.app) | Window, installer, updater | MIT or Apache-2.0 |
 | [lopdf](https://github.com/J-F-Liu/lopdf) | Reading and writing PDF structure | MIT |
+| [rustybuzz](https://github.com/harfbuzz/rustybuzz), [unicode-bidi](https://github.com/servo/unicode-bidi) | Joined and right-to-left scripts | MIT; MIT or Apache-2.0 |
+| [react-resizable-panels](https://github.com/bvaughn/react-resizable-panels) | Split view | MIT |
 
 The full lists are in `Cargo.lock` and `apps/desktop/package-lock.json`.
 Feiye is not affiliated with Adobe. Acrobat is a trademark of Adobe.

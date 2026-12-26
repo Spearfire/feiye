@@ -8,6 +8,7 @@ mod svg;
 mod text;
 mod zip;
 
+use crate::layout::Pictures;
 use crate::{files, layout, pdfa, pdfout, Progress};
 use lopdf::Document;
 use serde::Deserialize;
@@ -79,7 +80,7 @@ pub fn export_file(
         Ok(vec![path.to_path_buf()])
     };
     let model = |pictures| {
-        let mut m = layout::build(s.engine, s.view, s.doc, pages, pictures, progress)?;
+        let mut m = layout::build(s.engine, s.view, s.doc, pages, if pictures { Pictures::Full } else { Pictures::None }, progress)?;
         m.title = title(s);
         Ok::<_, Error>(m)
     };

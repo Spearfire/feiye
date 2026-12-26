@@ -43,13 +43,21 @@ pub struct Line {
     pub size: f64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pictures {
+    None,
+    /// Only where they are; the model holds no picture data.
+    Places,
+    Full,
+}
+
 /// Builds the document model of the chosen pages.
 pub fn build(
     engine: &Arc<Engine>,
     view: &RenderDoc,
     doc: &Document,
     pages: &[usize],
-    with_pictures: bool,
+    pictures: Pictures,
     progress: Progress,
 ) -> Result<Model> {
     let ids = st::pages(doc);
@@ -64,17 +72,20 @@ pub fn build(
             pieces(view, doc, p, id, &g, Detail::Flow)?.into_iter().partition(|p| p.angle.abs() < 5.0);
         let (mut flat, mut turned) = (flat, turned);
         let mut found = vec![];
-        if let (true, Some(id)) = (with_pictures, id) {
-            found = place_pictures(engine, doc, id, &g, !flat.is_empty(), &mut known, &mut model.pictures);
+        if let (true, Some(id)) = (pictures != Pictures::None, id) {
+            let full = pictures == Pictures::Full;
+            found = place_pictures(engine, doc, id, &g, !flat.is_empty(), &mut known, full.then_some(&mut model.pictures));
             for area in drawings::find(doc, id, &g, &flat.iter().chain(&turned).collect::<Vec<_>>()) {
-                let Ok(picture) = snapshot(view, p, &area, g.height) else { continue };
+                if full {
+                    let Ok(picture) = snapshot(view, p, &area, g.height) else { continue };
+                    model.pictures.push(picture);
+                }
                 // Labels and photographs inside are part of the picture now.
                 let outside = |r: &Rect| !area.contains([(r.x0 + r.x1) / 2.0, (r.y0 + r.y1) / 2.0]);
                 flat.retain(|p| outside(&p.rect));
                 turned.retain(|p| outside(&p.rect));
                 found.retain(|i| outside(i.rect()));
-                model.pictures.push(picture);
-                found.push(Item::Picture { index: model.pictures.len() - 1, rect: area });
+                found.push(Item::Picture { index: model.pictures.len().saturating_sub(1), rect: area });
             }
         }
         let mut items: Vec<Item> = flat.into_iter().map(Item::Text).collect();
@@ -87,7 +98,7 @@ pub fn build(
         for region in reading_order(items, 0) {
             blocks.extend(region_blocks(region));
         }
-        blocks.extend(turned.into_iter().map(|p| Block::Paragraph(Paragraph { spans: p.spans, ..Default::default() })));
+        blocks.extend(turned.into_iter().map(|p| Block::Paragraph(Paragraph { rects: vec![p.rect], spans: p.spans, ..Default::default() })));
         model.pages.push(Page { width: g.width, height: g.height, blocks });
     }
     mark_headings(&mut model);
@@ -207,7 +218,7 @@ pub fn pieces(
                 let same_angle = (p.angle - angle).abs() < 2.0;
                 same_angle
                     && (angle.abs() >= 5.0
-                        || (gap <= 1.5 * p.size.max(r.size) && (p.baseline - baseline).abs() < 0.6 * p.size))
+                        || (gap <= p.size.max(r.size) && (p.baseline - baseline).abs() < 0.6 * p.size))
             });
         if joins {
             let p = out.last_mut().unwrap();
@@ -295,12 +306,15 @@ fn place_pictures(
     g: &PageGeometry,
     has_text: bool,
     known: &mut HashMap<ObjectId, Option<usize>>,
-    pictures: &mut Vec<picture::Picture>,
+    pictures: Option<&mut Vec<picture::Picture>>,
 ) -> Vec<Item> {
     let mut v =
         Placed { to_display: g.to_display(), page: Rect::new(0.0, 0.0, g.width, g.height), has_text, found: vec![] };
     // Whatever was found before an error is still worth keeping.
     let _ = interpret::page(doc, page, &mut v);
+    let Some(pictures) = pictures else {
+        return v.found.into_iter().map(|(_, _, rect)| Item::Picture { index: 0, rect }).collect();
+    };
     let mut load = |image: &Stream| {
         let p = picture::extract(engine, doc, image, PICTURE_PIXELS, Color::BLACK).ok()?;
         pictures.push(p);
@@ -547,11 +561,11 @@ fn region_blocks(items: Vec<Item>) -> Vec<Block> {
     let mut pictures = pictures.into_iter().peekable();
     for (y, b) in blocks {
         while let Some((index, r)) = pictures.next_if(|p| (p.1.y0 + p.1.y1) / 2.0 > y) {
-            out.push(Block::Picture { index, width: r.width(), height: r.height() });
+            out.push(Block::Picture { index, width: r.width(), height: r.height(), rect: r });
         }
         out.push(b);
     }
-    out.extend(pictures.map(|(index, r)| Block::Picture { index, width: r.width(), height: r.height() }));
+    out.extend(pictures.map(|(index, r)| Block::Picture { index, width: r.width(), height: r.height(), rect: r }));
     out
 }
 
@@ -567,6 +581,8 @@ fn find_tables(lines: &[Line]) -> Vec<(usize, usize, Columns)> {
             continue;
         }
         let mut columns: Columns = lines[i].pieces.iter().map(|p| (p.rect.x0, p.rect.x1)).collect();
+        // Lines after the last full row are not part of the table, nor are their columns.
+        let mut settled = columns.clone();
         let (mut end, mut rows) = (i + 1, 1);
         let mut j = i + 1;
         while j < lines.len() {
@@ -585,10 +601,11 @@ fn find_tables(lines: &[Line]) -> Vec<(usize, usize, Columns)> {
             if l.pieces.len() >= 2 {
                 rows += 1;
                 end = j;
+                settled = columns.clone();
             }
         }
         if rows >= 2 {
-            out.push((i, end, columns));
+            out.push((i, end, settled));
             i = end;
         } else {
             i += 1;
@@ -612,6 +629,7 @@ fn merge_columns(columns: &Columns, l: &Line) -> Columns {
 
 fn table(lines: &[Line], columns: &Columns) -> Block {
     let mut rows: Vec<Vec<Vec<Span>>> = vec![];
+    let mut places: Vec<Vec<Option<Rect>>> = vec![];
     for (n, l) in lines.iter().enumerate() {
         let continues = n > 0
             && l.pieces.len() < columns.len().min(2)
@@ -619,6 +637,7 @@ fn table(lines: &[Line], columns: &Columns) -> Block {
             && l.pieces[0].rect.x0 > columns[0].1;
         if !continues || rows.is_empty() {
             rows.push(vec![vec![]; columns.len()]);
+            places.push(vec![None; columns.len()]);
         }
         let row = rows.last_mut().unwrap();
         for p in &l.pieces {
@@ -628,9 +647,11 @@ fn table(lines: &[Line], columns: &Columns) -> Block {
                 push(&mut row[i], " ", &p.spans[0].style);
             }
             p.spans.iter().for_each(|s| push(&mut row[i], &s.text, &s.style));
+            let place = &mut places.last_mut().unwrap()[i];
+            *place = Some(place.map_or(p.rect, |r| r.union(&p.rect)));
         }
     }
-    Block::Table(rows)
+    Block::Table(rows, places)
 }
 
 fn is_bold(l: &Line) -> bool {
@@ -761,7 +782,7 @@ fn paragraph(lines: &[Line], bounds: &Rect) -> Paragraph {
     } else {
         Align::Left
     };
-    let mut p = Paragraph { spans, align, ..Default::default() };
+    let mut p = Paragraph { spans, align, rects: lines.iter().map(|l| l.rect).collect(), ..Default::default() };
     let text = p.text();
     let mut chars = text.chars();
     if chars.next().is_some_and(|c| BULLETS.contains(c)) && chars.next().is_some_and(char::is_whitespace) {

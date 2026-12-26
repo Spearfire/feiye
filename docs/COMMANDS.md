@@ -133,6 +133,23 @@ create.from_text {path,font?,size?} -> State
 compare.run {a,b,mode:"text"|"visual",job?} -> {summary:{added,removed,changed,pages_added,pages_removed},pages:{a?:number,b?:number,changes:{kind:"added"|"removed"|"changed",a_rects:Rect[],b_rects:Rect[],a_text?,b_text?}[]}[]}
 ```
 
+## access (crate feiye-convert, module tagging)
+```
+access.check {doc} -> { tagged, language, headings, figures: { id, page|null, rect|null (page space), alt }[], silent_pages: number[], signed }
+access.tag   {doc, language, title?, replace?:bool=false, job?} -> { elements }
+  Works out headings, paragraphs, lists, tables and pictures as the Word export does, marks the content and writes the
+  structure tree. The page looks the same. Refuses signed documents, and tagged ones without `replace`.
+access.set   {doc, language?, title?, alt?: {figure id: text}, labels?: {field id: text}}   (one undo step)
+```
+
+## batch (crate feiye-app)
+```
+batch.run {files:{path?, doc?, password?}[], steps:{command, args}[], dir, name, format, options, job?}
+  -> { name, files: string[], bates: [first, last]|null, note, error }[]
+  Runs the same document commands on copies of every file and exports each to `dir`. `name` may hold {name} and {bates}.
+  Bates numbers go on from file to file. The originals and existing files are never changed.
+```
+
 ## print (crates feiye-print, feiye-platform)
 ```
 print.printers {} -> {id,name,default,status,location}[]     (the last entry is always {id:"pdf"}: "Save as PDF")

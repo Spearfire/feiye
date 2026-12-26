@@ -1,6 +1,7 @@
 import type { ComponentType } from "react"
 import { useStore, type AskState, type DialogState } from "@/lib/store"
 import { AboutDialog, ConfirmDialog, GotoDialog, PaletteDialog, PasswordDialog, RecoverDialog, RedactionsDialog, SettingsDialog, ShortcutsDialog, UnsavedDialog, UpdateDialog } from "./app-dialogs"
+import { AccessDialog } from "./access"
 import { BatchDialog } from "./batch"
 import { DecorDialog, LabelsDialog, LinkDialog } from "./content-dialogs"
 import { ExportDialog, ExtractDialog, InsertDialog, MergeDialog, OcrDialog, OptimizeDialog, PropertiesDialog } from "./document-dialogs"
@@ -14,7 +15,7 @@ type Kind = NonNullable<DialogState>["kind"]
 /** Dialogs that act on the open document receive it as `tab`. */
 const DOCUMENT: Partial<Record<Kind, ComponentType<any>>> = {
   print: PrintDialog, properties: PropertiesDialog, protect: ProtectDialog, sanitize: SanitizeDialog, timestamp: TimestampDialog, optimize: OptimizeDialog, ocr: OcrDialog, insert: InsertDialog,
-  crop: CropDialog, resize: ResizeDialog, replace: ReplaceDialog, zoom: ZoomDialog, extract: ExtractDialog, labels: LabelsDialog, export: ExportDialog, decor: DecorDialog, sign: SignDialog, link: LinkDialog, calibrate: CalibrateDialog, field: FieldDialog, goto: GotoDialog,
+  crop: CropDialog, resize: ResizeDialog, replace: ReplaceDialog, zoom: ZoomDialog, extract: ExtractDialog, labels: LabelsDialog, export: ExportDialog, decor: DecorDialog, sign: SignDialog, link: LinkDialog, calibrate: CalibrateDialog, access: AccessDialog, field: FieldDialog, goto: GotoDialog,
 }
 const APP: Partial<Record<Kind, ComponentType<any>>> = {
   settings: SettingsDialog, shortcuts: ShortcutsDialog, about: AboutDialog, palette: PaletteDialog, merge: MergeDialog, batch: BatchDialog, "sign-pad": SignPadDialog,

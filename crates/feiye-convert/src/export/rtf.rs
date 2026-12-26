@@ -30,7 +30,7 @@ pub fn write(m: &Model, breaks: bool) -> Vec<u8> {
                     spans(&mut body, &p.spans, &mut colors);
                     body.push_str("\\par\n");
                 }
-                Block::Table(rows) => {
+                Block::Table(rows, _) => {
                     for r in rows {
                         body.push_str("\\trowd\\trgaph80");
                         for i in 1..=r.len() {
@@ -48,7 +48,7 @@ pub fn write(m: &Model, breaks: bool) -> Vec<u8> {
                     }
                     body.push_str("\\pard\\par\n");
                 }
-                Block::Picture { index, width, height } => {
+                Block::Picture { index, width, height, .. } => {
                     let p = &m.pictures[*index];
                     let k = (text_width / width).min((h - 2.0 * margin) / height).min(1.0);
                     let kind = if p.ext == "jpg" { "jpegblip" } else { "pngblip" };

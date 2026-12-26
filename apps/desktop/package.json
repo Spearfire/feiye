@@ -2,7 +2,7 @@
   "name": "feiye",
   "license": "GPL-3.0-only",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,6 +10,7 @@
     "check": "tsc --noEmit",
     "test:ui": "node tests/ui.mjs",
     "test:editing": "node tests/editing.mjs",
+    "test:tools": "node tests/tools.mjs",
     "test:workflows": "node tests/workflows.mjs",
     "tauri": "tauri"
   },

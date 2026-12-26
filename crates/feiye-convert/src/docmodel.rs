@@ -53,6 +53,8 @@ pub struct Paragraph {
     pub heading: Option<u8>,
     /// Starts with a bullet character, which is already removed from `spans`.
     pub bullet: bool,
+    /// Where its lines are on the displayed page.
+    pub rects: Vec<Rect>,
 }
 
 impl Paragraph {
@@ -65,12 +67,14 @@ impl Paragraph {
 pub enum Block {
     Paragraph(Paragraph),
     /// Rows of cells; every row has the same number of cells.
-    Table(Vec<Vec<Vec<Span>>>),
+    /// The second part says where the text of each cell is on the displayed page.
+    Table(Vec<Vec<Vec<Span>>>, Vec<Vec<Option<Rect>>>),
     /// Index into [`Model::pictures`] and the displayed size in points.
     Picture {
         index: usize,
         width: f64,
         height: f64,
+        rect: Rect,
     },
 }
 

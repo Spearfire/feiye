@@ -157,6 +157,7 @@ export type DialogState =
   | { kind: "sign"; page?: number; rect?: [number, number, number, number]; field?: string; certify?: boolean }
   | { kind: "link"; page: number; rect: [number, number, number, number]; id?: string }
   | { kind: "calibrate"; length: number }
+  | { kind: "access" }
   | { kind: "field"; id: string }
   | { kind: "update"; version: string; notes: string; install: (cb: (f: number | null) => void) => Promise<void> }
 

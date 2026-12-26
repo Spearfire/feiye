@@ -229,6 +229,7 @@ export const actions: Action[] = [
   dialog("doc.timestamp", "Add a timestamp…", { kind: "timestamp" }),
   dialog("doc.sign", "Sign with a certificate…", { kind: "sign" }),
   dialog("doc.sanitize", "Remove hidden information…", { kind: "sanitize" }),
+  dialog("doc.access", "Accessibility…", { kind: "access" }, "Document", { words: "tags screen reader alt text description structure language ua" }),
   dialog("doc.ocr", "Recognize text (OCR)…", { kind: "ocr" }, "Document", { words: "scan searchable" }),
   {
     id: "doc.flatten", label: "Flatten comments and fields", group: "Document",

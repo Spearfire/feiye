@@ -3,6 +3,7 @@
 use crate::Registry;
 
 mod document;
+mod access;
 mod annot;
 mod batch;
 mod form;
@@ -15,6 +16,7 @@ mod view;
 
 pub(crate) fn register(r: &mut Registry) {
     document::register(r);
+    access::register(r);
     annot::register(r);
     batch::register(r);
     form::register(r);

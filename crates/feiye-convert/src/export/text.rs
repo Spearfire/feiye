@@ -27,7 +27,7 @@ pub fn plain(m: &Model, breaks: bool) -> String {
                     out.push_str(&p.text());
                     out.push_str("\n\n");
                 }
-                Block::Table(rows) => {
+                Block::Table(rows, _) => {
                     for r in rows {
                         out.push_str(r.iter().map(|c| joined(c)).collect::<Vec<_>>().join("\t").trim_end());
                         out.push('\n');
@@ -102,7 +102,7 @@ pub fn csv(m: &Model) -> String {
                 let text = p.text();
                 record(&mut out, text.split('\t'));
             }
-            Block::Table(rows) => rows.iter().for_each(|r| {
+            Block::Table(rows, _) => rows.iter().for_each(|r| {
                 record(&mut out, r.iter().map(|c| joined(c)).collect::<Vec<_>>().iter().map(String::as_str))
             }),
             Block::Picture { .. } => {}

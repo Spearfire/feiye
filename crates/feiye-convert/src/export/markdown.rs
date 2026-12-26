@@ -24,7 +24,7 @@ pub fn write(m: &Model, path: &Path) -> Result<Vec<PathBuf>> {
                 o.push_str(&guard_start(&text, p.heading.is_none() && !p.bullet));
                 o.push_str("\n\n");
             }
-            Block::Table(rows) => {
+            Block::Table(rows, _) => {
                 for (i, r) in rows.iter().enumerate() {
                     let cells: Vec<String> = r.iter().map(|c| spans(c, false).replace('|', "\\|")).collect();
                     o.push_str(&format!("| {} |\n", cells.join(" | ")));

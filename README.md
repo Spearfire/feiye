@@ -10,17 +10,18 @@ Your documents never leave your computer. The app goes online only to look for u
 
 | Area | Features |
 |---|---|
-| Read | Tabs, thumbnails, bookmarks, layers, attachments, search with regular expressions, one and two page views, dark and warm paper |
+| Read | Tabs, split view, thumbnails, bookmarks, layers, attachments, search with regular expressions, one and two page views, dark and warm paper |
 | Comment | Highlight, underline, strike, notes, text boxes, callouts, pencil, eraser, shapes, clouds, stamps, attachments, replies and status |
 | Fill and sign | Form filling with calculations and formats, check marks, dates, drawn, typed or pictured signatures |
 | Certificates | Signature fields, signing and certifying with a certificate, document timestamps, signature checks that show later changes |
-| Edit | Page text and images, links, headers, footers, watermarks, backgrounds, Bates numbers, crop |
+| Edit | Page text and images, links, headers, footers, watermarks, backgrounds, Bates numbers in one or many files, crop |
 | Pages | Reorder, rotate, insert, delete, extract, split, combine, page labels |
 | Forms | Create and change fields, import and export form data, flatten |
 | Protect | AES-256 passwords and permissions, protected copies, true redaction, blur and pixelate, removal of hidden information |
 | Convert | PDF 1.4 to 2.0, PDF/A, PNG, JPEG, TIFF, WebP, BMP, SVG, Word, RTF, HTML, Markdown, text, CSV, smaller files |
+| Accessibility | Tags for headings, lists, tables, pictures, links and fields, with language, title and descriptions |
 | Print | Live preview, save ink, grayscale, fit, fill, actual size or any scale, paper as large as the page, several pages per sheet, booklets, posters, both sides |
-| Also | Get unsaved work back after a crash, compare two versions, measure distances and areas, text recognition using what Windows provides |
+| Also | Get unsaved work back after a crash, compare two versions, the same steps for many files at once, measure distances and areas to scale, text recognition using what Windows provides |
 
 ## Build it on Windows
 
@@ -59,8 +60,8 @@ The repository, or at least its releases, must be public for updates to reach pe
 2. Tag it and push the tag:
 
 ```powershell
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 GitHub builds the installer and drafts a release. Publish the draft, and installed copies offer the update.
@@ -107,6 +108,7 @@ cd apps/desktop
 npm run build
 npm run test:ui
 npm run test:editing
+npm run test:tools
 npm run test:workflows
 ```
 
