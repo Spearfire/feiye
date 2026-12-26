@@ -105,6 +105,12 @@ try {
       assert.ok(Math.abs((await label()) - (await real())) < 1, `${await label()}% is shown, ${await real()}% is real`)
     }
   })
+  await test("the page and zoom boxes look the same", async () => {
+    const look = (name) => page.getByLabel(name, { exact: true }).first().evaluate((e) => { const s = getComputedStyle(e); return [s.borderColor, s.backgroundColor, s.backgroundClip, s.borderRadius, s.width, s.height, s.fontSize, s.fontWeight] })
+    await page.mouse.move(720, 500)
+    await page.waitForTimeout(250)
+    assert.deepEqual(await look("Page"), await look("Zoom"))
+  })
   await test("scrolling never changes the zoom", async () => {
     // Its pages are upright and sideways in turn, which used to change a fitted zoom on the way down.
     await open("rotated.pdf")

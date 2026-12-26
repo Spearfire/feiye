@@ -66,7 +66,7 @@ export function Toolbar({ tab }: { tab: Tab }) {
 }
 
 /** Both boxes in the middle: the same size, with their text in the middle too. */
-const readout = "border-input bg-input/20 dark:bg-input/30 h-7 w-24 min-[1064px]:w-28 px-1 text-center font-normal"
+const readout = "border-input bg-clip-padding bg-input/20 dark:bg-input/30 h-7 w-24 min-[1064px]:w-28 px-1 text-center font-normal"
 
 /** Shows "3 / 12"; while typing it holds just the page to go to. */
 function PageBox({ tab }: { tab: Tab }) {
