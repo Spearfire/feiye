@@ -168,6 +168,11 @@ try {
       const b = await el.boundingBox()
       near(b.x + b.width / 2, 720, "centre")
       assert.ok(b.y >= 0 && b.y + b.height <= 900, "fits the window")
+      if (kind === "print") {
+        const [paper, area] = await Promise.all([box("[data-preview] canvas"), box("[data-preview]")])
+        near(paper.x + paper.width / 2, area.x + area.width / 2, "preview centre")
+        assert.ok(paper.y > area.y && paper.y + paper.height < area.y + area.height, "the preview stays clear of its controls")
+      }
       await shot(`dialog-${d.replace(":", "-")}`)
       await page.keyboard.press("Escape")
       await el.waitFor({ state: "detached" })

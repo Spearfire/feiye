@@ -141,7 +141,7 @@ export function PrintDialog({ tab }: { tab: Tab }) {
         {blocked ? "The author of this document does not allow printing." : problem ?? (layout ? `${plural(layout.sheets * o.copies, "sheet")}${paper ? ` of ${paper.name}` : ""}` : "")}
       </span>}>
       <div className="grid h-[min(620px,calc(100vh-11rem))] grid-cols-2 border-t">
-        <div className="overflow-y-auto border-r">
+        <div className="overflow-y-auto border-r [&>section]:px-6">
           <Section>
             <Row label="Printer">
               <Choice label="Printer" value={o.printer} onChange={(printer) => patch({ printer })} options={printers.map((p) => [p.id, p.name] as const)} />
@@ -246,10 +246,10 @@ function Preview({ tab, settings, side, sides, setSide, ready, scale }: { tab: T
   }, [tab.id, settings, side, ready])
   return (
     <div className="bg-desk flex min-h-0 flex-col">
-      <div className="grid min-h-0 flex-1 place-items-center p-6">
-        <canvas ref={ref} aria-label="Print preview" className="max-h-full max-w-full bg-white object-contain shadow-[0_0_0_1px_var(--page-edge),0_8px_24px_-12px_rgb(0_0_0/.35)]" style={{ visibility: "hidden" }} />
+      <div className="relative min-h-0 flex-1" data-preview>
+        <canvas ref={ref} aria-label="Print preview" className="absolute inset-0 m-auto max-h-[calc(100%-2.5rem)] max-w-[calc(100%-3rem)] bg-white shadow-[0_0_0_1px_var(--page-edge),0_8px_24px_-12px_rgb(0_0_0/.35)]" style={{ visibility: "hidden" }} />
       </div>
-      <div className="grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-4 text-[13px]">
+      <div className="grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-6 text-[13px]">
         <span className="text-muted-foreground">{scale ? `${Math.round(scale)}%` : ""}</span>
         <div className="flex items-center gap-2">
           <Button type="button" variant="ghost" size="icon-sm" aria-label="Previous side" disabled={!side} onClick={() => setSide(side - 1)}><ChevronLeft /></Button>

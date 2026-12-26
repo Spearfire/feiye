@@ -81,7 +81,7 @@ function Stamps() {
       <div className="grid grid-cols-2 gap-1.5">
         {stamps.filter((s) => s.category === category).map((s) => (
           <button key={s.id} aria-pressed={tool === "stamp" && pending?.stamp === s.id} onClick={() => set({ tool: "stamp", pending: { stamp: s.id } })}
-            className="hover:bg-accent aria-pressed:ring-ring h-8 truncate rounded-md border-2 px-1.5 text-[11px] font-bold uppercase outline-none focus-visible:ring-2 aria-pressed:ring-2"
+            className="hover:bg-accent aria-pressed:ring-ring h-9 rounded-md border-2 px-1 text-[11px] leading-[1.1] font-bold text-balance uppercase outline-none focus-visible:ring-2 aria-pressed:ring-2"
             style={{ color: s.color, borderColor: s.color }}>
             {s.label}
           </button>

@@ -121,7 +121,7 @@ sanitize.inspect {doc} -> {id,label,count,detail}[] ; sanitize.apply {doc,items:
 ```
 export.images {doc,dir,name (pattern with {name} {page}),format:"png"|"jpg"|"tiff"|"webp"|"bmp",pages?,dpi?=150,color?:"rgb"|"gray"|"mono",
    quality?=85,multipage?:bool (tiff),transparent?:bool (png/webp),annotations?=true,job?} -> string[]
-export.file {doc,path,format:"txt"|"html"|"docx"|"rtf"|"md"|"csv"|"svg"|"pdf_image"|"pdf_linear"|"pdf_17"|"pdfa2b"|"ps",pages?,options?:{dpi?,layout?:bool,page_breaks?:bool},job?} -> string[]
+export.file {doc,path,format:"txt"|"html"|"docx"|"rtf"|"md"|"csv"|"svg"|"pdf_image"|"pdf_17"|"pdfa2b"|"ps",pages?,options?:{dpi?,layout?:bool,page_breaks?:bool},job?} -> string[]
 export.extract_images {doc,dir,pages?,min_size?=16,job?} -> string[]
 optimize.audit {doc} -> {category,bytes}[] ; optimize.run {doc,preset?:"light"|"balanced"|"strong",image_dpi?,image_quality?,gray?,remove_thumbnails?,remove_unused?,flatten_forms?,job?} -> {before,after}
 create.from_images {paths,page?:"image"|"a4"|"letter",orientation?:"auto"|"portrait"|"landscape",margin?=0,fit?:"fit"|"fill"|"actual"} -> State
