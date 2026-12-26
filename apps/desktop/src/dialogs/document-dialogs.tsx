@@ -16,8 +16,8 @@ import { close, closeIf, Labelled, Modal, Radios, usePageRange } from "./modal"
 import { useProtection } from "./protection"
 
 const stem = (tab: Tab) => tab.doc.name.replace(/\.pdf$/i, "")
-const fileName = (p: string) => p.split(/[\\/]/).pop()!
-const openAction = (path: string) => ({ action: { label: "Show in folder", onClick: () => void attempt(() => call("platform.reveal", { path })) } })
+export const fileName = (p: string) => p.split(/[\\/]/).pop()!
+export const openAction = (path: string) => ({ action: { label: "Show in folder", onClick: () => void attempt(() => call("platform.reveal", { path })) } })
 
 interface Info {
   title: string; author: string; subject: string; keywords: string; creator: string; producer: string; created: string | null; modified: string | null; version: string; file_size: number
@@ -78,14 +78,14 @@ export function PropertiesDialog({ tab }: { tab: Tab }) {
   )
 }
 
-const GROUPS = [
+export const GROUPS = [
   ["PDF", [["pdf", "PDF"], ["pdfa2b", "PDF/A, for archiving"], ["pdf_image", "PDF with pages as images"]]],
   ["Documents", [["docx", "Word"], ["rtf", "Rich text"], ["html", "Web page"], ["md", "Markdown"], ["txt", "Plain text"], ["csv", "Tables as CSV"]]],
   ["Images", [["png", "PNG"], ["jpg", "JPEG"], ["tiff", "TIFF"], ["webp", "WebP"], ["bmp", "BMP"], ["svg", "SVG"]]],
 ] as const
 const FORMATS = GROUPS.flatMap((g) => [...g[1]])
-type Format = (typeof FORMATS)[number][0]
-const IMAGE = ["png", "jpg", "tiff", "webp", "bmp"]
+export type Format = (typeof FORMATS)[number][0]
+export const IMAGE = ["png", "jpg", "tiff", "webp", "bmp"]
 const VERSIONS = [["keep", "Same as this document"], ["2.0", "PDF 2.0, newest"], ["1.7", "PDF 1.7, Acrobat 8 and later"], ["1.6", "PDF 1.6, Acrobat 7 and later"], ["1.5", "PDF 1.5, Acrobat 6 and later"], ["1.4", "PDF 1.4, Acrobat 5 and later"]] as const
 
 export function ExportDialog({ tab, format: first, protect: locked }: { tab: Tab; format?: string; protect?: boolean }) {

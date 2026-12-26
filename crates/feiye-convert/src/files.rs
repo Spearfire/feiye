@@ -107,6 +107,11 @@ pub fn write(path: &Path, data: &[u8]) -> Result<()> {
     replace(path, |w| Ok(w.write_all(data)?))
 }
 
+/// A safe file name from a pattern with `{name}` in it.
+pub fn file_name(pattern: &str, name: &str) -> Result<String> {
+    page_name(pattern, name, 0, 1, false)
+}
+
 pub fn stem(path: &Path) -> String {
     path.file_stem().map_or_else(|| "document".into(), |s| s.to_string_lossy().into_owned())
 }

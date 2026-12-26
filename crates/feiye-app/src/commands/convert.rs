@@ -232,7 +232,7 @@ fn file(app: &Arc<App>, a: File) -> Result<Vec<PathBuf>> {
 }
 
 /// What nobody sees while reading. Comments, links and the text layer of scans stay.
-const HIDDEN: [&str; 7] = ["metadata", "attachments", "scripts", "hidden_layers", "thumbnails", "private_data", "old_revisions"];
+pub(super) const HIDDEN: [&str; 7] = ["metadata", "attachments", "scripts", "hidden_layers", "thumbnails", "private_data", "old_revisions"];
 const VERSIONS: [&str; 5] = ["1.4", "1.5", "1.6", "1.7", "2.0"];
 
 fn pdf(app: &Arc<App>, a: Pdf) -> Result<Vec<PathBuf>> {

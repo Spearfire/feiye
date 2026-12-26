@@ -10,7 +10,7 @@ export type PageMode = "single" | "continuous" | "double" | "double-continuous"
 export type Fit = "width" | "page" | "none"
 export type Tool =
   | "select" | "hand" | "snapshot" | "zoom" | "eraser" | "link" | "add-text" | "add-image" | "edit-content" | "crop"
-  | "blur" | "pixelate" | "blackout" | "whiteout" | "signature-field" | "check" | "cross" | "dot" | "signature" | "initials" | "date"
+  | "blur" | "pixelate" | "blackout" | "whiteout" | "signature-field" | "calibrate" | "check" | "cross" | "dot" | "signature" | "initials" | "date"
   | `field-${Field["kind"]}`
   | AnnotKind
 
@@ -129,6 +129,7 @@ const toolDefaults: Partial<Record<string, Partial<Style>>> = {
   typewriter: { width: 0 },
   "add-text": { width: 0 },
   arrow: { line_ends: ["none", "closed_arrow"] },
+  calibrate: { color: "#111827", width: 1, line_ends: ["butt", "butt"] },
   distance: { color: "#2563eb", width: 1, line_ends: ["butt", "butt"] },
   perimeter: { color: "#2563eb", width: 1 },
   area: { color: "#2563eb", width: 1, fill: "#dbeafe", opacity: 0.6 },
@@ -149,11 +150,13 @@ export interface JobInfo {
 export type DialogState =
   | null
   | { kind: "print" | "settings" | "shortcuts" | "about" | "properties" | "palette" | "goto" | "protect" | "timestamp" | "sanitize" | "optimize" | "merge" | "ocr" | "sign-pad" | "insert" | "labels" | "crop" | "resize" | "replace" | "zoom" }
+  | { kind: "batch"; bates?: boolean }
   | { kind: "extract"; split?: boolean }
   | { kind: "export"; format?: string; protect?: boolean }
   | { kind: "decor"; what: "header_footer" | "watermark" | "background" | "bates" }
   | { kind: "sign"; page?: number; rect?: [number, number, number, number]; field?: string; certify?: boolean }
   | { kind: "link"; page: number; rect: [number, number, number, number]; id?: string }
+  | { kind: "calibrate"; length: number }
   | { kind: "field"; id: string }
   | { kind: "update"; version: string; notes: string; install: (cb: (f: number | null) => void) => Promise<void> }
 

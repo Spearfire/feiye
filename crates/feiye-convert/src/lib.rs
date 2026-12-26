@@ -12,6 +12,7 @@ mod drawings;
 pub mod export;
 mod extract;
 mod files;
+pub use files::file_name;
 mod interpret;
 mod layout;
 pub mod optimize;

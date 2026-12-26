@@ -139,3 +139,43 @@ fn gray_and_light_pdfs_keep_their_text() {
         assert_eq!(at(&p, 390, 390), [255; 3]);
     }
 }
+
+#[test]
+fn batches_number_on_and_survive_bad_files() {
+    let d = Desk::new("batch");
+    std::fs::write(d.path("broken.pdf"), b"not a pdf").unwrap();
+    std::fs::copy(d.path("form.pdf"), d.path("other.pdf")).unwrap();
+    // Changes that are only on screen count, and the open document stays as it is.
+    let open = d.open("form.pdf");
+    let args = json!({ "doc": open, "annots": [{ "page": 0, "kind": "redact", "rect": [60, 400, 260, 440], "color": "#dc2626" }] });
+    d.call("annot.add", args);
+    let steps = json!([
+        { "command": "decor.watermark", "args": { "text": "COPY" } },
+        { "command": "decor.bates", "args": { "prefix": "AB", "digits": 4, "start": 7 } },
+    ]);
+    let files = json!(["report.pdf", "broken.pdf", "form.pdf", "other.pdf"].map(|f| json!({ "path": d.path(f) })));
+    let r = d.call("batch.run", json!({ "files": files, "steps": steps, "dir": d.path("out"), "name": "{bates} {name}" }));
+    assert_eq!(r[0]["bates"], json!(["AB0007", "AB0012"]));
+    assert!(r[1]["error"].is_string() && r[1]["files"] == json!([]));
+    assert_eq!(r[2]["bates"], json!(["AB0013", "AB0013"]), "the broken file used no numbers");
+    assert_eq!(r[3]["bates"], json!(["AB0014", "AB0014"]));
+    assert!(r[2]["note"].as_str().unwrap().contains("redaction") && r[3]["note"].is_null());
+    let first = d.open("out/AB0007 report.pdf");
+    assert!(d.text(first, 5).contains("AB0012") && d.text(first, 5).contains("COPY"));
+    assert!(!d.text(open, 0).contains("AB00"));
+    assert_eq!(d.call("doc.list", json!({})).as_array().unwrap().len(), 2, "hidden copies are closed");
+
+    // Again: nothing is written over. Other formats, and a password on every file.
+    let again = d.call("batch.run", json!({ "files": files, "steps": steps, "dir": d.path("out"), "name": "{bates} {name}" }));
+    assert!(again[0]["files"][0].as_str().unwrap().ends_with("(2).pdf"));
+    let word = d.call("batch.run", json!({ "files": files, "dir": d.path("out"), "format": "docx" }));
+    assert!(word[0]["files"][0].as_str().unwrap().ends_with("report.docx"));
+    let png = d.call("batch.run", json!({ "files": files, "dir": d.path("out"), "format": "png", "options": { "dpi": 40 } }));
+    assert_eq!(png[0]["files"].as_array().unwrap().len(), 6);
+    let lock = json!([{ "command": "security.set", "args": { "open_password": "secret words", "algorithm": "aes256",
+        "permissions": { "print": "high", "change": "any", "copy": true, "accessibility": true } } }]);
+    let locked = d.call("batch.run", json!({ "files": [{ "path": d.path("other.pdf") }], "steps": lock, "dir": d.path("locked") }));
+    assert!(locked[0]["error"].is_null(), "{locked}");
+    assert_eq!(d.try_call("doc.open", json!({ "path": d.path("locked/other.pdf") })).unwrap_err().code(), "password_required");
+    assert!(d.try_call("batch.run", json!({ "files": files, "steps": [{ "command": "doc.close" }], "dir": d.path("x") })).is_err());
+}

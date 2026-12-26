@@ -4,6 +4,7 @@ use crate::Registry;
 
 mod document;
 mod annot;
+mod batch;
 mod form;
 mod edit;
 mod security;
@@ -15,6 +16,7 @@ mod view;
 pub(crate) fn register(r: &mut Registry) {
     document::register(r);
     annot::register(r);
+    batch::register(r);
     form::register(r);
     edit::register(r);
     security::register(r);

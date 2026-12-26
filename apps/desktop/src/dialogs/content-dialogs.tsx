@@ -12,8 +12,9 @@ const FONTS = [["sans", "Sans serif"], ["serif", "Serif"], ["mono", "Monospace"]
 const POSITIONS = [["tl", "Top left"], ["tc", "Top center"], ["tr", "Top right"], ["cl", "Middle left"], ["center", "Center"], ["cr", "Middle right"], ["bl", "Bottom left"], ["bc", "Bottom center"], ["br", "Bottom right"]] as const
 type Position = (typeof POSITIONS)[number][0]
 
-export function DecorDialog({ tab, what }: { tab: Tab; what: "header_footer" | "watermark" | "background" | "bates" }) {
-  const range = usePageRange(tab)
+export type Decor = "header_footer" | "watermark" | "background" | "bates"
+/** The settings of one decoration: for a dialog of its own, or as a step of a batch. */
+export function useDecor(what: Decor) {
   const [font, setFont] = useState<Font["family"]>("sans")
   const [size, setSize] = useState(what === "watermark" ? 0 : 9)
   const [color, setColor] = useState<Color>(what === "watermark" ? "#94a3b8" : what === "background" ? "#fef9c3" : "#111827")
@@ -54,9 +55,8 @@ export function DecorDialog({ tab, what }: { tab: Tab; what: "header_footer" | "
       <Row label="Color"><ColorPicker label="Color" value={color} onChange={setColor} /></Row>
     </>
   )
-  return (
-    <Modal title={spec.title} width={what === "header_footer" ? 600 : 460} action="Add" disabled={!spec.ok || !range.ok}
-      onAction={async () => closeIf(await change(`decor.${what}`, { pages: range.pages, ...spec.args }))}>
+  const ui = (
+    <>
       {what === "header_footer" && (
         <>
           {([["Header", ["tl", "tc", "tr"]], ["Footer", ["bl", "bc", "br"]]] as const).map(([l, keys]) => (
@@ -106,6 +106,17 @@ export function DecorDialog({ tab, what }: { tab: Tab; what: "header_footer" | "
           <p className="text-muted-foreground text-xs tabular-nums">First number: {prefix}{String(start).padStart(digits, "0")}{suffix}</p>
         </>
       )}
+    </>
+  )
+  return { ...spec, ui }
+}
+export function DecorDialog({ tab, what }: { tab: Tab; what: Decor }) {
+  const range = usePageRange(tab)
+  const { title, ok, args, ui } = useDecor(what)
+  return (
+    <Modal title={title} width={what === "header_footer" ? 600 : 460} action="Add" disabled={!ok || !range.ok}
+      onAction={async () => closeIf(await change(`decor.${what}`, { pages: range.pages, ...args }))}>
+      {ui}
       {range.ui && <Labelled label="On">{range.ui}</Labelled>}
     </Modal>
   )

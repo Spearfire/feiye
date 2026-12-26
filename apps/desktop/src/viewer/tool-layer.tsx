@@ -18,7 +18,7 @@ const BOXES: Tool[] = [
   "signature-field", "add-image", "stamp", "signature", "initials", "field-text", "field-checkbox", "field-radio", "field-combo",
   "field-list", "field-button", "field-signature",
 ]
-const LINES: Tool[] = ["line", "arrow", "distance", "callout"]
+const LINES: Tool[] = ["line", "arrow", "distance", "callout", "calibrate"]
 const POLYS: Tool[] = ["polygon", "polyline", "perimeter", "area"]
 const CLICKS: Tool[] = ["note", "file", "caret", "typewriter", "add-text", "check", "cross", "dot", "date"]
 
@@ -223,6 +223,10 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
 
   async function line(a: Point, b: Point) {
     const points = [t.toUser(a), t.toUser(b)]
+    if (tool === "calibrate") {
+      void openDialog({ kind: "calibrate", length: Math.hypot(points[1][0] - points[0][0], points[1][1] - points[0][1]) })
+      return finished()
+    }
     if (tool === "callout") {
       // Dragging goes from the thing pointed at to where the text box should sit.
       const right = b[0] >= a[0]

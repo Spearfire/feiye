@@ -1,12 +1,13 @@
-/** Crop, resize and replace pages, and type a zoom. */
+/** Crop, resize and replace pages, type a zoom, set the scale of measurements. */
 import { useState } from "react"
 import { Check, Choice, NumberInput, Row } from "@/components/parts"
 import { Button } from "@/components/ui/button"
 import { FieldDescription } from "@/components/ui/field"
 import { pickTool } from "@/lib/actions"
-import { change, PDF, withPassword } from "@/lib/docs"
+import { change, PDF, setPrefs, withPassword } from "@/lib/docs"
 import { host } from "@/lib/host"
-import { useStore, type Tab } from "@/lib/store"
+import { get, useStore, type Tab } from "@/lib/store"
+import { UNITS } from "@/panels/markup-tools"
 import { viewer, zoomTo } from "@/viewer/api"
 import { close, closeIf, Labelled, Modal, usePageRange } from "./modal"
 
@@ -87,6 +88,29 @@ export function ZoomDialog() {
   return (
     <Modal title="Zoom to" width={320} action="Zoom" onAction={() => (close(), zoomTo(v / 100))}>
       <Row label="Size"><NumberInput label="Zoom" unit="%" min={5} max={6400} step={10} value={v} onChange={setV} /></Row>
+    </Modal>
+  )
+}
+
+/** A line drawn along something of known length sets the scale of all measurements. */
+export function CalibrateDialog({ tab, length }: { tab: Tab; length: number }) {
+  const m = get().prefs.measure
+  const [unit, setUnit] = useState(UNITS.find((u) => u[0] === m.unit)?.[0] ?? UNITS[0][0])
+  const [real, setReal] = useState(+(length * m.scale).toFixed(m.precision))
+  const old = tab.annots?.filter((a) => a.measure && !a.locked).map((a) => a.id) ?? []
+  const [again, setAgain] = useState(true)
+  const scale = real / length
+  return (
+    <Modal title="Set the scale" note="How long is the line you drew in reality?" action="Set scale" disabled={!(real > 0)} onAction={async () => {
+      const measure = { ...m, unit, scale }
+      setPrefs({ measure })
+      if (again && old.length && (await change("annot.update", { ids: old, patch: { measure } })) === undefined) return
+      close()
+    }}>
+      <Row label="Real length"><NumberInput label="Real length" min={0} value={real} onChange={setReal} /></Row>
+      <Row label="Unit"><Choice label="Unit" value={unit} onChange={setUnit} options={UNITS.map(([u, l]) => [u, l] as const)} /></Row>
+      {old.length > 0 && <Check label={old.length > 1 ? `Update the ${old.length} measurements already made` : "Update the measurement already made"} checked={again} onChange={setAgain} />}
+      <FieldDescription className="tabular-nums">Scale 1 to {(scale / UNITS.find((u) => u[0] === unit)![2]).toLocaleString(undefined, { maximumSignificantDigits: 5 })}</FieldDescription>
     </Modal>
   )
 }

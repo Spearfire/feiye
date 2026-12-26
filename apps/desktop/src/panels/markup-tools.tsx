@@ -1,6 +1,6 @@
 import {
   ArrowUpRight, Baseline, Check, Circle, CircleDot, Cloud, CornerDownLeft, Eraser, Highlighter, ImagePlus, Minus, MessageSquare, MessageSquareQuote, MoveHorizontal,
-  Paperclip, Pencil, PenLine, Pentagon, Plus, Replace, Signature, Square, SquareDashed, Spline, Strikethrough, Trash2, Type, Underline, Waves, X, CalendarDays,
+  Paperclip, Pencil, PenLine, Pentagon, Plus, Replace, Ruler, Signature, Square, SquareDashed, Spline, Strikethrough, Trash2, Type, Underline, Waves, X, CalendarDays,
   type LucideIcon,
 } from "lucide-react"
 import { useEffect, useState } from "react"
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { FieldDescription } from "@/components/ui/field"
 import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { byId, openDialog, pickTool } from "@/lib/actions"
+import { byId, openDialog, pickTool, runAction } from "@/lib/actions"
 import { attempt, IMAGES, setPrefs } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import { set, useStore, type Tab, type Tool } from "@/lib/store"
@@ -122,9 +122,10 @@ export function SignTools({ tab }: { tab: Tab }) {
   )
 }
 
-const UNITS: [string, string, number][] = [["mm", "Millimeters", 25.4 / 72], ["cm", "Centimeters", 2.54 / 72], ["m", "Meters", 0.0254 / 72], ["in", "Inches", 1 / 72], ["ft", "Feet", 1 / 864], ["pt", "Points", 1]]
+export const UNITS: [string, string, number][] = [["mm", "Millimeters", 25.4 / 72], ["cm", "Centimeters", 2.54 / 72], ["m", "Meters", 0.0254 / 72], ["in", "Inches", 1 / 72], ["ft", "Feet", 1 / 864], ["pt", "Points", 1]]
 export function MeasureTools({ tab }: { tab: Tab }) {
   const m = useStore((s) => s.prefs.measure)
+  const tool = useStore((s) => s.tool)
   const unit = UNITS.find((u) => u[0] === m.unit) ?? UNITS[0]
   const ratio = m.scale / unit[2]
   const apply = (patch: Partial<typeof m>) => setPrefs({ measure: { ...m, ...patch } })
@@ -137,6 +138,7 @@ export function MeasureTools({ tab }: { tab: Tab }) {
       <Section title="Scale">
         <Row label="Unit"><Choice label="Unit" value={unit[0]} onChange={(u) => apply({ unit: u, scale: ratio * UNITS.find((x) => x[0] === u)![2] })} options={UNITS.map(([u, l]) => [u, l] as const)} /></Row>
         <Row label="Scale, 1 to"><NumberInput label="Drawing scale" min={0.0001} max={1e6} value={ratio} onChange={(r) => apply({ scale: r * unit[2] })} /></Row>
+        <Button variant={tool === "calibrate" ? "secondary" : "outline"} onClick={() => runAction("tool.calibrate")}><Ruler />Set from a known length</Button>
         <Row label="Decimals"><NumberInput label="Decimals" min={0} max={6} value={m.precision} onChange={(precision) => apply({ precision: Math.round(precision) })} /></Row>
       </Section>
       <StyleEditor tab={tab} />

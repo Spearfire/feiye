@@ -10,6 +10,7 @@ const HINTS: Partial<Record<string, string>> = {
   polyline: "Click to add points. Double-click or press Enter to finish.",
   perimeter: "Click to add points. Double-click or press Enter to finish.",
   area: "Click to add corners. Double-click or press Enter to finish.",
+  calibrate: "Drag along something whose real length you know. Hold Shift for a straight line.",
   callout: "Drag from what you want to point at to where the text should go.",
   "edit-content": "Double-click text to edit it. Drag to move. Press Delete to remove.",
   blur: "Drag over an area. The content underneath is permanently removed.",
