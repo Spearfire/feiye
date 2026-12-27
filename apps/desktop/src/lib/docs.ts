@@ -112,10 +112,10 @@ async function show(doc: DocState) {
 }
 
 /** Second stage after first paint: exact boxes, comments and fields. */
-async function loadDetails(id: number) {
+async function loadDetails(id: number, known?: Geometry[]) {
   const revision = tabById(id)?.doc.revision
   const [geometry, annots, fields, labels] = await Promise.all([
-    attempt(() => call<Geometry[]>("page.geometry", { doc: id })),
+    known ?? attempt(() => call<Geometry[]>("page.geometry", { doc: id })),
     attempt(() => call<Annot[]>("annot.list", { doc: id })),
     attempt(() => call<Field[]>("form.list", { doc: id })),
     call<string[]>("page.labels", { doc: id }).catch(() => []),
@@ -133,26 +133,30 @@ async function loadDetails(id: number) {
   })
 }
 
-/** Re-reads everything a change may have touched. */
-export async function refresh(id: number, state?: DocState) {
+/** Re-reads everything a change may have touched. `shapes` is false when pages kept their size and turn. */
+export async function refresh(id: number, state?: DocState, shapes = true) {
   const doc = state ?? (await call<DocState>("doc.state", { doc: id }))
-  const before = tabById(id)
   // With two changes in a row, the answer to the first may come last.
-  if (!before || before.doc.revision > doc.revision) return
-  const pagesChanged = before.doc.page_count !== doc.page_count
+  const late = () => (tabById(id)?.doc.revision ?? Infinity) > doc.revision
+  if (late()) return
+  const pagesChanged = tabById(id)!.doc.page_count !== doc.page_count
+  // A turned page is shown together with its new shape, never drawn into the old one.
+  const boxes = shapes || pagesChanged ? await call<Geometry[]>("page.geometry", { doc: id }).catch(() => []) : []
+  const exact = boxes.length === doc.page_count
+  const sizes = pagesChanged && !exact ? await call<[number, number][]>("page.sizes", { doc: id }) : []
+  if (late()) return
   if (pagesChanged) {
-    const sizes = await call<[number, number][]>("page.sizes", { doc: id })
     patchTab(id, (t) => ({
       doc,
-      geometry: makeTab(doc, sizes, get().prefs, 0).geometry,
-      exact: false,
+      geometry: exact ? boxes : makeTab(doc, sizes, get().prefs, 0).geometry,
+      exact,
       selection: null,
       search: { ...t.search, hits: [], current: -1 },
       view: { ...t.view, page: Math.min(t.view.page, doc.page_count - 1) },
     }))
     set((s) => (s.split?.id === id ? { split: { ...s.split, view: { ...s.split.view, page: Math.min(s.split.view.page, doc.page_count - 1) } } } : {}))
-  } else patchTab(id, { doc })
-  await loadDetails(id)
+  } else patchTab(id, { doc, ...(exact && { geometry: boxes, exact }) })
+  await loadDetails(id, exact ? boxes : undefined)
 }
 
 /** Drawn or typed on the page. Everything else has a dialog that shows it is busy. */
@@ -163,7 +167,7 @@ export async function change<T = void>(command: string, args: Record<string, unk
   if (!t) return
   const work = attempt(async () => {
     const out = await call<T>(command, { doc: t.id, ...args })
-    await refresh(t.id)
+    await refresh(t.id, undefined, !ON_PAGE.test(command))
     return out
   })
   running.set(work, t.id)

@@ -389,7 +389,7 @@ fn merge(app: &Arc<App>, a: Merge) -> Result<State> {
         let pages = selection(f.pages.as_deref(), source.pages.len())?;
         parts.push(newdoc::Part { source, name, pages });
     }
-    open_new(app, "Combined.pdf", newdoc::merge(&parts, a.bookmarks)?)
+    open_new(app, "Merged.pdf", newdoc::merge(&parts, a.bookmarks)?)
 }
 
 // ---- decorations -----------------------------------------------------------

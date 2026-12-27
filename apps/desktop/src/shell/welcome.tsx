@@ -29,7 +29,7 @@ export function Welcome() {
         <div className="grid grid-cols-4 gap-4">
           {([
             [FolderOpen, "Open", () => openFiles()],
-            [Combine, "Combine", () => runAction("file.merge")],
+            [Combine, "Merge", () => runAction("file.merge")],
             [FileImage, "From images", fromImages],
             [FilePlus2, "Blank page", () => runAction("file.new")],
           ] as const).map(([Icon, label, run]) => (

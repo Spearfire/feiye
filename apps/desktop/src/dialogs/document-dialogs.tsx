@@ -221,7 +221,7 @@ export function MergeDialog() {
   }
   const pages = parts.map((p) => (p.text.trim() ? parsePages(p.text, p.count) : undefined))
   return (
-    <Modal title="Combine files" width={560} action="Combine" disabled={parts.length < 2 || pages.includes(null)} onAction={async () => {
+    <Modal title="Merge PDFs and Files" width={560} action="Merge" disabled={parts.length < 2 || pages.includes(null)} onAction={async () => {
       const files = parts.map((p, i) => ({ doc: p.doc, path: p.path, password: p.password, pages: pages[i] ?? undefined }))
       if (await adopt(attempt(() => call<DocState>("doc.merge", { files, bookmarks })))) close()
     }}>

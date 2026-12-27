@@ -1,6 +1,6 @@
 import { memo, useEffect, useState } from "react"
 import type { PageTransform } from "@/lib/geometry"
-import { useStore, type Tab } from "@/lib/store"
+import { useStore, type Tab, type Tool } from "@/lib/store"
 import type { PageText, Rect } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { AnnotLayer } from "./annot-layer"
@@ -11,6 +11,10 @@ import { LinkLayer } from "./link-layer"
 import { PageCanvas } from "./page-canvas"
 import { loadText, ordered, rangeRects } from "./text"
 import { ToolLayer } from "./tool-layer"
+
+/** The rest work beside the page too, or bring their own. */
+const CROSS: Tool[] = ["hand", "select", "edit-content", "eraser"]
+const cursorFor = (tool: Tool) => (tool === "zoom" ? "cursor-zoom-in" : CROSS.includes(tool) ? "" : "cursor-crosshair")
 
 interface Props {
   tab: Tab
@@ -38,7 +42,7 @@ export const PageView = memo(function PageView({ tab, page, t, x, y, w, h, visib
     <section
       data-page={page}
       aria-label={`Page ${page + 1}`}
-      className={cn("absolute bg-white shadow-[0_0_0_1px_var(--page-edge),0_2px_10px_-2px_var(--page-edge)]", !smooth && "[image-rendering:pixelated]")}
+      className={cn("absolute bg-white shadow-[0_0_0_1px_var(--page-edge),0_2px_10px_-2px_var(--page-edge)]", !smooth && "[image-rendering:pixelated]", cursorFor(tool))}
       style={{ left: x, top: y, width: w, height: h }}
     >
       <PageCanvas

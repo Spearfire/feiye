@@ -15,7 +15,7 @@ Your documents never leave your computer. The app goes online only to get update
 | Fill and sign | Form filling with calculations and formats, check marks, dates, drawn, typed or pictured signatures |
 | Certificates | Signature fields, signing and certifying with a certificate, document timestamps, signature checks that show later changes |
 | Edit | Page text and images, links, headers, footers, watermarks, backgrounds, Bates numbers in one or many files, crop |
-| Pages | Reorder, rotate, insert, delete, extract, split, combine, page labels |
+| Pages | Reorder, rotate, insert, delete, extract, split, merge, page labels |
 | Forms | Create and change fields, import and export form data, flatten |
 | Protect | AES-256 passwords and permissions, protected copies, true redaction, blur and pixelate, removal of hidden information |
 | Convert | PDF 1.4 to 2.0, PDF/A, PNG, JPEG, TIFF, WebP, BMP, SVG, Word, RTF, HTML, Markdown, text, CSV, smaller files |

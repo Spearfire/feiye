@@ -22,5 +22,5 @@ export const Thumb = memo(function Thumb({ doc, revision, page, geo, turns = 0, 
       ticket.cancel()
     }
   }, [doc, revision, page, k, turns, ratio, width, height])
-  return <canvas ref={ref} data-thumb className="bg-white shadow-[0_0_0_1px_var(--page-edge)]" style={{ width, height }} />
+  return <canvas ref={ref} data-thumb className="bg-white object-contain shadow-[0_0_0_1px_var(--page-edge)]" style={{ width, height }} />
 })

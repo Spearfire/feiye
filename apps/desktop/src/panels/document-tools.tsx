@@ -75,7 +75,7 @@ export function PagesTools() {
         <div className="grid">
           <Command icon={FileInput} onClick={act("doc.insert")}>Insert pages</Command>
           <Command icon={Replace} onClick={act("doc.replace")}>Replace pages</Command>
-          <Command icon={FileStack} onClick={act("file.merge")}>Combine files</Command>
+          <Command icon={FileStack} onClick={act("file.merge")}>Merge PDFs and Files</Command>
         </div>
       </Section>
       <Section title="Shape">

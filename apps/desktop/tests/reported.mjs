@@ -264,6 +264,89 @@ try {
     assert.equal(await dirty(), false)
     await page.unroute("**/cmd/annot.add")
   })
+  await test("turning a page never stretches it", async () => {
+    await page.reload()
+    await page.waitForFunction(() => window.feiye)
+    await open("report.pdf")
+    // Slow enough to see what is on the screen until the new picture arrives.
+    const asked = []
+    let last = 0
+    const quiet = async () => { while (performance.now() - last < 700) await page.waitForTimeout(100) }
+    await page.route("**/cmd/page.*", async (r) => {
+      const url = r.request().url()
+      last = performance.now()
+      if (url.endsWith("page.render")) asked.push(JSON.parse(r.request().postData()))
+      if (/render|geometry/.test(url)) await new Promise((ok) => setTimeout(ok, 250))
+      await r.continue()
+    })
+    const watch = () => page.evaluate(() => {
+      window.worst = 1
+      window.watching = true
+      const look = () => {
+        for (const c of document.querySelectorAll("main [data-page] > canvas:first-of-type")) {
+          if (!c.offsetWidth || c.width === 300) continue
+          const k = c.offsetWidth / c.offsetHeight / (c.width / c.height)
+          window.worst = Math.max(window.worst, k, 1 / k)
+        }
+        if (window.watching) requestAnimationFrame(look)
+      }
+      look()
+    })
+    const ratio = async () => { const b = await first(); return b.width / b.height }
+    const upright = await ratio()
+    for (const [how, turn] of [
+      ["the view", () => page.getByRole("button", { name: "Rotate view clockwise" }).click()],
+      ["the page", () => page.evaluate(() => feiye.view({ turns: 0 })).then(quiet).then(() => ((asked.length = 0), command("Rotate pages right")))],
+      ["undoing it", () => page.keyboard.press("Control+z")],
+    ]) {
+      await quiet()
+      await watch()
+      asked.length = 0
+      await turn()
+      await page.waitForTimeout(1100)
+      const [worst, now] = [await page.evaluate(() => ((window.watching = false), window.worst)), await ratio()]
+      assert.ok(worst < 1.02, `${how}: stretched ${worst.toFixed(2)} times`)
+      assert.ok(how === "undoing it" ? Math.abs(now - upright) < 0.01 : Math.abs(now - 1 / upright) < 0.01, `${how}: ${now}`)
+      // Nor is it drawn for the shape it had before.
+      const drawn = asked.filter((a) => a.page === 0 && a.tile && a.packed).map((a) => a.tile[2] / a.tile[3])
+      if (how !== "the view") assert.ok(drawn.length && Math.abs(drawn[0] - now) < 0.02, `${how}: drawn as ${drawn}`)
+    }
+    await page.unroute("**/cmd/page.*")
+  })
+  await test("drawing tools stay on the page", async () => {
+    const cursor = (x, y) => page.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x, y)).cursor, [x, y])
+    for (const tool of ["snapshot", "square", "ink", "zoom", "note"]) {
+      await page.evaluate((tool) => feiye.set({ tool }), tool)
+      const p = await first()
+      assert.equal(await cursor(p.x + 60, p.y + 60), tool === "zoom" ? "zoom-in" : "crosshair", tool)
+      assert.match(await cursor(p.x - 8, p.y + 60), /auto|default/, `${tool} beside the page`)
+    }
+    await page.evaluate(() => feiye.set({ tool: "snapshot" }))
+    const p = await first()
+    await page.mouse.move(p.x + 80, p.y + 60)
+    await page.mouse.down()
+    await page.mouse.move(p.x - 12, p.y + 160, { steps: 5 })
+    const layer = page.locator('main [data-page="0"] [data-testid=tool-layer]').first()
+    assert.equal(await layer.evaluate((e) => getComputedStyle(e).cursor), "default")
+    const box = await page.getByTestId("preview").locator("rect").boundingBox()
+    assert.ok(box.x >= p.x - 1, "the frame ends at the edge of the page")
+    await page.mouse.move(p.x + 20, p.y + 160, { steps: 5 })
+    assert.equal(await layer.evaluate((e) => getComputedStyle(e).cursor), "crosshair")
+    await page.keyboard.press("Escape")
+    await page.mouse.up()
+    await page.evaluate(() => feiye.set({ tool: "select" }))
+  })
+  await test("merging says merge from start to finish", async () => {
+    await page.reload()
+    await page.waitForFunction(() => window.feiye)
+    await open("report.pdf")
+    await open("rotated.pdf")
+    await command("Merge PDFs and Files")
+    const box = page.getByRole("dialog", { name: "Merge PDFs and Files" })
+    await box.getByRole("button", { name: "Add open documents" }).click()
+    await box.getByRole("button", { name: "Merge", exact: true }).click()
+    await page.getByRole("tab", { name: "Merged.pdf" }).waitFor()
+  })
   await test("an update stays inside the app", async () => {
     await page.reload()
     await page.waitForFunction(() => window.feiye)

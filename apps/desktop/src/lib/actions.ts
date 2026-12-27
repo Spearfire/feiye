@@ -91,7 +91,7 @@ const dialog = (id: string, label: string, d: DialogState, group: Action["group"
 export const actions: Action[] = [
   { id: "file.open", label: "Open…", group: "File", keys: ["Ctrl+O"], always: true, run: () => openFiles() },
   { id: "file.new", label: "New blank document", group: "File", keys: ["Ctrl+N"], always: true, run: () => adopt(call<DocState>("doc.new", { width: 595.28, height: 841.89 })) },
-  dialog("file.merge", "Combine files…", { kind: "merge" }, "File", { always: true, words: "merge join binder" }),
+  dialog("file.merge", "Merge PDFs and Files…", { kind: "merge" }, "File", { always: true, words: "combine join binder" }),
   dialog("file.batch", "Batch actions…", { kind: "batch" }, "File", { always: true, words: "many several files folder process convert watermark automate wizard" }),
   { id: "file.save", label: "Save", group: "File", keys: ["Ctrl+S"], run: () => save() },
   { id: "file.save_as", label: "Save as…", group: "File", keys: ["Ctrl+Shift+S"], run: () => save(get().active, true) },

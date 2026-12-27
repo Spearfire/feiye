@@ -3,7 +3,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { Choice, IconButton } from "@/components/parts"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable"
 import { boundsOf } from "@/lib/geometry"
-import { activeTab, get, patchTab, patchView, set, swapPanes, useStore, useTab, type Tab, type Tool, type View } from "@/lib/store"
+import { activeTab, get, patchTab, patchView, set, swapPanes, useStore, useTab, type Tab, type View } from "@/lib/store"
 import { useRatio, useSnapped, watchSize } from "@/lib/pixels"
 import type { Rect } from "@/lib/types"
 import { clamp, cn } from "@/lib/utils"
@@ -13,10 +13,6 @@ import { PageMenu } from "./page-menu"
 import { PageView } from "./page-view"
 import { lookOf } from "./picture"
 import { LATER, requestRender, type Ticket } from "./render-queue"
-
-const CROSS: Tool[] = ["hand", "select", "edit-content", "eraser"]
-const cursorFor = (tool: Tool) =>
-  tool === "hand" ? "cursor-grab active:cursor-grabbing" : tool === "zoom" ? "cursor-zoom-in" : CROSS.includes(tool) ? "" : "cursor-crosshair"
 
 /** A point on a page that should stay put when the layout changes. */
 interface Anchor {
@@ -348,7 +344,7 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
       role="document"
       aria-label={tab.doc.name}
       data-testid="viewer"
-      className={cn("bg-desk relative size-full overflow-auto outline-none", cursorFor(tool), paper !== "normal" && `paper-${paper}`)}
+      className={cn("bg-desk relative size-full overflow-auto outline-none", tool === "hand" && "cursor-grab active:cursor-grabbing", paper !== "normal" && `paper-${paper}`)}
       style={{ scrollBehavior: "auto", overflowAnchor: "none", scrollbarGutter: "stable both-edges" }}
       onScroll={onScroll}
       onPointerDown={onPointerDown}

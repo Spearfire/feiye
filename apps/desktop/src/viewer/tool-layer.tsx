@@ -48,6 +48,7 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
   useEffect(() => {
     // Picking another tool drops what was being drawn.
     mode.current = null
+    layer.current?.removeAttribute("data-away")
     setDraft([])
     setHover(null)
   }, [tool])
@@ -183,6 +184,8 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
       extend(e.clientX, e.clientY)
       return pull(e.clientX, e.clientY)
     }
+    // Nothing is drawn out there, so the pointer does not promise it either.
+    layer.current!.toggleAttribute("data-away", p[0] < 0 || p[1] < 0 || p[0] > t.width || p[1] > t.height)
     if (mode.current === "ink" || mode.current === "erase") {
       const more = e.nativeEvent.getCoalescedEvents?.().map(at) ?? []
       return setDraft((d) => [...d, ...(more.length ? more : [p]).map(inside)])
@@ -194,6 +197,7 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
   const up = async () => {
     const m = mode.current
     mode.current = null
+    layer.current?.removeAttribute("data-away")
     clearInterval(pulling.current)
     if (!m) return
     const d = draft
@@ -363,7 +367,7 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
       ref={layer}
       data-testid="tool-layer"
       data-tool={tool}
-      className="absolute inset-0 touch-none"
+      className="absolute inset-0 touch-none data-away:cursor-default!"
       style={{ cursor: selecting ? "text" : tool === "eraser" ? "none" : undefined }}
       onPointerDown={down}
       onPointerMove={move}
@@ -371,6 +375,7 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
       onPointerLeave={() => setHover(null)}
       onPointerCancel={() => {
         mode.current = null
+        layer.current?.removeAttribute("data-away")
         clearInterval(pulling.current)
         setDraft([])
       }}

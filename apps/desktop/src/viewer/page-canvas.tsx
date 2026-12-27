@@ -49,6 +49,24 @@ export const PageCanvas = memo(function PageCanvas({ doc, revision, page, turns,
 
   const asked = useRef<Ticket | null>(null)
   const rank = useRef(priority)
+  const now = useRef({ rot: t.rot, revision, turns, w, h })
+  now.current = { rot: t.rot, revision, turns, w, h }
+  /** How the page lay when the picture on the canvas was drawn. */
+  const lies = useRef(now.current)
+  /** Until the new picture arrives, the old one turns with the page instead of being stretched to its new shape. */
+  const align = () => {
+    const { rot, w, h } = now.current
+    const by = (rot - lies.current.rot + 360) % 360
+    const [cw, ch] = by % 180 ? [h, w] : [w, h]
+    Object.assign(canvas.current!.style, by
+      ? { width: `${cw}px`, height: `${ch}px`, left: `${(w - cw) / 2}px`, top: `${(h - ch) / 2}px`, transform: `rotate(${by}deg)` }
+      : { width: "", height: "", left: "", top: "", transform: "" })
+  }
+  useLayoutEffect(() => {
+    // Exact boxes describe the same picture better; nothing was turned.
+    if (lies.current.revision === revision && lies.current.turns === turns) lies.current = now.current
+    align()
+  }, [t.rot, revision, turns, w, h])
   /** Puts up a picture that was held back because its page is out of sight. */
   const late = useRef<(() => void) | null>(null)
   useLayoutEffect(() => {
@@ -60,7 +78,11 @@ export const PageCanvas = memo(function PageCanvas({ doc, revision, page, turns,
   useLayoutEffect(() => {
     const args = { doc, page, scale, turns, annotations, ...(whole && { tile: whole }) }
     const show = (b: ArrayBuffer) => {
-      if (canvas.current) paint(b, canvas.current)
+      if (canvas.current) {
+        paint(b, canvas.current)
+        lies.current = now.current
+        align()
+      }
       drawn.current = true
       setFailed(false)
     }
@@ -89,7 +111,7 @@ export const PageCanvas = memo(function PageCanvas({ doc, revision, page, turns,
         else setFailed(!drawn.current)
       })
     }
-    // Until then the previous picture is stretched.
+    // Until then the previous picture is scaled.
     const timer = wait ? setTimeout(draw, wait) : void draw()
     return () => {
       live = false
@@ -131,9 +153,9 @@ export const PageCanvas = memo(function PageCanvas({ doc, revision, page, turns,
     }
   }, [doc, revision, page, full, turns, annotations, wantTile, l, tp, r, b, dpr])
   useEffect(() => {
-    // A tile from another zoom level would sit in the wrong place.
+    // A tile from another zoom level or another way up would sit in the wrong place.
     if (tile.current) tile.current.style.display = "none"
-  }, [full, revision])
+  }, [full, revision, turns])
 
   return (
     <>
