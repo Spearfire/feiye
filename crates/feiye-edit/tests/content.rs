@@ -89,7 +89,7 @@ fn editing_text_leaves_the_rest_of_the_page_alone() {
 
 #[test]
 fn a_subset_font_is_only_used_for_characters_it_has() {
-    feiye_content::set_font_dirs(vec!["/usr/share/fonts".into()]);
+    feiye_content::set_font_dirs(vec!["/usr/share/fonts".into(), "C:/Windows/Fonts".into()]);
     // Canvas embeds a subset holding exactly these letters.
     let mut w = feiye_edit::newdoc::blank(400.0, 200.0, 1).unwrap();
     edit(&mut w, |tx| {

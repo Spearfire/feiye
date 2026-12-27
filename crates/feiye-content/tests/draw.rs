@@ -17,7 +17,7 @@ fn widths_and_wrapping() {
 
 #[test]
 fn draws_unicode_on_rotated_pages_and_reopens() {
-    set_font_dirs(vec!["/usr/share/fonts".into()]);
+    set_font_dirs(vec!["/usr/share/fonts".into(), "C:/Windows/Fonts".into()]);
     let mut w = WorkingDoc::open(fixture("rotated.pdf"), None).unwrap();
     w.edit("Draw", |tx| {
         for i in 0..4 {

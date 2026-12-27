@@ -37,36 +37,36 @@ pub fn effect(w: &mut WorkingDoc, engine: &Arc<Engine>, page: usize, rect: Rect,
         .intersect(&geometry.crop)
         .filter(|r| r.width() >= 1.0 && r.height() >= 1.0)
         .ok_or_else(|| Error::Invalid("The selected area is too small or outside the page.".into()))?;
-    let picture = match effect {
-        Effect::Blackout | Effect::Whiteout => None,
-        Effect::Blur | Effect::Pixelate => {
-            let strength = f64::from(strength.clamp(1, 100)) / 100.0;
-            let cell = CELLS.0 + (CELLS.1 - CELLS.0) * strength;
-            rect = whole_letters(engine, w, page, rect)?.intersect(&geometry.crop).unwrap_or(rect);
-            Some(scramble(engine, w, page, &geometry, &rect, cell, effect == Effect::Blur)?)
-        }
-    };
+    let pictured = matches!(effect, Effect::Blur | Effect::Pixelate);
+    if pictured {
+        rect = whole_letters(engine, w, page, rect)?.intersect(&geometry.crop).unwrap_or(rect);
+    }
+    let before = w.display_bytes();
     let label = match effect {
         Effect::Blur => "Blur area",
         Effect::Pixelate => "Pixelate area",
         Effect::Blackout => "Black out area",
         Effect::Whiteout => "White out area",
     };
-    destroy(w, engine, label, &Regions::from([(page, vec![rect])]), |tx| {
+    destroy(w, engine, label, &Regions::from([(page, vec![rect])]), effect != Effect::Blackout, |tx, gone| {
         let mut c = Canvas::new();
-        match picture {
-            None => {
-                c.fill_color(if effect == Effect::Blackout { Color::BLACK } else { Color::WHITE }).rect(&rect).paint(Paint::Fill);
-            }
-            Some(p) => {
-                let d = dictionary! {
-                    "Type" => "XObject", "Subtype" => "Image", "Width" => p.width() as i64, "Height" => p.height() as i64,
-                    "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8 };
-                let mut s = Stream::new(d, p.into_raw());
-                let _ = s.compress();
-                let image = tx.add(s);
-                c.image(image, &rect);
-            }
+        if !pictured {
+            c.fill_color(if effect == Effect::Blackout { Color::BLACK } else { Color::WHITE }).rect(&rect).paint(Paint::Fill);
+        } else {
+            // An earlier effect that went completely was a little larger than this one.
+            let near = rect.inflate(CELLS.1);
+            let rect = gone.iter().filter(|g| near.union(g) == near).fold(rect, |all, g| all.union(g));
+            let rect = rect.intersect(&geometry.crop).unwrap_or(rect);
+            let strength = f64::from(strength.clamp(1, 100)) / 100.0;
+            let cell = CELLS.0 + (CELLS.1 - CELLS.0) * strength;
+            let p = scramble(engine, before, page, &geometry, &rect, cell, effect == Effect::Blur)?;
+            let d = dictionary! {
+                "Type" => "XObject", "Subtype" => "Image", "Width" => p.width() as i64, "Height" => p.height() as i64,
+                "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8 };
+            let mut s = Stream::new(d, p.into_raw());
+            let _ = s.compress();
+            let image = tx.add(s);
+            c.image(image, &rect);
         }
         append_to_page(tx, id, c, Layer::Over).map(|_| ())
     })
@@ -96,7 +96,7 @@ fn whole_letters(engine: &Arc<Engine>, w: &WorkingDoc, page: usize, rect: Rect) 
 /// The region as it looks now, reduced to noisy cells of `cell` points.
 fn scramble(
     engine: &Arc<Engine>,
-    w: &WorkingDoc,
+    before: Arc<Vec<u8>>,
     page: usize,
     geometry: &feiye_core::PageGeometry,
     rect: &Rect,
@@ -114,7 +114,7 @@ fn scramble(
         height: px(rect.height()).max(1) as u32,
     };
     let options = RenderOptions { scale, quarter_turns: turns, tile: Some(tile), ..Default::default() };
-    let b = engine.open(w.display_bytes(), None)?.render(page, &options)?;
+    let b = engine.open(before, None)?.render(page, &options)?;
     let rgb: Vec<u8> = b.data.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
     let img = RgbImage::from_raw(b.width, b.height, rgb).ok_or_else(|| Error::Pdf("The area could not be drawn.".into()))?;
 

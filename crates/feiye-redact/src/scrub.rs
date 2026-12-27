@@ -8,7 +8,7 @@ mod paths;
 mod show;
 
 use crate::fonts::{FontInfo, MAX_STREAM};
-use crate::images;
+use crate::images::{self, Erased};
 use crate::lexer::{Lexer, Op};
 use paths::Path;
 use show::{Line, TextState};
@@ -33,6 +33,8 @@ pub struct Scrubber<'d> {
     pub regions: Vec<Rect>,
     /// Second attempt: any contact removes the whole string.
     pub strict: bool,
+    /// Give erased pixels the colours around them. Black would show through at the edge of a lighter cover.
+    pub blend: bool,
     /// Originals of everything that was replaced or dropped.
     pub retired: HashSet<ObjectId>,
     /// Marked content that lost something: the form it is in, if any, and its id.
@@ -41,6 +43,8 @@ pub struct Scrubber<'d> {
     pub invisible: bool,
     /// Remove everything on these layers, wherever it is.
     pub off: HashSet<ObjectId>,
+    /// Boxes of pictures that lost every pixel, although they reach beyond the regions.
+    pub gone: Vec<Rect>,
     /// Number of operators removed or replaced.
     pub removed: usize,
     fonts: HashMap<ObjectId, Rc<FontInfo>>,
@@ -146,10 +150,12 @@ impl<'d> Scrubber<'d> {
             engine,
             regions: vec![],
             strict: false,
+            blend: false,
             retired: HashSet::new(),
             marks: HashSet::new(),
             invisible: false,
             off: HashSet::new(),
+            gone: vec![],
             removed: 0,
             fonts: HashMap::new(),
             ops: 0,
@@ -455,9 +461,13 @@ impl<'d> Scrubber<'d> {
         if areas.iter().any(|a| a[0] <= 0.001 && a[1] <= 0.001 && a[2] >= 0.999 && a[3] >= 0.999) {
             return Outcome::Drop;
         }
-        match images::erase(self.doc, self.engine, s, &areas) {
-            Some(new) => Outcome::New(self.doc.add_object(new)),
-            None => Outcome::Drop,
+        match images::erase(self.doc, self.engine, s, &areas, self.blend) {
+            Erased::Rest(new) => Outcome::New(self.doc.add_object(new)),
+            Erased::Nothing => {
+                self.gone.push(shown);
+                Outcome::Drop
+            }
+            Erased::Unreadable => Outcome::Drop,
         }
     }
 

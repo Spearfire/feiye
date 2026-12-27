@@ -189,6 +189,8 @@ try {
 
   await test("Page Down turns pages at any zoom, Page Up lands at the foot", async () => {
     await page.keyboard.press("Control+Home")
+    // Windows glides to the top.
+    await settled()
     await command("single page")
     await page.keyboard.press("Control+2")
     await settled()

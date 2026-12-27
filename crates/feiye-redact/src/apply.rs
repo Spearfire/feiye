@@ -59,7 +59,7 @@ pub fn apply(w: &mut WorkingDoc, engine: &Arc<Engine>, color: Color) -> Result<A
     }
     let regions: Regions = marks.iter().map(|(p, m)| (*p, m.iter().map(|m| m.area).collect())).collect();
     let done = Applied { regions: regions.values().map(Vec::len).sum(), pages: regions.len() };
-    destroy(w, engine, "Apply redactions", &regions, |tx| {
+    destroy(w, engine, "Apply redactions", &regions, false, |tx, _| {
         for (page, marks) in &marks {
             let mut c = Canvas::new();
             for m in marks {
@@ -151,19 +151,25 @@ fn draw(c: &mut Canvas, m: &Marked) {
 }
 
 /// Removes everything inside the regions, checks that it is gone, lets `cover` draw on top,
-/// and only then replaces the document, as one step.
+/// and only then replaces the document, as one step. `cover` also gets the boxes of pictures
+/// that went altogether.
 pub(crate) fn destroy(
     w: &mut WorkingDoc,
     engine: &Arc<Engine>,
     label: &str,
     regions: &Regions,
-    cover: impl FnOnce(&mut Tx) -> Result<()>,
+    blend: bool,
+    cover: impl FnOnce(&mut Tx, &[Rect]) -> Result<()>,
 ) -> Result<()> {
     // Positions computed from damaged fonts can be off; the second attempt removes whole strings.
     for strict in [false, true] {
-        let draft = w.draft(|doc| remove(doc, engine, regions, strict))?;
+        let mut gone = vec![];
+        let draft = w.draft(|doc| {
+            gone = remove(doc, engine, regions, strict, blend)?;
+            Ok(())
+        })?;
         if remains::none(&draft.display_bytes(), engine, regions)? {
-            return w.adopt(label, draft, cover);
+            return w.adopt(label, draft, |tx| cover(tx, &gone));
         }
     }
     Err(Error::Unsupported(
@@ -171,9 +177,10 @@ pub(crate) fn destroy(
     ))
 }
 
-fn remove(doc: &mut Document, engine: &Arc<Engine>, regions: &Regions, strict: bool) -> Result<()> {
+fn remove(doc: &mut Document, engine: &Arc<Engine>, regions: &Regions, strict: bool, blend: bool) -> Result<Vec<Rect>> {
     let pages = st::pages(doc);
     let mut retired = HashSet::new();
+    let mut lost = vec![];
     for (index, areas) in regions {
         let page = *pages.get(*index).ok_or_else(|| Error::NotFound(format!("There is no page {}.", index + 1)))?;
         let contents = contents(doc, page)?;
@@ -189,9 +196,11 @@ fn remove(doc: &mut Document, engine: &Arc<Engine>, regions: &Regions, strict: b
         let mut s = Scrubber::new(doc, engine);
         s.regions = areas.clone();
         s.strict = strict;
+        s.blend = blend;
         let clean = s.stream(&contents, &res, Matrix::IDENTITY, 0, None)?;
         let (marks, gone) = (std::mem::take(&mut s.marks), std::mem::take(&mut s.retired));
         retired.extend(gone);
+        lost.append(&mut s.gone);
         if let Some(clean) = clean {
             retired.extend(old);
             let mut stream = Stream::new(Dictionary::new(), clean.content);
@@ -211,7 +220,7 @@ fn remove(doc: &mut Document, engine: &Arc<Engine>, regions: &Regions, strict: b
     // Rewriting breaks every signature. An empty field is honest, a broken signature alarming.
     remove_signatures(doc);
     forget(doc, &pages, retired);
-    Ok(())
+    Ok(lost)
 }
 
 pub(crate) fn contents(doc: &Document, page: ObjectId) -> Result<Vec<u8>> {

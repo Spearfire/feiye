@@ -12,7 +12,10 @@ fn root() -> PathBuf {
 
 pub fn engine() -> &'static Arc<Engine> {
     static E: OnceLock<Arc<Engine>> = OnceLock::new();
-    E.get_or_init(|| Engine::load(&root().join("vendor/pdfium/linux-x64/lib").join(feiye_render::library_name())).unwrap())
+    E.get_or_init(|| {
+        let dir = if cfg!(windows) { "win-x64/bin" } else { "linux-x64/lib" };
+        Engine::load(&root().join("vendor/pdfium").join(dir).join(feiye_render::library_name())).unwrap()
+    })
 }
 
 pub fn open(name: &str) -> WorkingDoc {

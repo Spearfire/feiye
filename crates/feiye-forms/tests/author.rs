@@ -6,7 +6,7 @@ use feiye_forms::*;
 
 /// Every kind and look on one page, shared by the picture test and the structure tests.
 fn gallery(page: usize) -> feiye_doc::WorkingDoc {
-    set_font_dirs(vec!["/usr/share/fonts".into()]);
+    set_font_dirs(vec!["/usr/share/fonts".into(), "C:/Windows/Fonts".into()]);
     let mut w = blank();
     let b = "#1d4ed8";
     let mut f = vec![
@@ -41,8 +41,12 @@ fn gallery(page: usize) -> feiye_doc::WorkingDoc {
 
 fn engine() -> std::sync::Arc<feiye_render::Engine> {
     static E: std::sync::OnceLock<std::sync::Arc<feiye_render::Engine>> = std::sync::OnceLock::new();
-    let so = concat!(env!("CARGO_MANIFEST_DIR"), "/../../vendor/pdfium/linux-x64/lib/libpdfium.so");
-    E.get_or_init(|| feiye_render::Engine::load(so.as_ref()).unwrap()).clone()
+    E.get_or_init(|| {
+        let dir = if cfg!(windows) { "win-x64/bin" } else { "linux-x64/lib" };
+        let vendor = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vendor/pdfium");
+        feiye_render::Engine::load(&vendor.join(dir).join(feiye_render::library_name())).unwrap()
+    })
+    .clone()
 }
 fn render(w: &feiye_doc::WorkingDoc, page: usize, scale: f64) -> feiye_render::Bitmap {
     let doc = engine().open(w.bytes(), None).unwrap();

@@ -237,7 +237,8 @@ mod tests {
             let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
             let dir = std::env::temp_dir().join(format!("feiye-security-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
-            let engine = root.join("vendor/pdfium/linux-x64/lib").join(feiye_render::library_name());
+            let sub = if cfg!(windows) { "win-x64/bin" } else { "linux-x64/lib" };
+            let engine = root.join("vendor/pdfium").join(sub).join(feiye_render::library_name());
             let app = App::new(Paths { engine, data: dir.clone() }, Box::new(|_, _| {})).unwrap();
             for f in ["form.pdf", "secret.pdf"] {
                 std::fs::copy(root.join("tests/fixtures").join(f), dir.join(f)).unwrap();

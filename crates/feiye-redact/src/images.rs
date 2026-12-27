@@ -19,14 +19,29 @@ const KEEP: [&[u8]; 12] = [
     b"Intent", b"OC", b"StructParent",
 ];
 
-/// Returns a copy with the areas erased, or `None` if that cannot be done reliably.
-/// The caller then drops the picture altogether.
-pub fn erase(doc: &mut Document, engine: &Arc<Engine>, src: &Stream, areas: &Areas) -> Option<Stream> {
-    let mut out = pixels(doc, engine, src, areas)?;
+/// What is left of a picture.
+pub enum Erased {
+    Rest(Stream),
+    /// The areas touch every pixel.
+    Nothing,
+    /// Erasing part of it is not possible reliably, so it has to go altogether.
+    Unreadable,
+}
+
+/// Copies a picture without what is in the areas. With `blend`, they take on the colours around them.
+pub fn erase(doc: &mut Document, engine: &Arc<Engine>, src: &Stream, areas: &Areas, blend: bool) -> Erased {
+    if size(doc, &src.dict).is_some_and(|(w, h)| areas.iter().any(|a| cells(a, w, h, block(doc, &src.dict)) == (0, 0, w, h))) {
+        return Erased::Nothing;
+    }
+    rest(doc, engine, src, areas, blend).map_or(Erased::Unreadable, Erased::Rest)
+}
+
+fn rest(doc: &mut Document, engine: &Arc<Engine>, src: &Stream, areas: &Areas, blend: bool) -> Option<Stream> {
+    let mut out = pixels(doc, engine, src, areas, blend)?;
     for key in ["SMask", "Mask"] {
         match st::get(doc, &src.dict, key).cloned() {
             Some(Object::Stream(m)) => {
-                let m = pixels(doc, engine, &m, areas)?;
+                let m = pixels(doc, engine, &m, areas, blend)?;
                 let id = doc.add_object(m);
                 out.dict.set(key, id);
             }
@@ -75,13 +90,36 @@ fn named(n: &[u8]) -> Option<usize> {
     })
 }
 
-fn pixels(doc: &Document, engine: &Arc<Engine>, src: &Stream, areas: &Areas) -> Option<Stream> {
+fn is_picture_filter(f: &[u8]) -> bool {
+    matches!(f, b"DCTDecode" | b"DCT" | b"JPXDecode" | b"JBIG2Decode" | b"CCITTFaxDecode" | b"CCF")
+}
+
+fn is_mask(doc: &Document, d: &Dictionary) -> bool {
+    st::get(doc, d, "ImageMask").and_then(|o| o.as_bool().ok()) == Some(true)
+}
+
+fn is_one_bit(doc: &Document, d: &Dictionary) -> bool {
+    is_mask(doc, d) || (st::int(doc, d, "BitsPerComponent") == Some(1) && components(doc, d) == Some(1))
+}
+
+/// Side of the blocks that are erased together. JPEG and its kin smear detail across up to 16 pixels.
+fn block(doc: &Document, d: &Dictionary) -> usize {
+    let last = match st::get(doc, d, "Filter") {
+        Some(Object::Array(a)) => a.last().map(|o| st::resolve(doc, o)),
+        o => o,
+    };
+    let lossy = last.and_then(|o| o.as_name().ok()).is_some_and(is_picture_filter) && !is_one_bit(doc, d);
+    if lossy { 16 } else { 1 }
+}
+
+fn pixels(doc: &Document, engine: &Arc<Engine>, src: &Stream, areas: &Areas, blend: bool) -> Option<Stream> {
     let (w, h) = size(doc, &src.dict)?;
+    let block = block(doc, &src.dict);
     let mut dict = Dictionary::new();
     for (k, v) in src.dict.iter().filter(|(k, _)| KEEP.contains(&k.as_slice())) {
         dict.set(k.clone(), v.clone());
     }
-    let mask = st::get(doc, &src.dict, "ImageMask").and_then(|o| o.as_bool().ok()) == Some(true);
+    let mask = is_mask(doc, &src.dict);
     // Stencils paint where the sample is 0 unless Decode says otherwise.
     let inverted = st::get(doc, &src.dict, "Decode").map(|o| st::numbers(doc, o)).and_then(|d| d.first().copied()) == Some(1.0);
     let blank = if mask && !inverted { 0xFF } else { 0 };
@@ -92,8 +130,7 @@ fn pixels(doc: &Document, engine: &Arc<Engine>, src: &Stream, areas: &Areas) -> 
         Some(Object::Array(a)) => a.iter().map(|o| st::resolve(doc, o).as_name().map(<[u8]>::to_vec).ok()).collect::<Option<_>>()?,
         Some(_) => return None,
     };
-    let picture = |f: &Vec<u8>| matches!(f.as_slice(), b"DCTDecode" | b"DCT" | b"JPXDecode" | b"JBIG2Decode" | b"CCITTFaxDecode" | b"CCF");
-    match filters.iter().position(picture) {
+    match filters.iter().position(|f| is_picture_filter(f)) {
         None => {
             let bits = if mask { 1 } else { st::int(doc, &src.dict, "BitsPerComponent")? as usize };
             if !matches!(bits, 1 | 2 | 4 | 8 | 16) {
@@ -103,12 +140,7 @@ fn pixels(doc: &Document, engine: &Arc<Engine>, src: &Stream, areas: &Areas) -> 
             let row = (w * bpp).div_ceil(8);
             let mut data = unpack(doc, src, &filters)?;
             data.resize(row.checked_mul(h).filter(|n| *n <= MAX_STREAM)?, blank);
-            for a in areas {
-                let (x0, y0, x1, y1) = cells(a, w, h, 1);
-                for y in y0..y1 {
-                    fill_bits(&mut data[y * row..(y + 1) * row], x0 * bpp, x1 * bpp, blank);
-                }
-            }
+            Samples { data: &mut data, w, h, row, bpp }.wipe(areas, block, blank, blend);
             dict.set("Raw", true);
             Some(packed(dict, data))
         }
@@ -125,13 +157,7 @@ fn pixels(doc: &Document, engine: &Arc<Engine>, src: &Stream, areas: &Areas) -> 
                 image::DynamicImage::ImageLuma8(b) => (1, b.into_raw()),
                 other => (3, other.into_rgb8().into_raw()),
             };
-            for a in areas {
-                // JPEG smears detail across blocks of up to 16 pixels, so whole blocks go.
-                let (x0, y0, x1, y1) = cells(a, w, h, 16);
-                for y in y0..y1 {
-                    data[(y * w + x0) * n..(y * w + x1) * n].fill(0);
-                }
-            }
+            Samples { data: &mut data, w, h, row: w * n, bpp: 8 * n }.wipe(areas, block, 0, blend);
             if original != Some(n) {
                 dict.set("ColorSpace", if n == 1 { "DeviceGray" } else { "DeviceRGB" });
                 dict.remove(b"Decode");
@@ -147,13 +173,8 @@ fn pixels(doc: &Document, engine: &Arc<Engine>, src: &Stream, areas: &Areas) -> 
         }
         Some(_) => {
             let mut data = draw(doc, engine, src, w, h)?;
-            let one_bit = mask || (st::int(doc, &src.dict, "BitsPerComponent") == Some(1) && components(doc, &src.dict) == Some(1));
-            for a in areas {
-                let (x0, y0, x1, y1) = cells(a, w, h, if one_bit { 1 } else { 16 });
-                for y in y0..y1 {
-                    data[(y * w + x0) * 3..(y * w + x1) * 3].fill(if mask { 255 } else { 0 });
-                }
-            }
+            let one_bit = is_one_bit(doc, &src.dict);
+            Samples { data: &mut data, w, h, row: w * 3, bpp: 24 }.wipe(areas, block, if mask { 255 } else { 0 }, blend);
             dict.remove(b"Decode");
             if one_bit {
                 let row = w.div_ceil(8);
@@ -201,6 +222,73 @@ fn cells(a: &[f64; 4], w: usize, h: usize, block: usize) -> (usize, usize, usize
     let high = |v: f64, n: usize| ((v.clamp(0.0, 1.0) * n as f64).ceil() as usize).div_ceil(block).saturating_mul(block).min(n);
     let (x0, y0) = (low(a[0], w), low(a[1], h));
     (x0, y0, high(a[2], w).max(x0), high(a[3], h).max(y0))
+}
+
+/// Rows of pixels, each row starting on a whole byte.
+struct Samples<'a> {
+    data: &'a mut [u8],
+    w: usize,
+    h: usize,
+    /// Bytes per row and bits per pixel.
+    row: usize,
+    bpp: usize,
+}
+
+impl Samples<'_> {
+    /// Erases the areas in whole blocks. What that takes beyond an area stays in sight, so it is
+    /// painted over with the nearest pixels that were not erased. With `blend`, so is the rest.
+    fn wipe(&mut self, areas: &Areas, block: usize, blank: u8, blend: bool) {
+        for a in areas {
+            let (x0, y0, x1, y1) = cells(a, self.w, self.h, block);
+            for y in y0..y1 {
+                fill_bits(&mut self.data[y * self.row..(y + 1) * self.row], x0 * self.bpp, x1 * self.bpp, blank);
+            }
+        }
+        for a in areas {
+            self.mend(a, cells(a, self.w, self.h, block), blend);
+        }
+    }
+
+    fn mend(&mut self, a: &[f64; 4], (x0, y0, x1, y1): (usize, usize, usize, usize), blend: bool) {
+        // Pixels wholly inside the area are covered. The hundredth absorbs rounding.
+        let first = |v: f64, n: usize| (v.clamp(0.0, 1.0) * n as f64 - 0.01).ceil() as usize;
+        let end = |v: f64, n: usize| (v.clamp(0.0, 1.0) * n as f64 + 0.01).floor() as usize;
+        let (left, top, right, bottom) = (first(a[0], self.w), first(a[1], self.h), end(a[2], self.w), end(a[3], self.h));
+        for y in y0..y1 {
+            let mut x = x0;
+            while x < x1 {
+                if !blend && (top..bottom).contains(&y) && (left..right).contains(&x) {
+                    x = right;
+                    continue;
+                }
+                let around = [
+                    (x0 > 0).then(|| (x - x0, x0 - 1, y)),
+                    (x1 < self.w).then(|| (x1 - 1 - x, x1, y)),
+                    (y0 > 0).then(|| (y - y0, x, y0 - 1)),
+                    (y1 < self.h).then(|| (y1 - 1 - y, x, y1)),
+                ];
+                if let Some((_, from_x, from_y)) = around.into_iter().flatten().min() {
+                    self.copy((from_x, from_y), (x, y));
+                }
+                x += 1;
+            }
+        }
+    }
+
+    fn copy(&mut self, from: (usize, usize), to: (usize, usize)) {
+        let bit = |(x, y): (usize, usize)| y * self.row * 8 + x * self.bpp;
+        let (from, to) = (bit(from), bit(to));
+        if self.bpp % 8 == 0 {
+            self.data.copy_within(from / 8..(from + self.bpp) / 8, to / 8);
+            return;
+        }
+        for i in 0..self.bpp {
+            let on = self.data[(from + i) / 8] & (0x80 >> ((from + i) % 8)) != 0;
+            let mask = 0x80 >> ((to + i) % 8);
+            let byte = &mut self.data[(to + i) / 8];
+            *byte = if on { *byte | mask } else { *byte & !mask };
+        }
+    }
 }
 
 fn fill_bits(row: &mut [u8], from: usize, to: usize, value: u8) {

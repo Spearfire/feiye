@@ -295,3 +295,65 @@ fn nothing_marked_is_an_error_and_changes_nothing() {
     assert!(apply(&mut w, engine(), Color::BLACK).is_err());
     assert_eq!(before, w.bytes());
 }
+
+/// Edges fall between the pixels of the screen at most zooms, so one is not enough.
+const ZOOMS: [f64; 5] = [0.67, 0.893, 1.0, 1.333, 2.1];
+
+/// Darkest value on the page.
+fn darkest(w: &WorkingDoc) -> u8 {
+    let v = view(w);
+    let at = |scale| v.render(0, &feiye_render::RenderOptions { scale, ..Default::default() }).unwrap();
+    ZOOMS.iter().flat_map(|z| at(*z).data.chunks_exact(4).flat_map(|p| p[..3].to_vec()).min()).min().unwrap()
+}
+
+/// The first picture reaches to the end of the letters it replaces, so the next one is smaller.
+#[test]
+fn effects_on_one_spot_leave_no_dark_frame() {
+    for e in [Effect::Blur, Effect::Pixelate] {
+        // The edge falls on another part of a pixel each time.
+        for shift in 0..8 {
+            let mut w = page("0.6 g BT /F 40 Tf 60 140 Td (Hidden) Tj ET", |_| Dictionary::new());
+            let area = Rect::new(75.3, 145.2, 170.7 - f64::from(shift) * 0.43, 160.4 - f64::from(shift) * 0.29);
+            for i in 0..4 {
+                effect(&mut w, engine(), 0, area, e, 50).unwrap();
+                dump(&format!("again-{e:?}-{shift}-{i}.pdf"), &w);
+                assert!(darkest(&w) > 120, "{e:?} number {}, shift {shift}: {}", i + 1, darkest(&w));
+            }
+        }
+    }
+}
+
+/// Pixels are erased whole, JPEG even in blocks. What that takes beyond the area must not show.
+#[test]
+fn nothing_dark_around_an_area_on_a_picture() {
+    let areas = (0..8).map(|i| f64::from(i) * 0.93).map(|d| Rect::new(103.3 + d, 97.1 + d, 181.8 + d, 170.6 + d));
+    for (area, (kind, side)) in areas.flat_map(|a| [("jpeg", 200), ("flate", 200), ("flate", 25)].map(|k| (a, k))) {
+        for e in [Effect::Blur, Effect::Pixelate, Effect::Whiteout, Effect::Blackout] {
+            let grey = vec![200u8; side * side * 3];
+            let mut w = page("q 200 0 0 200 50 50 cm /I Do Q", |d| {
+                let base = dictionary! { "Type" => "XObject", "Subtype" => "Image", "Width" => side as i64, "Height" => side as i64, "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8 };
+                let mut s = Stream::new(base, grey.clone());
+                if kind == "jpeg" {
+                    let mut out = vec![];
+                    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 95).encode(&grey, side as u32, side as u32, image::ExtendedColorType::Rgb8).unwrap();
+                    s.dict.set("Filter", "DCTDecode");
+                    s.set_content(out);
+                }
+                let id = d.add_object(s);
+                dictionary! { "XObject" => dictionary! { "I" => id } }
+            });
+            effect(&mut w, engine(), 0, area, e, 50).unwrap();
+            dump(&format!("edge-{kind}-{side}-{e:?}.pdf"), &w);
+            for scale in ZOOMS {
+                let b = view(&w).render(0, &feiye_render::RenderOptions { scale, ..Default::default() }).unwrap();
+                for (i, p) in b.data.chunks_exact(4).enumerate() {
+                    let (x, y) = ((i % b.width as usize) as f64 / scale, 300.0 - (i / b.width as usize) as f64 / scale);
+                    // Only black itself may be dark, up to the pixel its edge falls in.
+                    let edge = 1.0 / scale + 0.5;
+                    let black = e == Effect::Blackout && x > area.x0 - edge && x < area.x1 + edge && y > area.y0 - edge && y < area.y1 + edge;
+                    assert!(black || p[0] > 150, "{kind} {side} {e:?} {area:?} at zoom {scale}: {} at {x:.1}, {y:.1}", p[0]);
+                }
+            }
+        }
+    }
+}

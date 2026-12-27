@@ -262,11 +262,11 @@ export function SignDialog({ tab, page, rect, field, certify }: { tab: Tab; page
             {list.map((i) => (
               <FieldLabel key={i.id}>
                 <Field orientation="horizontal" data-disabled={i.expired}>
-                  <FieldContent>
+                  <FieldContent className="gap-1">
                     <FieldTitle>{i.name}</FieldTitle>
                     <FieldDescription>{i.expired ? "Expired" : `Issued by ${i.issuer}, valid until ${formatDate(i.expires)}`}</FieldDescription>
                   </FieldContent>
-                  <RadioGroupItem value={i.id} aria-label={i.name} disabled={i.expired} />
+                  <RadioGroupItem value={i.id} aria-label={i.name} disabled={i.expired} className="mt-0!" />
                 </Field>
               </FieldLabel>
             ))}
