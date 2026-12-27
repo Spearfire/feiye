@@ -171,9 +171,16 @@
     user-select: text;
   }
   button:not(:disabled),
-  [role="button"]:not(:disabled) {
-    cursor: default;
+  [role="button"]:not(:disabled),
+  label:has(input, [role="checkbox"], [role="radio"]),
+  :is([role="checkbox"], [role="radio"]):not(:disabled) ~ label {
+    cursor: pointer;
   }
+}
+
+/* Menus and lists ask for the arrow themselves. */
+:is([role^="menuitem"], [role="option"]) {
+  cursor: pointer;
 }
 
 /*
