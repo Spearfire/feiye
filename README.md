@@ -1,6 +1,6 @@
 # Feiye 扉页
 
-*Say it "fay-yeh". 扉页 (fēiyè) is Chinese for the title page of a book. 飞页, "flying page", would sound exactly the same.*
+*Pronounced "faye". 扉页 (fēiyè) is Chinese for the title page of a book. 飞页, "flying page"*
 
 A fast PDF viewer and editor for Windows, written in Rust. It covers what most people use Adobe Acrobat for, without accounts, AI features, tracking or background services.
 
