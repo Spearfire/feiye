@@ -13,26 +13,15 @@ pub const DATA: Oid = Oid::new_unwrap("1.2.840.113549.1.7.1");
 const SIGNED_DATA: Oid = Oid::new_unwrap("1.2.840.113549.1.7.2");
 const CONTENT_TYPE: Oid = Oid::new_unwrap("1.2.840.113549.1.9.3");
 const MESSAGE_DIGEST: Oid = Oid::new_unwrap("1.2.840.113549.1.9.4");
-const SIGNING_TIME: Oid = Oid::new_unwrap("1.2.840.113549.1.9.5");
 const SIGNING_CERT: Oid = Oid::new_unwrap("1.2.840.113549.1.9.16.2.12");
 const SIGNING_CERT_V2: Oid = Oid::new_unwrap("1.2.840.113549.1.9.16.2.47");
 const TIMESTAMP_TOKEN: Oid = Oid::new_unwrap("1.2.840.113549.1.9.16.2.14");
-
-/// How the signature describes itself (`/SubFilter`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Format {
-    /// `ETSI.CAdES.detached`, the PAdES baseline.
-    #[default]
-    Cades,
-    /// `adbe.pkcs7.detached`, for readers that predate PAdES.
-    Pkcs7,
-}
 
 /// Fetches an RFC 3161 token for a signature value.
 pub type Stamp<'a> = &'a dyn Fn(&[u8]) -> Result<Vec<u8>>;
 
 /// Signs a content digest (made with the key's own [`KeyKind::hash`]).
-pub fn sign(signer: &dyn Signer, digest: &[u8], format: Format, stamp: Option<Stamp>) -> Result<Vec<u8>> {
+pub fn sign(signer: &dyn Signer, digest: &[u8], stamp: Option<Stamp>) -> Result<Vec<u8>> {
     let cert = signer.certificate();
     let kind = KeyKind::of(cert)
         .ok_or_else(|| Error::Unsupported("Feiye can sign with RSA, P-256 and P-384 keys only.".into()))?;
@@ -42,19 +31,15 @@ pub fn sign(signer: &dyn Signer, digest: &[u8], format: Format, stamp: Option<St
     let attribute = |o: &Oid, v: &[u8]| tlv(SEQUENCE, &[&asn1::oid(o), &tlv(SET, &[v])]);
     // ESSCertIDv2; SHA-256 is its default algorithm and therefore left out.
     let cert_id = tlv(SEQUENCE, &[&tlv(SEQUENCE, &[&tlv(SEQUENCE, &[&tlv(OCTETS, &[&Hash::Sha256.digest(&[&der])])])])]);
-    let mut attributes = vec![
+    // PAdES leaves the signing time out; the claimed one is in the PDF dictionary.
+    let attributes = vec![
         attribute(&CONTENT_TYPE, &asn1::oid(&DATA)),
         attribute(&MESSAGE_DIGEST, &tlv(OCTETS, &[digest])),
         attribute(&SIGNING_CERT_V2, &cert_id),
     ];
-    if format == Format::Pkcs7 {
-        // PAdES forbids this attribute; the claimed time is in the PDF dictionary instead.
-        let now = chrono::Utc::now().format("%y%m%d%H%M%SZ").to_string();
-        attributes.push(attribute(&SIGNING_TIME, &tlv(0x17, &[now.as_bytes()])));
-    }
     let to_sign = set(SET, attributes.clone());
     let signature = signer.sign_digest(&hash.digest(&[&to_sign]))?;
-    if !keys::verify(cert, if kind == KeyKind::Rsa { keys::Padding::Pkcs1 } else { keys::Padding::Ecdsa }, hash, &hash.digest(&[&to_sign]), &signature)? {
+    if !keys::verify(cert, kind.padding(), hash, &hash.digest(&[&to_sign]), &signature)? {
         return Err(Error::Signature("The key does not belong to this certificate.".into()));
     }
     let unsigned = match stamp {

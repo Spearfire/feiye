@@ -31,8 +31,5 @@ rc2 = "0.9"
 # Only used to fetch RFC 3161 timestamps the user asked for.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 
-[dev-dependencies]
-x509-cert = "0.3"
-
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Security_Cryptography", "Win32_Foundation", "Win32_System_Time"] }

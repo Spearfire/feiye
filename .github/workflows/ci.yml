@@ -25,14 +25,28 @@ jobs:
       - run: npm run build
         working-directory: apps/desktop
       - run: cargo test --workspace --no-fail-fast
+      # One step each, so that the list on GitHub names what failed. The suites run even after another one did.
       - if: runner.os == 'Linux'
-        run: |
-          cargo build -p feiye-devserver
-          npx --yes playwright@1.56 install --with-deps chromium
-          npm install --no-save playwright@1.56
-          npm run test:align
-          npm run test:ui
-          npm run test:editing
-          npm run test:tools
-          npm run test:workflows
+        run: cargo build -p feiye-devserver
+      - if: runner.os == 'Linux'
+        run: npx playwright install --with-deps chromium
+        id: browser
+        working-directory: apps/desktop
+      - if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: npm run test:align
+        working-directory: apps/desktop
+      - if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: npm run test:ui
+        working-directory: apps/desktop
+      - if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: npm run test:editing
+        working-directory: apps/desktop
+      - if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: npm run test:features
+        working-directory: apps/desktop
+      - if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: npm run test:regressions
+        working-directory: apps/desktop
+      - if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: npm run test:workflows
         working-directory: apps/desktop

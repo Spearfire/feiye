@@ -1,4 +1,4 @@
-/** Everything there is to choose about password protection. Used by "Protect" and by PDF export. */
+/** Everything there is to choose about password protection. Used by Password protection, PDF export and batches. */
 import { Eye, EyeOff, WandSparkles } from "lucide-react"
 import { useState } from "react"
 import { Check, Choice, Row } from "@/components/parts"
@@ -83,7 +83,7 @@ export function useProtection() {
     </>
   )
   return {
-    ui, ok, algorithm,
+    ui, ok,
     /** Starts from what a document already has. */
     load(p: Permissions, limited: boolean, opens: boolean) {
       setHad(opens)

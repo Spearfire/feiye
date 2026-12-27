@@ -121,7 +121,7 @@ fn gray_and_light_pdfs_keep_their_text() {
         let out = d.open(&name);
         assert!(d.text(out, 0).contains("Black words"));
         let p = d.picture(out, 0);
-        if let Ok(keep) = std::env::var("KEEP") {
+        if let Ok(keep) = std::env::var("FEIYE_KEEP") {
             std::fs::copy(d.path(&name), Path::new(&keep).join(&name)).unwrap();
         }
         let gray = extra.get("color").is_some();
@@ -211,7 +211,7 @@ fn tags_describe_the_page_without_changing_it() {
             }
             Ok(())
         }).unwrap();
-        if let Ok(keep) = std::env::var("KEEP") {
+        if let Ok(keep) = std::env::var("FEIYE_KEEP") {
             d.call("doc.save", json!({ "doc": doc, "path": Path::new(&keep).join(format!("tagged-{file}")) }));
         }
         d.call("access.tag", json!({ "doc": doc, "language": "en", "replace": true }));

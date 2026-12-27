@@ -6,7 +6,7 @@
 
 use crate::files::{self, Outputs};
 use crate::parallel::{self, ordered};
-use crate::write::{self, Header, Pixels};
+use crate::encode::{self, Header, Pixels};
 use crate::Progress;
 use serde::Deserialize;
 use feiye_core::{Error, Result};
@@ -106,8 +106,8 @@ impl<'a> Raster<'a> {
         let bmp = self.doc.render(self.page, &RenderOptions { tile: Some(tile), ..self.options.clone() })?;
         Ok(match self.header.pixels {
             Pixels::Rgba => bmp.data,
-            Pixels::Rgb => write::rgba_to_rgb(bmp.data),
-            Pixels::Gray | Pixels::Mono => write::rgba_to_gray(bmp.data),
+            Pixels::Rgb => encode::rgba_to_rgb(bmp.data),
+            Pixels::Gray | Pixels::Mono => encode::rgba_to_gray(bmp.data),
         })
     }
     /// All rows in the final pixel format.
@@ -116,7 +116,7 @@ impl<'a> Raster<'a> {
         if self.header.pixels != Pixels::Mono {
             return Box::new(plain);
         }
-        let mut dither = write::Dither::new(self.header.width);
+        let mut dither = encode::Dither::new(self.header.width);
         Box::new(plain.map(move |b| Ok(dither.pack(&b?))))
     }
 }
@@ -195,7 +195,7 @@ fn check_format(f: ImageFormat, r: &Raster) -> Result<()> {
         ImageFormat::Webp if w.max(h) > 16_383 || total > MAX_WHOLE => {
             Err(too_big(r.page, "WebP stops at 16,383 pixels per side; use PNG or TIFF, or a lower resolution."))
         }
-        ImageFormat::Bmp if write::bmp_size(&r.header) > u32::MAX as u64 => {
+        ImageFormat::Bmp if encode::bmp_size(&r.header) > u32::MAX as u64 => {
             Err(too_big(r.page, "BMP files stop at 4 GB; use PNG or TIFF, or a lower resolution."))
         }
         _ => Ok(()),
@@ -206,14 +206,14 @@ fn encode(r: &Raster, file: std::fs::File, o: &ImageExport) -> Result<()> {
     let mut w = BufWriter::with_capacity(1 << 18, file);
     let h = &r.header;
     match o.format {
-        ImageFormat::Png => write::png(&mut w, h, r.rows()),
-        ImageFormat::Jpg => write::jpeg(&mut w, h, o.quality, r.rows()),
-        ImageFormat::Bmp => write::bmp(&mut w, h, r.rows()),
-        ImageFormat::Webp => write::webp(&mut w, h, r.rows()),
+        ImageFormat::Png => encode::png(&mut w, h, r.rows()),
+        ImageFormat::Jpg => encode::jpeg(&mut w, h, o.quality, r.rows()),
+        ImageFormat::Bmp => encode::bmp(&mut w, h, r.rows()),
+        ImageFormat::Webp => encode::webp(&mut w, h, r.rows()),
         ImageFormat::Tiff => {
-            let mut t = write::Tiff::new(&mut w)?;
-            let strips = r.rows().map(|b| write::tiff_strip(h, b?)).collect::<Result<Vec<_>>>()?;
-            t.page(h, r.band_rows(), strips)
+            let mut t = encode::Tiff::new(&mut w)?;
+            let strips = r.rows().map(|b| t.strip(&encode::tiff_strip(h, b?)?)).collect::<Result<Vec<_>>>()?;
+            t.directory(h, r.band_rows(), &strips)
         }
     }?;
     Ok(std::io::Write::flush(&mut w)?)
@@ -233,7 +233,7 @@ fn multipage_tiff(
     let mut outputs = Outputs::default();
     outputs.add(path);
     let mut w = BufWriter::with_capacity(1 << 18, file);
-    let mut tiff = write::Tiff::new(&mut w)?;
+    let mut tiff = encode::Tiff::new(&mut w)?;
 
     let jobs: Vec<(usize, usize)> =
         rasters.iter().enumerate().flat_map(|(p, r)| (0..r.bands()).map(move |b| (p, b))).collect();
@@ -249,7 +249,7 @@ fn multipage_tiff(
             if r.header.pixels == Pixels::Mono {
                 Ok(rows)
             } else {
-                write::tiff_strip(&r.header, rows)
+                encode::tiff_strip(&r.header, rows)
             }
         },
         |i, mut data| {
@@ -257,9 +257,9 @@ fn multipage_tiff(
             let r = &rasters[p];
             if r.header.pixels == Pixels::Mono {
                 if band == 0 {
-                    dither = Some(write::Dither::new(r.header.width));
+                    dither = Some(encode::Dither::new(r.header.width));
                 }
-                data = write::tiff_strip(&r.header, dither.as_mut().map(|d| d.pack(&data)).unwrap_or_default())?;
+                data = encode::tiff_strip(&r.header, dither.as_mut().map(|d| d.pack(&data)).unwrap_or_default())?;
             }
             strips.push(tiff.strip(&data)?);
             if band + 1 == r.bands() {

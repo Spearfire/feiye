@@ -1,6 +1,6 @@
 //! Rich Text Format.
 
-use crate::docmodel::{Align, Block, Family, Model, Span};
+use crate::doc_model::{Align, Block, Family, Model, Span};
 use feiye_core::Color;
 use std::fmt::Write;
 

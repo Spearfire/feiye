@@ -1,6 +1,6 @@
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { Accessibility,
-  Replace, Scaling, Archive, Clock, FileImage, FileLock, FileText, Globe, LockOpen, Table, Baseline, Droplets, FileDown, FileStack, Hash, ImagePlus, Images, Link2, ListChecks, ListTree, Lock, MousePointerClick, PaintBucket, PanelTop, ScanText, Scissors, SquareCheck,
+import {
+  Accessibility, Replace, Scaling, Archive, Clock, FileImage, FileLock, FileText, Globe, LockOpen, Table, Baseline, Droplets, FileDown, FileStack, Hash, ImagePlus, Images, Link2, ListChecks, ListTree, Lock, MousePointerClick, PaintBucket, PanelTop, ScanText, Scissors, SquareCheck,
   CircleDot, SquareDashed, SquarePen, Shrink, Signature, Stamp, TextCursorInput, Type, FileOutput, FileInput, Eraser, EyeOff, Grid2x2, Crop, Trash2, Upload, Download, RotateCcw, FileSearch, PenLine, ShieldCheck, type LucideIcon,
 } from "lucide-react"
 import { useEffect, useState } from "react"
@@ -11,12 +11,12 @@ import { Button } from "@/components/ui/button"
 import { FieldDescription } from "@/components/ui/field"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { openDialog, runAction } from "@/lib/actions"
-import { attempt, change, confirm, IMAGES, setPrefs } from "@/lib/docs"
+import { attempt, change, confirm, IMAGES, runJob, setPrefs } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import { patchTab, set, useStore, type Tab } from "@/lib/store"
 import type { NewAnnot, Rect, SearchHit } from "@/lib/types"
 import { quadOf } from "@/lib/geometry"
-import { plural } from "@/lib/utils"
+import { plural, stem } from "@/lib/utils"
 import { imageAspect } from "@/tools/signatures"
 import { runCompare, useCompare } from "@/tools/compare"
 import { reveal } from "@/viewer/api"
@@ -98,7 +98,7 @@ export function PagesTools() {
 
 export function FormTools({ tab }: { tab: Tab }) {
   const highlight = useStore((s) => s.prefs.highlight_fields)
-  const base = tab.doc.name.replace(/\.pdf$/i, "")
+  const base = stem(tab.doc.name)
   const exportAs = async (format: string) => {
     const path = await host.pickSave({ title: "Export form data", name: `${base}.${format}`, filters: [{ name: format.toUpperCase(), extensions: [format] }] })
     if (path && (await attempt(async () => (await call("form.export", { doc: tab.id, path, format }), true)))) toast.success("Form data exported")
@@ -261,7 +261,6 @@ export function ExportTools({ tab }: { tab: Tab }) {
         <Command icon={PenLine} onClick={as("svg")}>Pages as SVG</Command>
         <Command icon={ImagePlus} onClick={async () => {
           const dir = await host.pickFolder("Save pictures to")
-          const { runJob } = await import("@/lib/docs")
           const files = dir && (await runJob<string[]>("Extracting pictures", "export.extract_images", { doc: tab.id, dir }))
           if (files) toast.success(files.length ? `${plural(files.length, "picture")} saved` : "There are no pictures in this document.")
         }}>Pictures inside the document</Command>
@@ -278,7 +277,8 @@ export function ComparePanel({ tab }: { tab: Tab }) {
   const result = useCompare()
   if (!others.length) return <EmptyNote>Open the other version in a second tab, then come back here.</EmptyNote>
   const target = others.some((o) => o.id === other) ? other : others[0].id
-  const s = result?.data.summary
+  // The last result may belong to another document.
+  const s = result?.b === tab.id && result.a === target ? result.data.summary : undefined
   return (
     <>
       <Section title="Compare this document">

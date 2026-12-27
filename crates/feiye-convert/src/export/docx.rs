@@ -2,7 +2,7 @@
 
 use super::escape;
 use super::zip::Zip;
-use crate::docmodel::{Align, Block, Family, Model, Span};
+use crate::doc_model::{Align, Block, Family, Model, Span};
 use feiye_core::{Color, Result};
 use std::fmt::Write;
 

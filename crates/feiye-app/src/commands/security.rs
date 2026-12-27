@@ -1,12 +1,13 @@
 //! Passwords, signatures, redaction and hidden information. See docs/COMMANDS.md.
 
-use super::document::Doc;
+use super::document::{file_name, Doc};
 use crate::session::State;
 use crate::{write_atomic, App, Origin, Permission, Registry, Session};
 use serde::Deserialize;
 use serde_json::json;
 use feiye_core::{Color, Error, Rect, Result};
-use feiye_doc::SaveStyle;
+use feiye_doc::lopdf::Document;
+use feiye_doc::{SaveStyle, WorkingDoc};
 use feiye_redact::{sanitize, Effect};
 use feiye_security::identity::{self, FileIdentity, Identity, NewIdentity, Signer, Source};
 use feiye_security::{protect, trust, Appearance, Options};
@@ -43,7 +44,6 @@ struct Sign {
     field: Option<String>,
     reason: Option<String>,
     location: Option<String>,
-    contact: Option<String>,
     certify: Option<u8>,
     timestamp_url: Option<String>,
     lock: Option<bool>,
@@ -107,8 +107,7 @@ pub fn register(r: &mut Registry) {
     r.json("sign.timestamp", |app, a: Stamp| {
         let s = app.session(a.doc)?;
         s.require(Permission::Modify)?;
-        let bytes = s.work(|w| feiye_security::timestamp_document(w, &a.url))?;
-        store_signed(&s, a.path, bytes)
+        store_signed(app, &s, a.path, |w| feiye_security::timestamp_document(w, &a.url))
     });
     r.json("sign.list", |app, a: Doc| {
         // Signatures cover the file as stored, so check exactly that form.
@@ -138,10 +137,8 @@ pub fn register(r: &mut Registry) {
         feiye_redact::find(&view, &a.patterns, &a.custom.unwrap_or_default(), pages, MAX_HITS)
     });
     r.json("sanitize.inspect", |app, a: Doc| app.session(a.doc)?.work(|w| sanitize::inspect(w, &app.engine)));
-    r.json("sanitize.apply", |app, a: Sanitize| {
-        let removed = app.session(a.doc)?.with_work(Permission::Modify, |w| sanitize::apply(w, &app.engine, &a.items))?;
-        Ok(json!({ "removed": removed }))
-    });
+    r.json("sanitize.apply", clean);
+
 }
 
 /// Remembered identity files. Holds names and paths, never passwords or keys.
@@ -201,23 +198,51 @@ fn sign(app: &Arc<App>, a: Sign) -> Result<State> {
         field: a.field,
         reason: a.reason,
         location: a.location,
-        contact: a.contact,
         certify: a.certify,
         timestamp_url: a.timestamp_url.filter(|u| !u.trim().is_empty()),
         lock: a.lock.unwrap_or(false),
         appearance: a.appearance.unwrap_or_default(),
-        ..Default::default()
     };
-    let bytes = s.work(|w| feiye_security::sign(w, signer.as_ref(), &options))?;
-    store_signed(&s, a.path, bytes)
+    store_signed(app, &s, a.path, |w| feiye_security::sign(w, signer.as_ref(), &options))
 }
 
 /// Writes the signed file and carries on with it.
-fn store_signed(s: &Session, path: PathBuf, bytes: Vec<u8>) -> Result<State> {
-    write_atomic(&path, &bytes)?;
-    let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
-    s.adopt(Origin { path: Some(path), name }, bytes)?;
+fn store_signed(
+    app: &App,
+    s: &Session,
+    path: PathBuf,
+    make: impl FnOnce(&mut WorkingDoc) -> Result<Vec<u8>>,
+) -> Result<State> {
+    let origin = Origin { name: file_name(&path), path: Some(path.clone()) };
+    s.adopt(origin, |w| {
+        let bytes = make(w)?;
+        write_atomic(&path, &bytes)?;
+        Ok(bytes)
+    })?;
+    super::recovery::forget(app, s.id);
     Ok(s.state())
+}
+
+fn clean(app: &Arc<App>, a: Sanitize) -> Result<serde_json::Value> {
+    let removed = app.session(a.doc)?.with_work(Permission::Modify, |w| {
+        // Answers no program has drawn yet have to be on the page before the form goes.
+        let drawn = if a.items.iter().any(|i| i == "form_data") { flattened(w) } else { None };
+        sanitize::apply(w, &app.engine, &a.items, |doc| {
+            Ok(drawn.map_or(0, |(new, count)| {
+                *doc = new;
+                count
+            }))
+        })
+    })?;
+    Ok(json!({ "removed": removed }))
+}
+
+/// The document with its form drawn into the pages. `None` when the form cannot be read that way;
+/// its stored appearances are used then.
+fn flattened(w: &WorkingDoc) -> Option<(Document, usize)> {
+    let mut scratch = WorkingDoc::open(w.bytes().to_vec(), None).ok()?;
+    let count = scratch.edit("Flatten form", |tx| feiye_forms::flatten(tx, None)).ok()?;
+    Some((scratch.doc().ok()?.clone(), count))
 }
 
 #[cfg(test)]
@@ -399,6 +424,64 @@ mod tests {
     }
 
     #[test]
+    fn recovered_work_does_not_hide_later_changes_to_the_file() {
+        let d = Desk::new("stale");
+        let doc = d.call("doc.open", json!({ "path": d.path("form.pdf") }))["id"].clone();
+        d.call("annot.add", json!({ "doc": doc, "annots": [{ "page": 0, "kind": "square", "rect": [10, 10, 60, 60] }] }));
+        d.call("recovery.write", json!({ "doc": doc }));
+        for f in std::fs::read_dir(d.dir.join("recovery")).unwrap().map(|f| f.unwrap().path()) {
+            let to = d.dir.join("recovery/0-1").with_extension(f.extension().unwrap());
+            let mut bytes = std::fs::read(&f).unwrap();
+            if to.extension().unwrap() == "json" {
+                let mut note: Value = serde_json::from_slice(&bytes).unwrap();
+                note["id"] = json!("0-1");
+                bytes = note.to_string().into_bytes();
+            }
+            std::fs::write(to, bytes).unwrap();
+        }
+        d.call("doc.close", json!({ "doc": doc }));
+        // Another program writes the file before the copy is opened again.
+        std::fs::write(d.path("form.pdf"), d.read("secret.pdf")).unwrap();
+        let back = d.call("recovery.open", json!({ "id": "0-1" }))["id"].clone();
+        assert!(matches!(d.try_call("doc.save", json!({ "doc": back })), Err(feiye_core::Error::Changed(_))));
+        d.call("doc.save", json!({ "doc": back, "force": true }));
+    }
+
+    #[test]
+    fn copies_never_replace_an_open_document() {
+        let d = Desk::new("replace");
+        let doc = d.call("doc.open", json!({ "path": d.path("form.pdf") }))["id"].clone();
+        let before = d.read("form.pdf");
+        for (name, more) in [("export.pdf", json!({})), ("export.file", json!({ "format": "txt" })), ("page.extract", json!({ "pages": [0] }))] {
+            let mut args = json!({ "doc": doc, "path": d.path("form.pdf") });
+            args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            assert!(d.try_call(name, args).unwrap_err().to_string().contains("open"), "{name}");
+        }
+        assert_eq!(d.read("form.pdf"), before);
+    }
+
+    #[test]
+    fn answers_nobody_has_drawn_yet_stay_when_the_form_goes() {
+        let d = Desk::new("answers");
+        let mut w = feiye_doc::WorkingDoc::open(d.read("form.pdf"), None).unwrap();
+        w.edit("Undrawn", |tx| {
+            use feiye_doc::{structure as st, text};
+            let id = *tx.objects.iter().find(|(_, o)| o.as_dict().is_ok_and(|f| f.has(b"T") && f.has(b"Rect") && st::name(tx, f, "FT").as_deref() == Some("Tx"))).unwrap().0;
+            let f = tx.dict_mut(id)?;
+            f.set("V", text::string("Undrawn answer"));
+            f.remove(b"AP");
+            Ok(())
+        })
+        .unwrap();
+        std::fs::write(d.path("form.pdf"), &*w.bytes()).unwrap();
+        let doc = d.call("doc.open", json!({ "path": d.path("form.pdf") }))["id"].clone();
+        d.call("sanitize.apply", json!({ "doc": doc, "items": ["form_data"] }));
+        d.call("export.file", json!({ "doc": doc, "path": d.path("t.txt"), "format": "txt" }));
+        assert!(holds(&d.read("t.txt"), "Undrawn answer"));
+        assert!(d.call("form.list", json!({ "doc": doc })).as_array().unwrap().is_empty());
+    }
+
+    #[test]
     fn unsaved_work_survives_and_can_be_merged() {
         let d = Desk::new("recover");
         let doc = d.call("doc.new", json!({ "width": 300, "height": 300, "pages": 1 }))["id"].clone();
@@ -409,8 +492,10 @@ mod tests {
         let copies = || std::fs::read_dir(d.dir.join("recovery")).unwrap().count();
         assert_eq!(copies(), 2);
         // As if left behind by a program that crashed.
-        let note: Value = serde_json::from_slice(&d.read(&format!("recovery/{}-{doc}.json", std::process::id()))).unwrap();
-        std::fs::copy(d.dir.join(format!("recovery/{}-{doc}.pdf", std::process::id())), d.dir.join("recovery/0-1.pdf")).unwrap();
+        let files = std::fs::read_dir(d.dir.join("recovery")).unwrap().map(|f| f.unwrap().path()).collect::<Vec<_>>();
+        let left = |ext: &str| files.iter().find(|f| f.extension().is_some_and(|e| e == ext)).unwrap();
+        let note: Value = serde_json::from_slice(&std::fs::read(left("json")).unwrap()).unwrap();
+        std::fs::copy(left("pdf"), d.dir.join("recovery/0-1.pdf")).unwrap();
         std::fs::write(d.dir.join("recovery/0-1.json"), json!({ "id": "0-1", "name": note["name"], "path": null, "time": 1 }).to_string()).unwrap();
         assert_eq!(d.call("recovery.list", json!({}))[0]["id"], json!("0-1"));
         let back = d.call("recovery.open", json!({ "id": "0-1" }));

@@ -13,10 +13,10 @@ import { byId, openDialog, pickTool, runAction } from "@/lib/actions"
 import { attempt, IMAGES, setPrefs } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import { set, useStore, type Tab, type Tool } from "@/lib/store"
-import { imageAspect, loadSignatures, removeSignature, useSignature, type SavedSignature } from "@/tools/signatures"
+import { imageAspect, loadSignatures, removeSignature, placeSignature, type SavedSignature } from "@/tools/signatures"
 import { StyleEditor } from "./style-editor"
 
-export type ToolItem = [Tool, string, LucideIcon]
+type ToolItem = [Tool, string, LucideIcon]
 /** Even grid of tools; every cell is the same size in every panel. */
 export function ToolGrid({ items }: { items: ToolItem[] }) {
   const tool = useStore((s) => s.tool)
@@ -28,7 +28,7 @@ export function ToolGrid({ items }: { items: ToolItem[] }) {
         return (
           <ToggleGroupItem key={t} value={t} title={letter ? `${label} (${letter.toUpperCase()})` : label} className="h-14 w-full flex-col gap-2 px-1 text-[0.625rem]">
             <Icon />
-            <span className="max-w-full truncate">{label}</span>
+            <span className="max-w-full truncate leading-4">{label}</span>
           </ToggleGroupItem>
         )
       })}
@@ -109,7 +109,7 @@ export function SignTools({ tab }: { tab: Tab }) {
         {!saved.length && <Button variant="outline" className="h-16" onClick={() => openDialog({ kind: "sign-pad" })}><Signature />Add your signature</Button>}
         {saved.map((s) => (
           <div key={s.id} className="group relative">
-            <Toggle variant="outline" pressed={pending?.image_data === s.image} onPressedChange={() => useSignature(s)} aria-label={`Place ${s.kind}`} className="h-16 w-full bg-white! p-2 data-[state=on]:ring-2 data-[state=on]:ring-ring">
+            <Toggle variant="outline" pressed={pending?.image_data === s.image} onPressedChange={() => placeSignature(s)} aria-label={`Place ${s.kind}`} className="h-16 w-full bg-white! p-2 data-[state=on]:ring-2 data-[state=on]:ring-ring">
               <img src={`data:image/png;base64,${s.image}`} alt="" className="max-h-full max-w-full object-contain" />
             </Toggle>
             <IconButton icon={Trash2} label="Remove" variant="secondary" className="absolute top-1 right-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100" onClick={() => void removeSignature(s.id).then(setSaved)} />

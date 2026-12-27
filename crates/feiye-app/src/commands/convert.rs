@@ -158,6 +158,11 @@ fn chosen(pages: Pages, count: usize) -> Result<Vec<usize>> {
     }
 }
 
+/// Whether the choice is the whole document in its own order.
+fn every_page(pages: &[usize], count: usize) -> bool {
+    pages.len() == count && pages.iter().enumerate().all(|(i, p)| i == *p)
+}
+
 /// The document's file name without its extension.
 fn base_name(s: &Session) -> String {
     let name = s.origin.read().name.clone();
@@ -189,7 +194,7 @@ fn images(app: &Arc<App>, a: Images) -> Result<Vec<PathBuf>> {
 
 /// A copy with only some of the pages, and nothing left of the others.
 fn subset(doc: &Document, pages: &[usize]) -> Result<Document> {
-    let mut part = feiye_edit::newdoc::extract(&feiye_edit::Source::new(doc), pages)?.doc()?.clone();
+    let mut part = feiye_edit::new_doc::extract(&feiye_edit::Source::new(doc), pages)?.doc()?.clone();
     part.version = doc.version.clone();
     Ok(part)
 }
@@ -198,10 +203,11 @@ fn file(app: &Arc<App>, a: File) -> Result<Vec<PathBuf>> {
     let s = app.session(a.doc)?;
     // A PDF copy leaves without its protection, which is the owner's decision.
     s.require(if a.format.is_pdf_copy() { Permission::Owner } else { Permission::Copy })?;
+    super::not_open(app, &a.path)?;
     let (mut doc, mut view) = snapshot(&s)?;
     let mut pages = chosen(a.pages, view.page_count())?;
     if a.format.is_pdf_copy() {
-        if pages.len() < view.page_count() {
+        if !every_page(&pages, view.page_count()) {
             doc = subset(&doc, &pages)?;
             pages = (0..pages.len()).collect();
         }
@@ -226,6 +232,7 @@ fn pdf(app: &Arc<App>, a: Pdf) -> Result<Vec<PathBuf>> {
     let s = app.session(a.doc)?;
     // The copy leaves without the original's protection, which is the owner's decision.
     s.require(Permission::Owner)?;
+    super::not_open(app, &a.path)?;
     let progress = track(app, &a.job);
     progress(0, 1)?;
     let (mut doc, bytes) = s.work(|w| Ok((w.doc()?.clone(), w.bytes())))?;
@@ -234,7 +241,7 @@ fn pdf(app: &Arc<App>, a: Pdf) -> Result<Vec<PathBuf>> {
     if version.is_some_and(|v| !VERSIONS.contains(&v)) {
         return Err(Error::Invalid("Choose a PDF version from 1.4 to 2.0.".into()));
     }
-    let all = pages.len() == st::pages(&doc).len();
+    let all = every_page(&pages, st::pages(&doc).len());
     let mut scratch = WorkingDoc::open(bytes.to_vec(), None)?;
     // Untouched bytes keep signatures valid. Without signatures, earlier versions stay behind.
     let mut out = if st::is_signed(&doc) { bytes.to_vec() } else { scratch.export(feiye_doc::SaveStyle::Compact)? };
@@ -246,7 +253,7 @@ fn pdf(app: &Arc<App>, a: Pdf) -> Result<Vec<PathBuf>> {
     }
     if a.sanitize {
         let items: Vec<String> = HIDDEN.map(String::from).to_vec();
-        feiye_redact::sanitize::apply(&mut scratch, &app.engine, &items)?;
+        feiye_redact::sanitize::apply(&mut scratch, &app.engine, &items, |_| Ok(0))?;
     }
     if a.flatten || a.sanitize {
         doc = scratch.doc()?.clone();

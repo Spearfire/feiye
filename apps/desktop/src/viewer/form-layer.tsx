@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from "react"
+import { memo, useEffect, useRef, useState } from "react"
 import { change, setPrefs } from "@/lib/docs"
 import { normRect, type PageTransform } from "@/lib/geometry"
 import { patchTab, set, useStore, type Tab } from "@/lib/store"
 import type { Field, Point } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { endEditing } from "./api"
+import { useEscape } from "./use-escape"
 
 /** Live form controls over the page. The page itself shows committed values. */
-export function FormLayer({ tab, page, t, designing }: { tab: Tab; page: number; t: PageTransform; designing: boolean }) {
+export const FormLayer = memo(function FormLayer({ tab, page, t, designing }: { tab: Tab; page: number; t: PageTransform; designing: boolean }) {
   const tool = useStore((s) => s.tool)
   const tint = useStore((s) => s.prefs.highlight_fields)
   const fields = tab.fields?.filter((f) => f.page === page) ?? []
@@ -16,13 +18,30 @@ export function FormLayer({ tab, page, t, designing }: { tab: Tab; page: number;
       {fields.map((f) => (designing ? <Designer key={f.id} tab={tab} f={f} t={t} /> : <Control key={f.id} f={f} t={t} tint={tint} page={page} />))}
     </div>
   )
-}
+})
 
 const setValue = (f: Field, value: Field["value"]) => change("form.set", { name: f.name, value })
+/** Arrow keys choose the next button of a group, as everywhere else. */
+function stepRadio(e: React.KeyboardEvent<HTMLElement>) {
+  const dir = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
+  if (!dir) return
+  e.preventDefault()
+  const group = [...e.currentTarget.closest("[data-testid=viewer]")!.querySelectorAll<HTMLElement>(`[role=radio][data-field="${CSS.escape(e.currentTarget.dataset.field!)}"]`)]
+  const next = group[(group.indexOf(e.currentTarget) + dir + group.length) % group.length]
+  next.focus()
+  next.click()
+}
 
 function Control({ f, t, tint, page }: { f: Field; t: PageTransform; tint: boolean; page: number }) {
   const box = t.box(f.rect)
   const name = f.label || f.name
+  // A second click may come before the answer to the first.
+  const wanted = useRef(f.value)
+  useEffect(() => void (wanted.current = f.value), [f.value])
+  const toggle = () => {
+    wanted.current = wanted.current === f.on_value ? null : f.on_value!
+    void setValue(f, wanted.current)
+  }
   const common = {
     "data-interactive": true,
     "data-field": f.name,
@@ -39,9 +58,9 @@ function Control({ f, t, tint, page }: { f: Field; t: PageTransform; tint: boole
   if (f.read_only && f.kind !== "signature") return null
   switch (f.kind) {
     case "checkbox":
-      return <button {...common} role="checkbox" aria-checked={f.value === f.on_value} onClick={() => void setValue(f, f.value === f.on_value ? null : f.on_value!)} />
+      return <button {...common} role="checkbox" aria-checked={f.value === f.on_value} onClick={toggle} />
     case "radio":
-      return <button {...common} role="radio" aria-checked={f.value === f.on_value} onClick={() => void setValue(f, f.on_value!)} />
+      return <button {...common} role="radio" aria-checked={f.value === f.on_value} onClick={() => void setValue(f, f.on_value!)} onKeyDown={stepRadio} />
     case "signature":
       return f.signed ? (
         <button {...common} className="absolute" onClick={() => setPrefs({ left: "signatures" })} />
@@ -127,26 +146,30 @@ function Designer({ tab, f, t }: { tab: Tab; f: Field; t: PageTransform }) {
   const moved = useRef(false)
   const chosen = tab.selected.includes(`field:${f.id}`)
   const b = t.box(f.rect)
-  const [dx, dy] = drag ? [drag.to[0] - drag.from[0], drag.to[1] - drag.from[1]] : [0, 0]
-  const now = drag?.size
-    ? { ...b, width: Math.max(6, b.width + dx), height: Math.max(6, b.height + dy) }
-    : { ...b, left: b.left + dx, top: b.top + dy }
+  const at = (d: NonNullable<typeof drag>) => {
+    const [dx, dy] = [d.to[0] - d.from[0], d.to[1] - d.from[1]]
+    return d.size ? { ...b, width: Math.max(6, b.width + dx), height: Math.max(6, b.height + dy) } : { ...b, left: b.left + dx, top: b.top + dy }
+  }
+  useEscape(!!drag, () => setDrag(null))
   const start = (size: boolean) => (e: React.PointerEvent) => {
+    if (e.button) return
     e.stopPropagation()
     moved.current = false
+    endEditing()
     patchTab(tab.id, { selected: [`field:${f.id}`] })
     e.currentTarget.setPointerCapture(e.pointerId)
     setDrag({ size, from: [e.clientX, e.clientY], to: [e.clientX, e.clientY] })
   }
   const move = (e: React.PointerEvent) => {
     if (!drag) return
-    if (Math.hypot(dx, dy) > 3) moved.current = true
+    if (Math.hypot(e.clientX - drag.from[0], e.clientY - drag.from[1]) > 3) moved.current = true
     setDrag({ ...drag, to: [e.clientX, e.clientY] })
   }
-  const end = () => {
+  const end = (e: React.PointerEvent) => {
     setDrag(null)
-    if (moved.current)
-      void change("form.update", { id: f.id, patch: { rect: normRect(t.toUser([now.left, now.top]), t.toUser([now.left + now.width, now.top + now.height])) } })
+    if (!drag || !moved.current) return
+    const now = at({ ...drag, to: [e.clientX, e.clientY] })
+    void change("form.update", { id: f.id, patch: { rect: normRect(t.toUser([now.left, now.top]), t.toUser([now.left + now.width, now.top + now.height])) } })
   }
   return (
     <div
@@ -154,10 +177,11 @@ function Designer({ tab, f, t }: { tab: Tab; f: Field; t: PageTransform }) {
       data-field={f.name}
       data-field-id={f.id}
       className={cn("border-marker/70 bg-marker/10 text-marker absolute cursor-move overflow-hidden border text-[10px] leading-tight font-medium", chosen && "ring-marker ring-2")}
-      style={now}
+      style={drag ? at(drag) : b}
       onPointerDown={start(false)}
       onPointerMove={move}
       onPointerUp={end}
+      onPointerCancel={() => setDrag(null)}
       onDoubleClick={() => set({ dialog: { kind: "field", id: f.id } })}
     >
       <span className="px-1">{f.name}</span>

@@ -3,10 +3,14 @@ import { toast } from "sonner"
 import { call, CommandError, host } from "./host"
 import { activeTab, defaultPrefs, get, makeTab, patchTab, set, tabById, type AskState, type Prefs, type Tab } from "./store"
 import { dropRenders } from "@/viewer/render-queue"
+import { startSearch } from "./search"
 import type { Annot, DocState, Field, Geometry, NewAnnot, RecentFile } from "./types"
 
 export const PDF = [{ name: "PDF documents", extensions: ["pdf"] }]
 export const IMAGES = [{ name: "Images", extensions: ["png", "jpg", "jpeg", "tif", "tiff", "bmp", "gif", "webp"] }]
+
+/** What can be opened: images become pages. */
+export const OPENABLE = [{ name: "PDF documents and images", extensions: ["pdf", ...IMAGES[0].extensions] }]
 
 /** Runs something the user asked for; failures become a toast. Undefined means it failed. */
 export async function attempt<T>(f: () => Promise<T>): Promise<T | undefined> {
@@ -41,16 +45,23 @@ export async function withPassword<T>(path: string, run: (password?: string) => 
   }
 }
 
+/** Looks at a file that is about to be used, asking for its password now rather than when all is chosen. */
+export const probe = (path: string) => attempt(() => withPassword(path, async (password) => ({ password, ...(await call<{ page_count: number }>("doc.probe", { path, password })) })))
+
 /** Changes under way and the document each belongs to. */
 const running = new Map<Promise<unknown>, number>()
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+/** Work that is held back for a moment, such as a nudge that may be followed by another. */
+const held: (() => Promise<unknown>)[] = []
+export const beforeSettling = (finish: () => Promise<unknown>) => void held.push(finish)
 /** Stores text that is still being typed and waits for changes under way. */
 export async function settle(ms = 15_000) {
   const el = document.activeElement
   if (el instanceof HTMLElement && el.matches("input[data-interactive], textarea[data-interactive]")) el.blur()
-  if (!running.size) return
   // Something stuck must not hold up everything after it, least of all closing the window.
   const patience = pause(ms)
+  await Promise.race([Promise.all(held.map((finish) => finish())), patience])
+  if (!running.size) return
   let late = false
   void patience.then(() => (late = true))
   while (running.size && !late) await Promise.race([Promise.allSettled([...running.keys()]), patience])
@@ -75,7 +86,7 @@ export async function openFiles(paths?: string[]) {
     (await host.pickOpen({
       title: "Open PDF",
       multiple: true,
-      filters: [{ name: "PDF documents and images", extensions: ["pdf", ...IMAGES[0].extensions] }],
+      filters: OPENABLE,
     }))
   const images = list.filter((p) => IMAGES[0].extensions.includes(p.split(".").pop()!.toLowerCase()))
   for (const p of list) if (!images.includes(p)) await openOne(p)
@@ -156,6 +167,7 @@ export async function refresh(id: number, state?: DocState, shapes = true) {
     }))
     set((s) => (s.split?.id === id ? { split: { ...s.split, view: { ...s.split.view, page: Math.min(s.split.view.page, doc.page_count - 1) } } } : {}))
   } else patchTab(id, { doc, ...(exact && { geometry: boxes, exact }) })
+  if (pagesChanged && tabById(id)!.search.text) void startSearch({}, id, false)
   await loadDetails(id, exact ? boxes : undefined)
 }
 

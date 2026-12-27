@@ -2,7 +2,7 @@
 //! order to read it. The page looks the same; only its content is wrapped in marks that a
 //! tree of elements refers to.
 
-use crate::docmodel::{Block, Model};
+use crate::doc_model::{Block, Model};
 use crate::layout::{self, Pictures};
 use crate::Progress;
 use feiye_core::{Error, Matrix, PageGeometry, Point, Rect, Result};
@@ -140,7 +140,7 @@ fn forget_old(tx: &mut Tx) -> Result<()> {
 /// Page numbers and running titles: small text at the very top or bottom that comes back,
 /// numbers aside, on most pages.
 fn running_heads(model: &Model) -> Vec<HashSet<usize>> {
-    let key = |p: &crate::docmodel::Page, b: &Block| -> Option<(bool, String)> {
+    let key = |p: &crate::doc_model::Page, b: &Block| -> Option<(bool, String)> {
         let Block::Paragraph(t) = b else { return None };
         let (top, bottom) = (t.rects.first()?.y0 > 0.9 * p.height, t.rects.last()?.y1 < 0.1 * p.height);
         if t.heading.is_some() || t.rects.len() > 2 || !(top || bottom) {
@@ -639,8 +639,8 @@ impl Tree {
                 let id = tx.reserve();
                 match b {
                     Some(Block::Table(rows, _)) => {
-                        let bold = |r: &Vec<Vec<crate::docmodel::Span>>| r.iter().flatten().all(|s| s.style.bold);
-                        let digits = |r: &Vec<Vec<crate::docmodel::Span>>| {
+                        let bold = |r: &Vec<Vec<crate::doc_model::Span>>| r.iter().flatten().all(|s| s.style.bold);
+                        let digits = |r: &Vec<Vec<crate::doc_model::Span>>| {
                             r.iter().flatten().any(|s| s.text.contains(|c: char| c.is_ascii_digit()))
                         };
                         let head = rows.len() > 1

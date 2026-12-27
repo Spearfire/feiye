@@ -71,3 +71,20 @@ fn rejects_garbage_and_makes_plain_copies() {
     let copy = open("report.pdf").plain_copy().unwrap();
     assert_eq!(engine().open(Arc::new(copy), None).unwrap().page_count(), 6);
 }
+
+#[test]
+fn whole_words_may_begin_or_end_with_a_sign() {
+    let mut doc = feiye_doc::WorkingDoc::open(std::fs::read(root().join("tests/fixtures/report.pdf")).unwrap(), None).unwrap();
+    doc.edit("Text", |tx| {
+        let page = feiye_doc::structure::page(tx, 0)?;
+        let mut c = feiye_content::Canvas::new();
+        c.text(feiye_content::Font::SANS, 12.0, [40.0, 20.0], "C++ and .NET but not C++x or cats");
+        feiye_content::append_to_page(tx, page, c, feiye_content::Layer::Over).map(|_| ())
+    })
+    .unwrap();
+    let d = engine().open(doc.bytes().clone(), None).unwrap();
+    for (word, count) in [("C++", 1), (".NET", 1), ("cat", 0), ("cats", 1)] {
+        let q = SearchQuery { text: word.into(), whole_word: true, ..Default::default() };
+        assert_eq!(d.search(&q, 0..1, 100).unwrap().len(), count, "{word}");
+    }
+}

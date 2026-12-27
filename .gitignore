@@ -4,5 +4,6 @@ dist
 /vendor/pdfium
 *.feiye-tmp
 /release
+/apps/desktop/src-tauri/gen/schemas
 *.key
 *.key.password

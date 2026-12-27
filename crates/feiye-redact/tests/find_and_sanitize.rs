@@ -91,7 +91,7 @@ fn reports_and_removes_hidden_information() {
     assert!(SECRETS.iter().all(|s| contains(&raw(&mut loaded()), s)));
 
     let all: Vec<String> = found.iter().map(|f| f.id.to_string()).collect();
-    assert!(sanitize::apply(&mut w, engine(), &all).unwrap() >= 11);
+    assert!(sanitize::apply(&mut w, engine(), &all, |_| Ok(0)).unwrap() >= 11);
     dump("sanitized.pdf", &w);
     let r = raw(&mut w);
     for s in SECRETS.iter().chain(&["XMPSECRET"]) {
@@ -107,9 +107,9 @@ fn reports_and_removes_hidden_information() {
 #[test]
 fn removes_only_what_was_chosen() {
     let mut w = loaded();
-    sanitize::apply(&mut w, engine(), &["comments".into()]).unwrap();
+    sanitize::apply(&mut w, engine(), &["comments".into()], |_| Ok(0)).unwrap();
     let r = raw(&mut w);
     assert!(!contains(&r, "NOTESECRET") && contains(&r, "LINKSECRET") && contains(&r, "VALUESECRET") && contains(&r, "LAYERSECRET"));
-    assert!(sanitize::apply(&mut w, engine(), &[]).is_err());
-    assert!(sanitize::apply(&mut w, engine(), &["nope".into()]).is_err());
+    assert!(sanitize::apply(&mut w, engine(), &[], |_| Ok(0)).is_err());
+    assert!(sanitize::apply(&mut w, engine(), &["nope".into()], |_| Ok(0)).is_err());
 }

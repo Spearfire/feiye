@@ -9,7 +9,7 @@ mod text;
 mod zip;
 
 use crate::layout::Pictures;
-use crate::{files, layout, pdfa, pdfout, Progress};
+use crate::{files, layout, pdfa, pdf_out, Progress};
 use lopdf::Document;
 use serde::Deserialize;
 use feiye_core::{Error, Result};
@@ -29,17 +29,15 @@ pub enum Format {
     Svg,
     /// Every page as a picture.
     PdfImage,
-    PdfLinear,
     #[serde(rename = "pdf_17")]
     Pdf17,
     Pdfa2b,
-    Ps,
 }
 
 impl Format {
     /// The result is an unprotected PDF with the original content in it.
     pub fn is_pdf_copy(self) -> bool {
-        matches!(self, Format::PdfLinear | Format::Pdf17 | Format::Pdfa2b)
+        matches!(self, Format::Pdf17 | Format::Pdfa2b)
     }
 }
 
@@ -95,20 +93,14 @@ pub fn export_file(
         Format::Rtf => single(rtf::write(&model(true)?, breaks(true))),
         Format::Md => markdown::write(&model(true)?, path),
         Format::Svg => svg::files(s, path, pages, o, progress),
-        Format::PdfImage => pdfout::pictures(s, path, pages, o.dpi.unwrap_or(150.0), progress),
-        Format::Pdf17 => single(pdfout::plain(s.doc, pages, "1.7")?),
+        Format::PdfImage => pdf_out::pictures(s, path, pages, o.dpi.unwrap_or(150.0), progress),
+        Format::Pdf17 => single(pdf_out::plain(s.doc, pages, "1.7")?),
         Format::Pdfa2b => single(pdfa::convert(s.doc, pages, &title(s))?),
-        Format::PdfLinear => Err(Error::Unsupported(
-            "Fast web view is not available. Save as PDF 1.7 instead; it opens just as well from a disk.".into(),
-        )),
-        Format::Ps => {
-            Err(Error::Unsupported("PostScript export is not available. Printers accept the PDF itself.".into()))
-        }
     }
 }
 
 fn title(s: &Source) -> String {
-    pdfout::info(s.doc, "Title").filter(|t| !t.trim().is_empty()).unwrap_or_else(|| s.name.to_string())
+    pdf_out::info(s.doc, "Title").filter(|t| !t.trim().is_empty()).unwrap_or_else(|| s.name.to_string())
 }
 
 /// Text for XML and HTML, without the control characters XML forbids.

@@ -1,7 +1,7 @@
 import { byId, toggleRight } from "@/lib/actions"
 import type { RightPanel as Id, Tab } from "@/lib/store"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { PanelHeader } from "./left"
+import { PanelHeader } from "./panel"
 import { CommentTools, MeasureTools, SignTools } from "./markup-tools"
 import { ComparePanel, EditTools, ExportTools, FormTools, PagesTools, ProtectTools, RedactTools } from "./document-tools"
 

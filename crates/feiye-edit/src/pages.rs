@@ -1,15 +1,15 @@
 //! Page operations on an open document. Page arguments are 0-based and already validated
 //! with [`crate::selection`].
 
-use crate::content::lexer;
 use crate::dest::Resolver;
 use crate::import::{self, Importer, Source};
 use crate::labels;
 use crate::outline;
 use crate::picture;
 use crate::tree::{materialise, Tree};
-use crate::util::{annots, compressed, content_streams, refs, remove_objects, stream_data, walk_mut};
+use crate::util::{annots, refs, remove_objects, walk_mut};
 use lopdf::{dictionary, Dictionary, Object, ObjectId, Stream};
+use feiye_content::page::enclosed;
 use feiye_core::{Error, Matrix, PageGeometry, Rect, Result};
 use feiye_doc::{structure as st, Tx};
 use std::collections::{HashMap, HashSet};
@@ -181,7 +181,7 @@ pub fn insert(tx: &mut Tx, at: usize, src: &Source, which: &[usize]) -> Result<u
     for (i, p) in which.iter().enumerate() {
         position.entry(*p).or_insert(at + i);
     }
-    let mut theirs = outline::remap(outline::get(src.doc), &|p| position.get(&p).copied());
+    let mut theirs = outline::remap(src.outline.clone(), &|p| position.get(&p).copied());
     if !theirs.is_empty() {
         outline::detach(&mut theirs);
         let mut ours = outline::get(tx);
@@ -307,25 +307,25 @@ pub fn resize(tx: &mut Tx, pages: &[usize], width: f64, height: f64, scale_conte
 
 /// Applies `m` to a page's content and annotations. Content outside `clip` stays hidden.
 fn transform_page(tx: &mut Tx, page: ObjectId, m: &Matrix, clip: &Rect) -> Result<()> {
-    let old = content_streams(tx, page);
-    let all: Vec<u8> = old.iter().flat_map(|id| [stream_data(tx, *id), vec![b'\n']].concat()).collect();
-    let (missing, open) = lexer::balance(&all);
     let v = m.0;
-    let mut head = format!(
-        "q {:.6} {:.6} {:.6} {:.6} {:.4} {:.4} cm {:.4} {:.4} {:.4} {:.4} re W n\n",
+    let setup = format!(
+        "{:.6} {:.6} {:.6} {:.6} {:.4} {:.4} cm {:.4} {:.4} {:.4} {:.4} re W n\n",
         v[0], v[1], v[2], v[3], v[4], v[5], clip.x0, clip.y0, clip.width(), clip.height()
     );
-    // Stray Q operators must not undo our matrix.
-    head.push_str(&"q\n".repeat(missing));
-    let head = tx.add(compressed(Dictionary::new(), head.into_bytes()));
-    let tail = tx.add(Stream::new(Dictionary::new(), "\nQ".repeat(1 + open).into_bytes()));
-    let mut contents = vec![head];
-    contents.extend(old);
-    contents.push(tail);
+    let contents = enclosed(tx, page, &setup);
     tx.dict_mut(page)?.set("Contents", refs(&contents));
 
     let k = (v[0] * v[3] - v[1] * v[2]).abs().sqrt();
-    for a in annots(tx, page) {
+    let mut list = annots(tx, page);
+    // Those written straight into the page become objects first.
+    let inline: Vec<usize> = (0..list.len()).filter(|i| list[*i].as_dict().is_ok()).collect();
+    for i in &inline {
+        list[*i] = tx.add(std::mem::replace(&mut list[*i], Object::Null)).into();
+    }
+    if !inline.is_empty() {
+        tx.dict_mut(page)?.set("Annots", list.clone());
+    }
+    for a in list {
         let Ok(id) = a.as_reference() else { continue };
         let Ok(mut d) = tx.get_dictionary(id).cloned() else { continue };
         let points = |tx: &Tx, o: &Object| -> Object {

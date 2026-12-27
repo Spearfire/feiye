@@ -1,5 +1,5 @@
 /** Copying, pasting and nudging comments and page items inside a document. */
-import { change } from "./docs"
+import { beforeSettling, change } from "./docs"
 import { activeTab, get, patchTab, set, tabById, type Tab } from "./store"
 import type { Annot, Point } from "./types"
 
@@ -49,6 +49,7 @@ export function nudgeItems(x: number, y: number): boolean {
 async function flush() {
   const n = nudge
   nudge = null
+  if (n) clearTimeout(n.timer)
   const t = n && tabById(n.doc)
   if (!n || !t || get().active !== n.doc) return
   const ids = annotIds(t).filter((id) => t.annots?.some((a) => a.id === id && !a.locked && a.editable && !a.quads))
@@ -58,3 +59,4 @@ async function flush() {
     if (f) await change("form.update", { id: f.id, patch: { rect: [f.rect[0] + n.dx, f.rect[1] + n.dy, f.rect[2] + n.dx, f.rect[3] + n.dy] } })
   }
 }
+beforeSettling(flush)

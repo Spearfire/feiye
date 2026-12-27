@@ -4,7 +4,7 @@ import { normRect, type PageTransform } from "@/lib/geometry"
 import { get, set, styleFor, type Style, type Tab } from "@/lib/store"
 import type { ContentObject, Font } from "@/lib/types"
 
-export const cssFont = (f?: Font | null): React.CSSProperties => ({
+const cssFont = (f?: Font | null): React.CSSProperties => ({
   fontFamily: { sans: "Arial, Helvetica, sans-serif", serif: "'Times New Roman', Times, serif", mono: "'Courier New', monospace" }[f?.family ?? "sans"],
   fontWeight: f?.bold ? 700 : 400,
   fontStyle: f?.italic ? "italic" : "normal",
@@ -36,8 +36,8 @@ export function InlineEditor({ tab, t, editing }: { tab: Tab; t: PageTransform; 
   const box = annot ? t.box(annot.rect) : content ? t.box(content.rect) : null
   const at = editing.at ? t.toScreen(editing.at) : [0, 0]
 
-  const commit = (keep: boolean) => store(keep).finally(() => set({ typing: false }))
-  const store = async (keep: boolean) => {
+  const commit = () => store().finally(() => set({ typing: false }))
+  const store = async () => {
     if (done.current) return
     done.current = true
     const text = value.replace(/\s+$/, "")
@@ -46,7 +46,6 @@ export function InlineEditor({ tab, t, editing }: { tab: Tab; t: PageTransform; 
     set({ editing: null })
     // A text box nobody wrote in is not worth keeping.
     if (annot && !annot.contents && !text) return void (await change("annot.delete", { ids: [annot.id] }))
-    if (!keep) return
     if (annot) {
       // The box grows with the text, so nothing is cut off on the page.
       const grown = box && annot.kind !== "callout" && h > box.height + 1 ? { rect: normRect(t.toUser([box.left, box.top]), t.toUser([box.left + box.width, Math.min(box.top + h + 4 * t.scale, t.height)])) } : {}
@@ -55,6 +54,7 @@ export function InlineEditor({ tab, t, editing }: { tab: Tab; t: PageTransform; 
       if (!text) await change("content.delete", { page: editing.page, ids: [content.id] })
       else if (text !== content.text) await change("content.edit_text", { page: editing.page, id: content.id, text })
     } else if (text) {
+      if (!get().prefs.sticky && get().tool === tool) set({ tool: "select" })
       const rect = normRect(t.toUser([at[0], at[1]]), t.toUser([Math.min(at[0] + w, t.width), at[1] + h]))
       const common = { font: style.font, align: style.align }
       if (tool === "add-text") await change("content.add_text", { page: editing.page, rect, text, size: style.font_size, color: style.text_color, ...common })
@@ -74,13 +74,13 @@ export function InlineEditor({ tab, t, editing }: { tab: Tab; t: PageTransform; 
         set({ typing: true })
         setValue(content ? e.target.value.replace(/\n/g, " ") : e.target.value)
       }}
-      onBlur={() => void commit(true)}
+      onBlur={() => void commit()}
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
-        if (e.key === "Escape") void commit(true)
+        if (e.key === "Escape") void commit()
         if (e.key === "Enter" && (e.ctrlKey || content)) {
           e.preventDefault()
-          void commit(true)
+          void commit()
         }
       }}
       className="ring-marker absolute z-20 resize-none overflow-hidden rounded-[2px] bg-white/95 p-0 whitespace-pre outline-none ring-2"

@@ -1,13 +1,12 @@
 import { Copy, Highlighter, Search, Strikethrough, Underline } from "lucide-react"
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { setPrefs } from "@/lib/docs"
+import { findSelected } from "@/lib/actions"
 import type { PageTransform } from "@/lib/geometry"
-import { startSearch } from "@/lib/search"
 import type { Tab } from "@/lib/store"
 import type { PageText } from "@/lib/types"
 import { clamp } from "@/lib/utils"
-import { copySelection, markSelection, selectedText } from "./api"
+import { copySelection, markSelection } from "./api"
 import { ordered, rangeRects } from "./text"
 
 /** Appears next to finished text selections with the things people do most. */
@@ -34,14 +33,7 @@ export function SelectionMenu({ tab, page, t, text }: { tab: Tab; page: number; 
     { label: "Highlight", icon: Highlighter, run: () => markSelection("highlight") },
     { label: "Underline", icon: Underline, run: () => markSelection("underline") },
     { label: "Strike through", icon: Strikethrough, run: () => markSelection("strikeout") },
-    {
-      label: "Find in document", icon: Search,
-      run: async () => {
-        const q = (await selectedText()).replace(/\s+/g, " ").trim()
-        setPrefs({ left: "search" })
-        await startSearch({ text: q.slice(0, 200) })
-      },
-    },
+    { label: "Find in document", icon: Search, run: findSelected },
   ]
   return (
     <div

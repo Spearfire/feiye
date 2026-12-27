@@ -3,7 +3,7 @@ use common::*;
 use lopdf::{dictionary, Object};
 use feiye_core::Rect;
 use feiye_doc::{structure as st, SaveStyle, WorkingDoc};
-use feiye_edit::{attach, info, layers, links, newdoc, outline, outline::Item, Source, Target};
+use feiye_edit::{attach, info, layers, links, new_doc, outline, outline::Item, Source, Target};
 
 fn blocked(t: &Target) -> bool {
     matches!(t, Target::Blocked { .. })
@@ -64,7 +64,7 @@ fn a_looping_outline_ends() {
 
 #[test]
 fn links_report_dangerous_targets_as_blocked() {
-    let mut w = newdoc::blank(300.0, 300.0, 3).unwrap();
+    let mut w = new_doc::blank(300.0, 300.0, 3).unwrap();
     let act = |s: &str, k: &str, v: Object| {
         let mut d = dictionary! { "S" => s };
         d.set(k, v);
@@ -103,7 +103,7 @@ fn links_report_dangerous_targets_as_blocked() {
     assert_eq!(l[11].target, Target::Page { page: 2, y: Some(120.0) });
 
     // Named destinations are spelled out when pages leave the document.
-    let mut part = read(&mut w, |d| newdoc::extract(&Source::new(d), &[0, 2]).unwrap());
+    let mut part = read(&mut w, |d| new_doc::extract(&Source::new(d), &[0, 2]).unwrap());
     let moved = read(&mut part, |d| links::list(d, 0).unwrap());
     assert!(moved.iter().any(|l| l.target == Target::Page { page: 1, y: Some(120.0) }), "{moved:?}");
 
@@ -139,8 +139,8 @@ fn attachments_from_both_places() {
     assert_eq!(read(&mut w, |d| attach::data(d, &id).unwrap()), b"hello");
     keep(&w, "attach");
     let mut both = read(&mut w, |d| {
-        let part = |n: &str| newdoc::Part { source: Source::new(d), name: n.into(), pages: vec![1] };
-        newdoc::merge(&[part("a"), part("b")], false).unwrap()
+        let part = |n: &str| new_doc::Part { source: Source::new(d), name: n.into(), pages: vec![1] };
+        new_doc::merge(&[part("a"), part("b")], false).unwrap()
     });
     assert_eq!(read(&mut both, attach::list).len(), 4);
     for a in l {
@@ -151,7 +151,7 @@ fn attachments_from_both_places() {
 
 #[test]
 fn layers_toggle_respecting_locks_and_radio_groups() {
-    let mut w = newdoc::blank(100.0, 100.0, 1).unwrap();
+    let mut w = new_doc::blank(100.0, 100.0, 1).unwrap();
     edit(&mut w, |tx| {
         let g: Vec<_> = ["Red", "Blue", "Fixed"].iter().map(|n| tx.add(dictionary! { "Type" => "OCG", "Name" => text_object(n) })).collect();
         let r = |i: usize| Object::from(g[i]);
@@ -176,7 +176,7 @@ fn layers_toggle_respecting_locks_and_radio_groups() {
     assert_eq!(color_at(&render(&w, 0), 50, 50), [0, 0, 255]);
     assert!(w.edit("x", |tx| layers::set(tx, &ids[2], false)).is_err());
     // Hidden layers stay hidden in extracted pages.
-    let mut part = read(&mut w, |d| newdoc::extract(&Source::new(d), &[0]).unwrap());
+    let mut part = read(&mut w, |d| new_doc::extract(&Source::new(d), &[0]).unwrap());
     assert_eq!(color_at(&render(&part, 0), 50, 50), [0, 0, 255]);
     assert_eq!(read(&mut part, layers::list).len(), 2);
 }

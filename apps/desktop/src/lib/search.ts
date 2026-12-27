@@ -1,56 +1,70 @@
-import { reveal } from "@/viewer/api"
-import { CommandError, call } from "./host"
-import { activeTab, emptySearch, patchTab, tabById, type Search } from "./store"
-import type { SearchHit } from "./types"
 import { toast } from "sonner"
+import { reveal, viewer } from "@/viewer/api"
+import { CommandError, call } from "./host"
+import { activeTab, emptySearch, get, patchTab, tabById, type Search } from "./store"
+import type { SearchHit } from "./types"
 
-let run = 0
-/** Searches page by page, starting where the reader is, and shows results as they arrive. */
-export async function startSearch(q: Partial<Pick<Search, "text" | "match_case" | "whole_word" | "regex">>) {
-  const t = activeTab()
+type Query = Pick<Search, "text" | "match_case" | "whole_word" | "regex">
+const pick = (s: Search): Query => ({ text: s.text, match_case: s.match_case, whole_word: s.whole_word, regex: s.regex })
+
+/** Pages searched in one go. */
+const CHUNK = 25
+/** The search under way in each document. A new one takes over from the last. */
+const latest = new Map<number, symbol>()
+
+/** Searches page by page and shows results as they arrive, the first one after the reader's place. */
+export async function startSearch(q: Partial<Query>, id = get().active, jump = true) {
+  const t = id == null ? null : tabById(id)
   if (!t) return
-  const mine = ++run
+  const mine = Symbol()
+  latest.set(t.id, mine)
   const search: Search = { ...emptySearch, ...pick(t.search), ...q, running: true }
   if (!search.text.trim()) return patchTab(t.id, { search: { ...search, running: false } })
   patchTab(t.id, { search })
   const count = t.doc.page_count
-  const CHUNK = 25
   let hits: SearchHit[] = []
+  /** Chooses where to start, once there is something to choose from. */
+  const start = (i: number) => {
+    if (i < 0 || tabById(t.id)!.search.current >= 0) return
+    if (jump) show(i, t.id)
+    else patchTab(t.id, (x) => ({ search: { ...x.search, current: i } }))
+  }
   try {
-    for (let from = 0; from < count; from += CHUNK) {
+    for (let from = 0; from < count && hits.length <= 20_000; from += CHUNK) {
       const found = await call<SearchHit[]>("search.pages", { doc: t.id, query: pick(search), from, to: from + CHUNK })
-      if (mine !== run || !tabById(t.id)) return
+      if (latest.get(t.id) !== mine || !tabById(t.id)) return
       hits = [...hits, ...found]
-      patchTab(t.id, (x) => {
-        const first = x.search.current < 0 ? hits.findIndex((h) => h.page >= t.view.page) : x.search.current
-        return { search: { ...x.search, hits, current: first, done: Math.min(count, from + CHUNK) } }
-      })
-      const now = tabById(t.id)!.search
-      if (now.current >= 0 && found.length && hits.length === found.length) show(now.current)
-      if (hits.length > 20_000) break
+      patchTab(t.id, (x) => ({ search: { ...x.search, hits, done: Math.min(count, from + CHUNK) } }))
+      start(hits.findIndex((h) => h.page >= t.view.page))
     }
   } catch (e) {
+    if (latest.get(t.id) !== mine || !tabById(t.id)) return
     if (e instanceof CommandError) toast.error(e.message)
   }
-  patchTab(t.id, (x) => ({ search: { ...x.search, running: false, current: x.search.current < 0 && hits.length ? 0 : x.search.current } }))
-  const end = tabById(t.id)?.search
-  if (end?.current === 0) show(0)
+  patchTab(t.id, (x) => ({ search: { ...x.search, running: false } }))
+  // Nothing from here to the end: go round to the first.
+  if (hits.length) start(0)
 }
-const pick = (s: Search) => ({ text: s.text, match_case: s.match_case, whole_word: s.whole_word, regex: s.regex })
 
-export function show(i: number) {
-  const t = activeTab()
+export function show(i: number, id = get().active) {
+  const t = id == null ? null : tabById(id)
   const h = t?.search.hits[i]
   if (!t || !h) return
   patchTab(t.id, (x) => ({ search: { ...x.search, current: i } }))
-  if (h.rects[0]) reveal(h.page, h.rects[0])
+  if (h.rects[0] && t.id === get().active) reveal(h.page, h.rects[0])
 }
 export function stepHit(dir: 1 | -1) {
   const s = activeTab()?.search
   if (s?.hits.length) show((s.current + dir + s.hits.length) % s.hits.length)
 }
 export function clearSearch() {
-  run++
   const t = activeTab()
-  if (t) patchTab(t.id, (x) => ({ search: { ...emptySearch, ...pick(x.search), text: "" } }))
+  if (!t) return
+  latest.delete(t.id)
+  patchTab(t.id, (x) => ({ search: { ...emptySearch, ...pick(x.search), text: "" } }))
+}
+/** Leaves the search box for the document. */
+export function leaveSearch() {
+  clearSearch()
+  viewer()?.focus()
 }

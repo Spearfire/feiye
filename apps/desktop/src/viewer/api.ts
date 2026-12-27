@@ -2,14 +2,14 @@
 import { create } from "zustand"
 import { quadOf } from "@/lib/geometry"
 import { call } from "@/lib/host"
-import { activeTab, get, patchTab, patchView, set, useStore, type Tab } from "@/lib/store"
+import { activeTab, get, patchTab, patchView, set, styleFor, useStore, type Tab } from "@/lib/store"
 import type { NewAnnot, Quad, Rect } from "@/lib/types"
 import { clamp } from "@/lib/utils"
 import { addAnnots, attempt } from "@/lib/docs"
 import { loadText, rangeRects, ranges } from "./text"
 import { rows } from "./layout"
 
-export interface ViewerHandle {
+interface ViewerHandle {
   /** Scroll so that `y` (user space) or the page top is at the top of the view. */
   scrollTo(page: number, y?: number | null): void
   /** Bring a rectangle into view without moving when it already is. */
@@ -42,7 +42,7 @@ export function useZoom() {
   return useZooms((z) => z[side])
 }
 
-export const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8, 12, 16, 32, 64]
+const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8, 12, 16, 32, 64]
 export const zoomTo = (z: number, at?: { x: number; y: number }) => viewer()?.zoomTo(clamp(z, 0.05, 64), at)
 export const zoomAfter = (z: number, dir: 1 | -1) => (dir > 0 ? ZOOMS.find((v) => v > z * 1.001) : ZOOMS.findLast((v) => v < z * 0.999))
 export function zoomStep(dir: 1 | -1) {
@@ -54,6 +54,8 @@ export function goTo(page: number, y?: number | null, remember = true) {
   const t = activeTab()
   if (!t) return
   const p = clamp(page, 0, t.doc.page_count - 1)
+  // What is typed on a page must be stored before that page leaves the screen.
+  if (p !== t.view.page) endEditing()
   if (remember && Math.abs(p - t.view.page) > 0)
     patchTab(t.id, { history: { back: [...t.history.back.slice(-50), t.view.page], forward: [] } })
   patchView({ page: p })
@@ -64,7 +66,10 @@ export function reveal(page: number, rect: Rect) {
   const t = activeTab()
   if (!t) return
   const far = t.view.page !== page
-  if (far) patchView({ page })
+  if (far) {
+    endEditing()
+    patchView({ page })
+  }
   requestAnimationFrame(() => viewer()?.reveal(page, rect))
 }
 /** `reading` arrives at the foot of the previous page, where reading backwards goes on. */
@@ -127,7 +132,6 @@ export async function selectAll() {
 export async function markSelection(kind: NewAnnot["kind"], extra: Partial<NewAnnot> = {}) {
   const t = activeTab()
   if (!t?.selection) return
-  const { styleFor } = await import("@/lib/store")
   const style = styleFor(get().prefs, kind)
   const list: NewAnnot[] = []
   for (const [page, from, to] of await selectedRanges(t)) {

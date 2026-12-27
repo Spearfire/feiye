@@ -7,12 +7,12 @@ import { Button } from "@/components/ui/button"
 import { FieldDescription, FieldSet } from "@/components/ui/field"
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Progress } from "@/components/ui/progress"
-import { attempt, runJob, withPassword } from "@/lib/docs"
+import { attempt, PDF, probe, runJob } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import { get, useStore, type Tab } from "@/lib/store"
-import { plural } from "@/lib/utils"
+import { fileName, plural } from "@/lib/utils"
 import { useDecor } from "./content-dialogs"
-import { fileName, GROUPS, IMAGE, openAction, type Format } from "./document-dialogs"
+import { GROUPS, IMAGE, openAction, useOcrLanguage, type Format } from "./document-dialogs"
 import { close, Modal } from "./modal"
 import { useProtection } from "./protection"
 
@@ -30,8 +30,7 @@ export function BatchDialog({ bates }: { bates?: boolean }) {
   const [dpi, setDpi] = useState(150)
   const [name, setName] = useState("{name}")
   const [strength, setStrength] = useState<"light" | "balanced" | "strong">("balanced")
-  const [languages, setLanguages] = useState<{ id: string; name: string }[] | null>(null)
-  const [language, setLanguage] = useState("")
+  const ocr = useOcrLanguage(on.includes("ocr"))
   const [results, setResults] = useState<Outcome[] | null>(null)
   const [running, setRunning] = useState(false)
   const job = useStore((s) => s.jobs.find((j) => j.label === "Batch"))
@@ -40,30 +39,17 @@ export function BatchDialog({ bates }: { bates?: boolean }) {
   const others = tabs.filter((t) => !files.some((f) => f.doc === t.id || (f.path && f.path === t.doc.path)))
 
   const add = async () => {
-    const more = await host.pickOpen({ title: "Add files", multiple: true, filters: [{ name: "PDF documents", extensions: ["pdf"] }] })
+    const more = await host.pickOpen({ title: "Add files", multiple: true, filters: PDF })
     for (const path of more) {
-      const found = await attempt(() => withPassword(path, async (password) => ({ password, ...(await call<{ page_count: number }>("doc.probe", { path, password })) })))
+      const found = await probe(path)
       if (found) setFiles((l) => (l.some((f) => f.path === path) ? l : [...l, { path, password: found.password, name: fileName(path), count: found.page_count }]))
     }
-  }
-  const toggle = (id: StepId, v: boolean) => {
-    setOn(v ? [...on, id] : on.filter((o) => o !== id))
-    if (id === "ocr" && v && !languages)
-      void attempt(async () => {
-        const l = await call<{ id: string; name: string }[]>("ocr.languages")
-        setLanguages(l)
-        setLanguage(l[0]?.id ?? "")
-      })
   }
 
   // In the order they happen: what is recognized or stamped comes before what shrinks and locks.
   const all: { id: StepId; label: string; command: string; args?: object; ok?: boolean; ui?: React.ReactNode }[] = [
     ...(["header_footer", "watermark", "background", "bates"] as const).map((id) => ({ id, label: decor[id].title, command: `decor.${id}`, args: decor[id].args, ok: decor[id].ok, ui: decor[id].ui })),
-    {
-      id: "ocr", label: "Recognize text in scans", command: "ocr.run", args: { language, skip_text_pages: true }, ok: !!language,
-      ui: languages?.length === 0 ? <FieldDescription>Windows has no language installed for this.</FieldDescription>
-        : <Row label="Language"><Choice label="Language" value={language} onChange={setLanguage} options={(languages ?? []).map((l) => [l.id, l.name] as const)} /></Row>,
-    },
+    { id: "ocr", label: "Recognize text in scans", command: "ocr.run", args: { language: ocr.language, skip_text_pages: true }, ok: !!ocr.language, ui: ocr.ui },
     { id: "flatten", label: "Make comments and fields permanent", command: "annot.flatten", args: { forms: true } },
     { id: "sanitize", label: "Remove hidden information", command: "sanitize.apply" },
     {
@@ -103,8 +89,8 @@ export function BatchDialog({ bates }: { bates?: boolean }) {
           <Progress className="w-40" value={job?.total ? (job.done / job.total) * 100 : 0} aria-label="Progress" />
           <span className="text-muted-foreground text-xs/relaxed tabular-nums">{job?.total ? `File ${Math.min(job.done + 1, job.total)} of ${job.total}` : "Starting"}</span>
         </div>
-      ) : <span className="text-muted-foreground text-xs/relaxed">Your files stay as they are. New ones go in a folder you choose.</span>}>
-      <fieldset disabled={running} className="grid h-[min(560px,calc(100vh-10rem))] relative grid-cols-2 border-y before:absolute before:inset-y-0 before:left-1/2 before:z-10 before:w-(--hair) before:bg-border">
+      ) : <span className="text-muted-foreground min-w-0 truncate text-xs/relaxed">Your files stay as they are. New ones go in a folder you choose.</span>}>
+      <fieldset disabled={running} className="grid relative h-[min(560px,calc(100vh-13.5rem))] overflow-clip grid-cols-2 border-y before:absolute before:inset-y-0 before:left-1/2 before:z-10 before:w-(--hair) before:bg-border">
         <ScrollArea>
           <Section title={files.length ? plural(files.length, "file") : "Files"}>
             {files.length > 0 && (
@@ -137,7 +123,7 @@ export function BatchDialog({ bates }: { bates?: boolean }) {
           <Section title="Do this to every file">
             {shown.map((s) => (
               <div key={s.id} className="grid gap-3">
-                <Check label={s.label} checked={on.includes(s.id)} onChange={(v) => toggle(s.id, v)} />
+                <Check label={s.label} checked={on.includes(s.id)} onChange={(v) => setOn(v ? [...on, s.id] : on.filter((o) => o !== s.id))} />
                 {on.includes(s.id) && s.ui && <FieldSet className="gap-3 rounded-md border p-3" data-step={s.id}>{s.ui}</FieldSet>}
               </div>
             ))}

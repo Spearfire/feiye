@@ -10,7 +10,7 @@ use ::windows::Win32::Graphics::Gdi::*;
 use ::windows::Win32::Graphics::Printing::*;
 use ::windows::Win32::Storage::Xps::*;
 use ::windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
-use ::windows::Win32::UI::WindowsAndMessaging::IDOK;
+use ::windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, IDOK};
 use feiye_core::Error;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -438,7 +438,10 @@ impl PrintBackend for Gdi {
         })
     }
 
-    fn properties(&self, printer: &str, window: Option<isize>, driver: Option<&[u8]>) -> Result<Option<Vec<u8>>> {
+    fn properties(&self, printer: &str, driver: Option<&[u8]>) -> Result<Option<Vec<u8>>> {
+        // The dialog belongs to the window it was opened from, or it could end up behind it.
+        // SAFETY: takes nothing and may return no window.
+        let window = Some(unsafe { GetForegroundWindow() }.0 as isize).filter(|w| *w != 0);
         on_driver_thread(|| {
             let h = PrinterHandle::open(printer)?;
             let current = h.devmode(driver)?;

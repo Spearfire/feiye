@@ -289,12 +289,12 @@ pub fn fillable(form: &Form) -> Result<()> {
 /// everything it asks for) and the XFA copy of the form, which would keep showing old values.
 pub fn settle(tx: &mut Tx, form: &Form, drawn: &BTreeSet<usize>) -> Result<()> {
     if form.need_appearances {
-        for (i, node) in form.nodes.iter().enumerate().filter(|(i, _)| !drawn.contains(i)) {
+        for (_, node) in form.nodes.iter().enumerate().filter(|(i, _)| !drawn.contains(i)) {
             for w in &node.widgets {
                 let keep = match node.kind {
                     Kind::Checkbox | Kind::Radio => has_state(tx, w.id, &w.on),
                     Kind::Button | Kind::Signature => tx.get_dictionary(w.id).is_ok_and(|d| st::dict(tx, d, "AP").is_some()),
-                    _ => form.nodes[i].signed,
+                    _ => false,
                 };
                 if !keep {
                     appearance::draw(tx, node, w, None)?;

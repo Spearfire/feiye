@@ -2,7 +2,7 @@
 //! up on the page, and what state it was drawn with.
 
 use super::fonts::PdfFont;
-use super::lexer::{self, Op};
+use feiye_content::lexer::{self, Op};
 use crate::util::stream_data;
 use lopdf::{Dictionary, Document, Object, ObjectId};
 use feiye_core::{Color, Matrix, Point, Rect};
@@ -171,7 +171,7 @@ impl<'a> Machine<'a> {
         let mut marked: Vec<Option<usize>> = vec![];
 
         for (i, op) in ops.iter().enumerate() {
-            let src = (op.start, op.end);
+            let src = (op.span.start, op.span.end);
             if stack.is_empty()
                 && matches!(op.name.as_slice(), b"cm" | b"gs" | b"Tc" | b"Tw" | b"Tz" | b"Ts" | b"Tr" | b"W" | b"W*")
             {
@@ -394,7 +394,7 @@ impl<'a> Machine<'a> {
     }
     /// Colour set by `sc`/`scn`, if the current space is one whose numbers mean what they say.
     fn color(&self, res: Option<&'a Dictionary>, src: &[(usize, usize)], ops: &[Op], op: &Op) -> Option<Color> {
-        let set = src.first().and_then(|s| ops.binary_search_by_key(&s.0, |o| o.start).ok()).map(|i| &ops[i]);
+        let set = src.first().and_then(|s| ops.binary_search_by_key(&s.0, |o| o.span.start).ok()).map(|i| &ops[i]);
         if let Some(space) = set.filter(|o| o.name == b"cs") {
             self.initial_color(res, space)?;
         }

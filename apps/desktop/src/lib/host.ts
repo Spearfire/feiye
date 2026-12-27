@@ -1,8 +1,8 @@
 /**
  * Everything the interface needs from its surroundings. Two adapters: Tauri (the app) and
- * plain HTTP (a browser tab talking to feiye-devserver). Nothing else imports Tauri.
+ * plain HTTP (a browser tab talking to feiye-devserver). Only the start in main.tsx knows Tauri too.
  */
-export interface FileFilter {
+interface FileFilter {
   name: string
   extensions: string[]
 }
@@ -14,7 +14,7 @@ export interface Update {
   /** Closes the app, which comes back as the new version. */
   install(): Promise<void>
 }
-export interface Host {
+interface Host {
   kind: "app" | "browser"
   call<T>(command: string, args: unknown): Promise<T>
   bytes(command: string, args: unknown): Promise<ArrayBuffer>

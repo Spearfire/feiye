@@ -9,6 +9,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { attempt, PDF, runJob } from "@/lib/docs"
 import { call, host } from "@/lib/host"
+import { drawPicture } from "@/lib/pixels"
 import type { Tab } from "@/lib/store"
 import type { PrinterCaps, PrintLayout, Printer } from "@/lib/types"
 import { plural } from "@/lib/utils"
@@ -51,7 +52,6 @@ const initial = {
   duplex: "off" as "off" | "long" | "short",
   bin: null as string | number | null,
   content: "markups" as "document" | "markups" | "stamps" | "forms_only",
-
   dpi: 300,
 }
 type Options = typeof initial
@@ -148,10 +148,10 @@ export function PrintDialog({ tab }: { tab: Tab }) {
   const paper = own ? undefined : caps?.papers.find((p) => p.id === o.paper)
   return (
     <Modal title="Print" width={912} flush action={pdf ? "Save as PDF" : "Print"} onAction={print} disabled={!!blocked || !range.ok || !!problem || !layout || !o.printer}
-      extra={<span className="text-muted-foreground truncate text-xs/relaxed" aria-live="polite">
+      extra={<span className="text-muted-foreground min-w-0 truncate text-xs/relaxed" aria-live="polite">
         {blocked ? "The author of this document does not allow printing." : !range.ok ? "This page range is not possible." : problem ?? (layout ? `${plural(layout.sheets * o.copies, "sheet")}${paper ? ` of ${paper.name}` : ""}` : "")}
       </span>}>
-      <div className="grid h-[min(620px,calc(100vh-10rem))] relative grid-cols-2 border-y before:absolute before:inset-y-0 before:left-1/2 before:z-10 before:w-(--hair) before:bg-border">
+      <div className="grid relative h-[min(620px,calc(100vh-13.5rem))] overflow-clip grid-cols-2 border-y before:absolute before:inset-y-0 before:left-1/2 before:z-10 before:w-(--hair) before:bg-border">
         <ScrollArea>
           <Section>
             <Row label="Printer">
@@ -252,10 +252,7 @@ function Preview({ tab, settings, side, sides, setSide, ready, scale }: { tab: T
       host.bytes("print.preview", { doc: tab.id, settings, side, width: 760 }).then((buf) => {
         const c = ref.current
         if (!live || !c) return
-        const [w, h] = new Uint32Array(buf, 0, 2)
-        c.width = w
-        c.height = h
-        c.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(buf, 8), w, h), 0, 0)
+        drawPicture(c, buf)
         c.style.visibility = "visible"
       }, () => {}).finally(done)
     }, 60)

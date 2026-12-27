@@ -27,12 +27,7 @@ const MIN_TEXT: usize = 8;
 struct PrinterArg {
     printer: String,
 }
-#[derive(Deserialize)]
-struct PropertiesArg {
-    printer: String,
-    /// Native handle of the window that owns the dialog.
-    window: Option<isize>,
-}
+
 #[derive(Deserialize)]
 struct LayoutArg {
     doc: u32,
@@ -130,7 +125,7 @@ pub fn register(r: &mut Registry) {
     });
     let d = desk.clone();
     r.json("print.run", move |app, a: RunArg| d.run(app, a));
-    r.json("print.properties", move |app, a: PropertiesArg| desk.properties(app, a));
+    r.json("print.properties", move |app, a: PrinterArg| desk.properties(app, a));
 
     let s = shell.clone();
     r.json("platform.info", move |_, _: Value| Ok(s.info()));
@@ -315,6 +310,14 @@ impl Desk {
     }
 
     fn run(&self, app: &Arc<App>, a: RunArg) -> Result<Value> {
+        let done = self.send(app, a);
+        // Finished or given up: let go of the document's memory.
+        *self.job.lock() = None;
+        *self.document.lock() = None;
+        done
+    }
+
+    fn send(&self, app: &Arc<App>, a: RunArg) -> Result<Value> {
         let job = self.job(app, a.doc, a.settings)?;
         let watched = a.job.as_deref().map(|id| app.job(id));
         let step = |done: usize, total: usize| watched.as_ref().map_or(Ok(()), |w| w.step(done, total));
@@ -326,7 +329,7 @@ impl Desk {
             let vectors = self.in_vectors(app, &s, &job)?;
             let job = vectors.as_ref().unwrap_or(&job);
             pictures = job.settings.as_image || !Effects::new(&job.settings).is_none();
-            save_as_pdf(&s, job, &step)?;
+            save_as_pdf(app, &s, job, &step)?;
         } else {
             let s = &job.settings;
             let cancel = watched.as_ref().map_or_else(|| Arc::new(AtomicBool::new(false)), |w| w.cancel_flag());
@@ -345,18 +348,15 @@ impl Desk {
             };
             self.backend.print(&ticket, &Running { job: &job, progress: &step }, &cancel)?;
         }
-        // Finished: let go of the document's memory.
-        *self.job.lock() = None;
-        *self.document.lock() = None;
         Ok(json!({ "sides": sides, "pictures": pictures }))
     }
 
-    fn properties(&self, app: &Arc<App>, a: PropertiesArg) -> Result<bool> {
+    fn properties(&self, app: &Arc<App>, a: PrinterArg) -> Result<bool> {
         if a.printer == PDF_PRINTER {
             return Ok(false);
         }
         let old = driver_settings(app, &a.printer);
-        let Some(new) = self.backend.properties(&a.printer, a.window, old.as_deref())? else { return Ok(false) };
+        let Some(new) = self.backend.properties(&a.printer, old.as_deref())? else { return Ok(false) };
         let mut all: BTreeMap<String, String> = app.store.get(DRIVER_SETTINGS);
         all.insert(a.printer.clone(), new.iter().map(|b| format!("{b:02x}")).collect());
         app.store.put(DRIVER_SETTINGS, &all)?;
@@ -368,11 +368,9 @@ impl Desk {
     }
 }
 
-fn save_as_pdf(s: &Session, job: &Job, step: &dyn Fn(usize, usize) -> Result<()>) -> Result<()> {
+fn save_as_pdf(app: &App, s: &Session, job: &Job, step: &dyn Fn(usize, usize) -> Result<()>) -> Result<()> {
     let target = job.settings.output.clone().ok_or_else(|| Error::Invalid("Choose where to save the PDF.".into()))?;
-    if s.origin.read().path.as_ref() == Some(&target) {
-        return Err(Error::Invalid("Choose another name. This would replace the document you are printing.".into()));
-    }
+    super::not_open(app, &target)?;
     // A PDF is a copy, not a printout: permission to print alone does not cover it.
     s.require(Permission::Copy)?;
     s.require(Permission::Modify)?;

@@ -7,17 +7,16 @@ import { Button } from "@/components/ui/button"
 import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { FieldDescription, FieldSet } from "@/components/ui/field"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { adopt, attempt, change, confirm, IMAGES, openFiles, PDF, refresh, runJob, withPassword } from "@/lib/docs"
+import { adopt, attempt, change, confirm, OPENABLE, openFiles, PDF, probe, refresh, runJob } from "@/lib/docs"
 import { call, host } from "@/lib/host"
+import { PAPERS } from "@/lib/pages"
 import { get, type Tab } from "@/lib/store"
 import type { DocState } from "@/lib/types"
-import { formatBytes, formatDate, parsePages, plural } from "@/lib/utils"
+import { fileName, formatBytes, formatDate, parsePages, plural, stem } from "@/lib/utils"
 import { selectedPages } from "@/tools/page-selection"
 import { close, closeIf, Labelled, Modal, Radios, usePageRange } from "./modal"
 import { useProtection } from "./protection"
 
-const stem = (tab: Tab) => tab.doc.name.replace(/\.pdf$/i, "")
-export const fileName = (p: string) => p.split(/[\\/]/).pop()!
 export const openAction = (path: string) => ({ action: { label: "Show in folder", onClick: () => void attempt(() => call("platform.reveal", { path })) } })
 
 interface Info {
@@ -45,9 +44,9 @@ export function PropertiesDialog({ tab }: { tab: Tab }) {
               {(["title", "author", "subject", "keywords"] as const).map((k) => (
                 <Row key={k} label={k[0].toUpperCase() + k.slice(1)}><TextInput aria-label={k} value={edit[k] ?? info[k] ?? ""} onChange={(e) => setEdit({ ...edit, [k]: e.target.value })} /></Row>
               ))}
-              {Object.entries(info.custom ?? {}).map(([k, v]) => fact(k, String(v)))}
+              {Object.entries(info.custom ?? {}).map(([k, v]) => <Row key={k} label={k}><span className="min-w-0 break-words select-text text-xs/relaxed">{v}</span></Row>)}
             </TabsContent>
-            <TabsContent value="file" className="flex min-h-0 flex-col"><ScrollArea><div className="grid content-start gap-3">
+            <TabsContent value="file" className="flex min-h-0 flex-col"><ScrollArea className="-mx-4"><div className="grid content-start gap-3 px-4">
               {fact("Location", tab.doc.path ?? "Not saved yet")}
               {fact("Size", formatBytes(info.file_size))}
               {fact("Pages", tab.doc.page_count.toLocaleString())}
@@ -62,12 +61,12 @@ export function PropertiesDialog({ tab }: { tab: Tab }) {
               {fact("Tagged for accessibility", info.tagged ? "Yes" : "No")}
               {fact("Contains", [info.has_form && "form fields", info.signed && "signatures", info.has_javascript && "scripts (never run)"].filter(Boolean).join(", "))}
             </div></ScrollArea></TabsContent>
-            <TabsContent value="fonts" className="flex min-h-0 flex-col"><ScrollArea>
+            <TabsContent value="fonts" className="flex min-h-0 flex-col"><ScrollArea className="-mx-4"><div className="px-4">
               {!info.fonts.length && <p className="text-muted-foreground text-xs/relaxed">This document uses no fonts.</p>}
               {info.fonts.map((f, i) => (
                 <div key={i} className="flex h-9 items-center justify-between gap-4 border-b text-xs/relaxed last:border-0"><span className="truncate select-text">{f.name}</span><span className="text-muted-foreground shrink-0 text-xs">{f.type}{f.embedded ? (f.subset ? ", embedded subset" : ", embedded") : ", not embedded"}</span></div>
               ))}
-            </ScrollArea></TabsContent>
+            </div></ScrollArea></TabsContent>
             <TabsContent value="security" className="grid content-start gap-3">
               {fact("Protection", s ? "Password" : "None")}
               {([["Printing", "print"], ["Changing", "modify"], ["Copying text", "copy"], ["Commenting", "annotate"], ["Filling in forms", "fill_forms"], ["Organizing pages", "assemble"]] as const).map(([l, k]) => fact(l, !s || s.owner || s[k] ? "Allowed" : "Not allowed"))}
@@ -119,7 +118,7 @@ export function ExportDialog({ tab, format: first, protect: locked }: { tab: Tab
       files = await runJob("Exporting", "export.images", { doc: tab.id, dir, name: "{name} {page}", format, pages: range.pages, dpi, color, quality, multipage, transparent, annotations })
     } else {
       const ext = format.startsWith("pdf") ? "pdf" : format
-      const path = await host.pickSave({ title: "Export", name: `${stem(tab)}${ext === "pdf" ? (pdf && protect ? " (protected)" : " (export)") : ""}.${ext}`, filters: [{ name: FORMATS.find((f) => f[0] === format)![1], extensions: [ext] }] })
+      const path = await host.pickSave({ title: "Export", name: `${stem(tab.doc.name)}${ext === "pdf" ? (pdf && protect ? " (protected)" : " (export)") : ""}.${ext}`, filters: [{ name: FORMATS.find((f) => f[0] === format)![1], extensions: [ext] }] })
       if (!path) return
       close()
       files = pdf
@@ -147,7 +146,7 @@ export function ExportDialog({ tab, format: first, protect: locked }: { tab: Tab
       {(image || format === "pdf_image") && (
         <>
           <Row label="Resolution"><NumberInput label="Resolution" unit="dpi" min={10} max={2400} step={10} value={dpi} onChange={setDpi} /></Row>
-          <FieldDescription className="text-right tabular-nums">{Math.round((geo.width / 72) * dpi).toLocaleString()} × {Math.round((geo.height / 72) * dpi).toLocaleString()} pixels</FieldDescription>
+          <FieldDescription className="-mt-2 text-right tabular-nums">{Math.round((geo.width / 72) * dpi).toLocaleString()} × {Math.round((geo.height / 72) * dpi).toLocaleString()} pixels</FieldDescription>
         </>
       )}
       {image && (
@@ -212,10 +211,9 @@ export function MergeDialog() {
     setParts(next)
   }
   const add = async () => {
-    const more = await host.pickOpen({ title: "Add files", multiple: true, filters: [{ name: "PDF documents and images", extensions: ["pdf", ...IMAGES[0].extensions] }] })
+    const more = await host.pickOpen({ title: "Add files", multiple: true, filters: OPENABLE })
     for (const path of more) {
-      // Asking for the password now, with the file's name, beats failing at the end.
-      const found = await attempt(() => withPassword(path, async (password) => ({ password, ...(await call<{ page_count: number }>("doc.probe", { path, password })) })))
+      const found = await probe(path)
       if (found) setParts((l) => [...l, { path, password: found.password, name: fileName(path), count: found.page_count, text: "" }])
     }
   }
@@ -249,17 +247,27 @@ export function MergeDialog() {
   )
 }
 
-export function OcrDialog({ tab }: { tab: Tab }) {
+/** Which of the languages Windows can recognize to look for. They are asked for once `wanted`. */
+export function useOcrLanguage(wanted = true) {
   const [languages, setLanguages] = useState<{ id: string; name: string }[] | null>(null)
   const [language, setLanguage] = useState("")
+  useEffect(() => {
+    if (!wanted || languages) return
+    void attempt(async () => {
+      const l = await call<{ id: string; name: string }[]>("ocr.languages")
+      setLanguages(l)
+      setLanguage(l[0]?.id ?? "")
+    })
+  }, [wanted, languages])
+  const none = languages?.length === 0
+  const ui = none ? <FieldDescription>Windows has no text recognition language installed. Add one under Settings, Time and language, Language and region.</FieldDescription>
+    : <Row label="Language"><Choice label="Language" value={language} onChange={setLanguage} options={(languages ?? []).map((l) => [l.id, l.name] as const)} /></Row>
+  return { language, none, ui }
+}
+export function OcrDialog({ tab }: { tab: Tab }) {
+  const { language, none, ui } = useOcrLanguage()
   const [skip, setSkip] = useState(true)
   const range = usePageRange(tab)
-  useEffect(() => void attempt(async () => {
-    const l = await call<{ id: string; name: string }[]>("ocr.languages")
-    setLanguages(l)
-    setLanguage(l[0]?.id ?? "")
-  }), [])
-  const none = languages?.length === 0
   return (
     <Modal title="Recognize text" note="Makes scanned pages searchable. Everything happens on this computer." action="Recognize" disabled={!language || !range.ok} onAction={async () => {
       close()
@@ -268,9 +276,9 @@ export function OcrDialog({ tab }: { tab: Tab }) {
       await refresh(tab.id)
       toast.success(r.pages ? `Text recognized on ${plural(r.pages, "page")}` : "No scanned pages found.")
     }}>
-      {none ? <p className="text-xs/relaxed text-pretty">Windows has no text recognition language installed. Add one under Settings, Time and language, Language and region.</p> : (
+      {ui}
+      {!none && (
         <>
-          <Row label="Language"><Choice label="Language" value={language} onChange={setLanguage} options={(languages ?? []).map((l) => [l.id, l.name] as const)} /></Row>
           <Check label="Skip pages that already have text" checked={skip} onChange={setSkip} />
           {range.ui && <Labelled label="Pages">{range.ui}</Labelled>}
         </>
@@ -279,36 +287,34 @@ export function OcrDialog({ tab }: { tab: Tab }) {
   )
 }
 
-const SIZES: Record<string, [string, number, number]> = { same: ["Same as this page", 0, 0], a4: ["A4", 595.28, 841.89], letter: ["Letter", 612, 792], legal: ["Legal", 612, 1008], a3: ["A3", 841.89, 1190.55], a5: ["A5", 419.53, 595.28] }
+const SIZES = { same: ["Same as this page", 0, 0], ...PAPERS } as const
 export function InsertDialog({ tab }: { tab: Tab }) {
   const [what, setWhat] = useState<"file" | "blank">("file")
   const [where, setWhere] = useState<"after" | "before" | "start" | "end">("after")
   const [page, setPage] = useState(() => (get().prefs.right === "pages" ? (selectedPages(tab.id).at(-1) ?? tab.view.page) : tab.view.page) + 1)
-  const [size, setSize] = useState("same")
+  const [size, setSize] = useState<keyof typeof SIZES>("same")
   const [count, setCount] = useState(1)
   const at = where === "start" ? 0 : where === "end" ? tab.doc.page_count : where === "before" ? page - 1 : page
   const go = async () => {
     if (what === "blank") {
       const [, w, h] = SIZES[size]
       const g = tab.geometry[page - 1]
-      await change("page.insert_blank", { at, width: w || g.width, height: h || g.height, count })
-    } else {
-      const paths = await host.pickOpen({ title: "Insert pages from", multiple: true, filters: [{ name: "PDF documents and images", extensions: ["pdf", ...IMAGES[0].extensions] }] })
-      if (!paths.length) return
-      let to = at
-      for (const path of paths) {
-        const found = await attempt(() => withPassword(path, async (password) => (await call("doc.probe", { path, password }), { password })))
-        if (found) to += (await change<number>("page.insert_file", { at: to, path, password: found.password })) ?? 0
-      }
+      return closeIf(await change("page.insert_blank", { at, width: w || g.width, height: h || g.height, count }))
     }
-    close()
+    let to = at
+    for (const path of await host.pickOpen({ title: "Insert pages from", multiple: true, filters: OPENABLE })) {
+      const found = await probe(path)
+      if (found) to += (await change<number>("page.insert_file", { at: to, path, password: found.password })) ?? 0
+    }
+    // Nothing chosen or nothing that worked: the settings stay for another try.
+    if (to > at) close()
   }
   return (
     <Modal title="Insert pages" action={what === "file" ? "Choose files" : "Insert"} onAction={go}>
       <Row label="Insert"><Choice label="Insert" value={what} onChange={setWhat} options={[["file", "PDF files or images"], ["blank", "Blank pages"]]} /></Row>
       {what === "blank" && (
         <>
-          <Row label="Size"><Choice label="Page size" value={size} onChange={setSize} options={Object.entries(SIZES).map(([k, v]) => [k, v[0]] as const)} /></Row>
+          <Row label="Size"><Choice label="Page size" value={size} onChange={setSize} options={(Object.keys(SIZES) as (keyof typeof SIZES)[]).map((k) => [k, SIZES[k][0]] as const)} /></Row>
           <Row label="How many"><NumberInput label="How many" min={1} max={500} value={count} onChange={(v) => setCount(Math.round(v))} /></Row>
         </>
       )}
@@ -329,14 +335,14 @@ export function ExtractDialog({ tab, split }: { tab: Tab; split?: boolean }) {
   const go = async () => {
     let files: string[] | undefined
     if (mode === "extract") {
-      const path = await host.pickSave({ title: "Save pages as", name: `${stem(tab)} (pages).pdf`, filters: PDF })
+      const path = await host.pickSave({ title: "Save pages as", name: `${stem(tab.doc.name)} (pages).pdf`, filters: PDF })
       if (!path) return
       const pages = range.pages ?? Array.from({ length: tab.doc.page_count }, (_, i) => i)
       files = await change<string[]>("page.extract", { pages, path, separate, delete_after: remove })
     } else {
       const dir = await host.pickFolder("Save the parts to")
       if (!dir) return
-      files = await change<string[]>("page.split", { dir, prefix: stem(tab), mode: by === "every" ? { every: n } : by === "max_mb" ? { max_mb: mb } : { bookmarks: true } })
+      files = await change<string[]>("page.split", { dir, prefix: stem(tab.doc.name), mode: by === "every" ? { every: n } : by === "max_mb" ? { max_mb: mb } : { bookmarks: true } })
     }
     if (!files) return
     close()

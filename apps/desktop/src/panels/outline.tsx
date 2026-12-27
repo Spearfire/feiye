@@ -7,12 +7,13 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { attempt, change } from "@/lib/docs"
 import { call } from "@/lib/host"
-import { pageLabel } from "@/lib/pages"
+import { bookmarkTitle } from "@/lib/pages"
 import type { Tab } from "@/lib/store"
 import type { OutlineItem } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { goTo, selectedText } from "@/viewer/api"
+import { goTo } from "@/viewer/api"
 import { followTarget } from "@/viewer/link-layer"
+import { PanelFooter } from "./panel"
 
 type Path = number[]
 /** Returns a copy of the tree with the list containing `path` replaced. */
@@ -36,7 +37,7 @@ export function OutlinePanel({ tab }: { tab: Tab }) {
     void change("outline.set", { items: next })
   }
   const add = async () => {
-    const title = (await selectedText()).replace(/\s+/g, " ").trim().slice(0, 120) || `Page ${pageLabel(tab, tab.view.page)}`
+    const title = await bookmarkTitle(tab, tab.view.page)
     store([...(items ?? []), { title, page: tab.view.page, children: [] }])
     setRenaming(String(items?.length ?? 0))
   }
@@ -60,7 +61,6 @@ export function OutlinePanel({ tab }: { tab: Tab }) {
     </>
   )
 }
-export const PanelFooter = ({ children }: { children: React.ReactNode }) => <footer className="flex shrink-0 gap-1 border-t p-4">{children}</footer>
 
 interface Shared {
   items: OutlineItem[]
@@ -104,13 +104,16 @@ function Node({ it, path, siblings, ...shared }: { it: OutlineItem; path: Path; 
           <ChevronRight className={cn("transition-transform", open && "rotate-90")} />
         </Button>
         {renaming === key ? (
-          <TextInput autoFocus defaultValue={it.title} aria-label="Bookmark name" className="h-6 flex-1 px-2" onFocus={(e) => e.target.select()}
+          <TextInput data-interactive autoFocus defaultValue={it.title} aria-label="Bookmark name" className="h-6 flex-1 px-2" onFocus={(e) => e.target.select()}
             onBlur={(e) => {
               setRenaming(null)
               const title = e.target.value.trim()
               if (title && title !== it.title) store(edit(items, path, (l, i) => ((l[i] = { ...l[i], title }), l)))
             }}
-            onKeyDown={(e) => (e.key === "Enter" || e.key === "Escape") && e.currentTarget.blur()} />
+            onKeyDown={(e) => {
+              if (e.key === "Escape") e.currentTarget.value = it.title
+              if (e.key === "Escape" || e.key === "Enter") e.currentTarget.blur()
+            }} />
         ) : (
           <Button variant="ghost" className="min-w-0 flex-1 justify-start bg-transparent! px-1" title={it.title} style={{ fontWeight: it.bold ? 600 : 400, fontStyle: it.italic ? "italic" : undefined }}
             onClick={() => (it.page != null ? goTo(it.page, it.y) : it.url && void followTarget({ url: it.url }))}>

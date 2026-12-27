@@ -1,7 +1,7 @@
 //! One self-contained HTML file; pictures are embedded.
 
 use super::{base64, escape, num};
-use crate::docmodel::{Align, Block, Model, Span};
+use crate::doc_model::{Align, Block, Model, Span};
 use feiye_core::Color;
 use std::fmt::Write;
 
@@ -11,7 +11,7 @@ pub fn write(m: &Model, breaks: bool) -> Vec<u8> {
         Block::Paragraph(p) if p.heading.is_none() => p.spans.first().map(|s| s.style.family),
         _ => None,
     });
-    let family = family.unwrap_or(crate::docmodel::Family::Sans).names().1;
+    let family = family.unwrap_or(crate::doc_model::Family::Sans).names().1;
     let _ = write!(
         o,
         "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width\">\n\

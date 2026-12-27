@@ -2,7 +2,7 @@
 
 *Pronounced "faye". 扉页 (fēiyè) is Chinese for the title page of a book. 飞页, "flying page"*
 
-A fast PDF viewer and editor for Windows, written in Rust. It covers what most people use Adobe Acrobat for, without accounts, AI features, tracking or background services.
+A fast PDF viewer and editor for Windows, written in Rust. It covers what most people use Adobe Acrobat for, without accounts, tracking or background services.
 
 Your documents never leave your computer. The app goes online only to get updates, which you can turn off, and to fetch a timestamp when you ask for one while signing.
 
@@ -52,13 +52,13 @@ node scripts/setup-updates.mjs OWNER/REPO
 
 The script creates your signing key outside this folder and tells you which two secrets to add on GitHub. **Back up the key.** Without it, installed copies can never update again. Until you run the script, the app works normally and simply has no update channel.
 
-The repository, or at least its releases, must be public for updates to reach people.
+The repository must be public for updates to reach people.
 
 From then on `npm run tauri build` signs what it makes, so it needs the key as well: set `TAURI_SIGNING_PRIVATE_KEY` to the path of the file, and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if it has a password.
 
 ## Publish a version
 
-1. Change `version` in `apps/desktop/package.json` and commit.
+1. Change `version` in `apps/desktop/package.json` and in `Cargo.toml`, then commit.
 2. Push it, wait for the tests on GitHub to pass, then open **Actions > Release** there and press **Run workflow**.
 
 There is only ever one release, the universal installer. `feiye_setup_x64.exe` fetches whatever version is newest, checks its signature and starts it, so it never needs replacing and this link always works:
@@ -67,7 +67,7 @@ There is only ever one release, the universal installer. `feiye_setup_x64.exe` f
 https://github.com/Spearfire/feiye/releases/latest/download/feiye_setup_x64.exe
 ```
 
-The other files beside it are the newest version itself. Installed copies fetch it quietly, offer it, and restart as the new version with the same documents open.
+The newest version itself lies in the branch `updates`, which the workflow fills. Installed copies fetch it quietly, offer it, and restart as the new version with the same documents open.
 The installer is not signed with a Windows code signing certificate, so SmartScreen warns people the first time. Buying a certificate is the only cure.
 
 ## How it is put together
@@ -112,11 +112,12 @@ npm run build
 npm run test:align
 npm run test:ui
 npm run test:editing
-npm run test:tools
+npm run test:features
+npm run test:regressions
 npm run test:workflows
 ```
 
-It needs Playwright: `npm install --no-save playwright` and `npx playwright install chromium`.
+They need a browser once: `npx playwright install chromium`. `test:workflows` checks the files Feiye writes with other programs: `qpdf`, Poppler, OpenSSL and `file` have to be installed.
 
 ## License
 

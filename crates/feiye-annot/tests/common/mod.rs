@@ -19,7 +19,7 @@ pub fn add_one(w: &mut WorkingDoc, json: serde_json::Value) -> Annot {
     w.edit("Add", |tx| add(tx, vec![props(json)])).unwrap().pop().unwrap()
 }
 pub fn change(w: &mut WorkingDoc, id: &str, json: serde_json::Value) -> Annot {
-    w.edit("Change", |tx| update(tx, id, props(json))).unwrap()
+    w.edit("Change", |tx| update(tx, &[id.to_string()], &props(json))).unwrap().pop().unwrap()
 }
 /// Reads the comments from the bytes alone, as another program would.
 pub fn reread(w: &WorkingDoc) -> Vec<Annot> {

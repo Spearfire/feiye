@@ -15,9 +15,9 @@ import { attempt, change } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import { get, patchTab, set, type Tab } from "@/lib/store"
 import type { Annot, AnnotKind } from "@/lib/types"
-import { cn, formatDate, plural } from "@/lib/utils"
+import { cn, formatDate, plural, stem } from "@/lib/utils"
 import { reveal } from "@/viewer/api"
-import { PanelFooter } from "./outline"
+import { PanelFooter } from "./panel"
 
 export const KIND: Record<AnnotKind, [string, LucideIcon]> = {
   note: ["Note", MessageSquare], highlight: ["Highlight", Highlighter], underline: ["Underline", Underline], squiggly: ["Squiggly", Underline],
@@ -47,7 +47,7 @@ export function CommentsPanel({ tab }: { tab: Tab }) {
   }, [all, filter, sort])
 
   const exportTo = async (format: string, ext: string, summary: boolean) => {
-    const path = await host.pickSave({ title: summary ? "Save comment summary" : "Export comments", name: `${tab.doc.name.replace(/\.pdf$/i, "")} comments.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] })
+    const path = await host.pickSave({ title: summary ? "Save comment summary" : "Export comments", name: `${stem(tab.doc.name)} comments.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] })
     if (path && (await attempt(async () => (await call(summary ? "annot.summary" : "annot.export", { doc: tab.id, path, format, ...(summary && { sort }) }), true)))) toast.success("Comments exported")
   }
   const importFrom = async () => {
@@ -62,7 +62,7 @@ export function CommentsPanel({ tab }: { tab: Tab }) {
         <TextInput placeholder="Filter" aria-label="Filter comments" value={filter} onChange={(e) => setFilter(e.target.value)} />
         <Choice label="Sort by" value={sort} onChange={setSort} options={[["page", "By page"], ["date", "By date"], ["author", "By author"], ["kind", "By type"]]} />
       </div>
-      <ScrollArea className="flex-1" data-testid="comments"><div className="p-2">
+      <ScrollArea className="flex-1" data-testid="comments"><div className="p-1">
         {!all.length && <EmptyNote>No comments yet. Pick a tool on the right, or select text to highlight it.</EmptyNote>}
         {all.length > 0 && !threads.length && <EmptyNote>No comments match.</EmptyNote>}
         {threads.map(({ root, replies }) => <Thread key={root.id} tab={tab} root={root} replies={replies} open={tab.selected.includes(root.id)} />)}
@@ -104,7 +104,7 @@ function Thread({ tab, root, replies, open }: { tab: Tab; root: Annot; replies: 
   return (
     <article ref={ref} className={cn("group rounded-md", open && "bg-background ring-border ring-1")}>
       <div className="relative">
-        <Item asChild size="xs" className="flex-nowrap items-start pr-9">
+        <Item asChild size="xs" className="flex-nowrap items-start border-0 pr-9">
         <button onClick={select} aria-label={`${label} on page ${root.page + 1}`}>
           <ItemMedia variant="icon"><Icon style={{ color: root.color ?? undefined }} /></ItemMedia>
           <ItemContent className="min-w-0 text-left">
@@ -112,7 +112,7 @@ function Thread({ tab, root, replies, open }: { tab: Tab; root: Annot; replies: 
               <span className="truncate">{root.author || label}</span>
               {root.status && root.status !== "None" && <Badge variant="secondary">{root.status}</Badge>}
             </ItemTitle>
-            <span className="text-muted-foreground truncate">{root.author ? `${label}, ` : ""}page {root.page + 1}{root.measure?.label ? `, ${root.measure.label}` : ""}{root.modified ? `, ${formatDate(root.modified)}` : ""}</span>
+            <span className="text-muted-foreground truncate" title={formatDate(root.modified)}>{root.author ? `${label}, ` : ""}page {root.page + 1}{root.measure?.label ? `, ${root.measure.label}` : ""}{root.modified ? `, ${formatDate(root.modified, false)}` : ""}</span>
             {!open && root.contents && <span className="line-clamp-3 break-words whitespace-pre-wrap">{root.contents}</span>}
           </ItemContent>
         </button>
@@ -152,7 +152,7 @@ function Thread({ tab, root, replies, open }: { tab: Tab; root: Annot; replies: 
           ))}
           <div className="flex gap-2">
             <TextInput placeholder="Reply" aria-label="Reply" value={reply} onChange={(e) => setReply(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void send()} />
-            <Button variant="outline" disabled={!reply.trim()} onClick={() => void send()}>Send</Button>
+            <Button variant="outline" className="w-words" disabled={!reply.trim()} onClick={() => void send()}>Send</Button>
           </div>
         </div>
       )}
@@ -162,9 +162,9 @@ function Thread({ tab, root, replies, open }: { tab: Tab; root: Annot; replies: 
 function NoteBox({ a }: { a: Annot }) {
   const [text, setText] = useState(a.contents)
   return (
-    <Textarea dir="auto" aria-label="Comment" placeholder="Add a comment" className="min-h-16" autoFocus={a.kind === "note" && !a.contents} disabled={a.locked || !a.editable}
+    <Textarea dir="auto" data-interactive aria-label="Comment" placeholder="Add a comment" className="min-h-16" autoFocus={a.kind === "note" && !a.contents} disabled={a.locked || !a.editable}
       value={text} onChange={(e) => setText(e.target.value)} onBlur={() => text !== a.contents && void change("annot.update", { id: a.id, patch: { contents: text } })}
-      onKeyDown={(e) => e.key === "Enter" && e.ctrlKey && e.currentTarget.blur()} />
+      onKeyDown={(e) => (e.key === "Escape" || (e.key === "Enter" && e.ctrlKey)) && e.currentTarget.blur()} />
   )
 }
 /** Click to change a reply. */
@@ -173,7 +173,7 @@ function ReplyText({ r }: { r: Annot }) {
   if (text == null)
     return <button className="text-left text-xs/relaxed break-words whitespace-pre-wrap" title="Edit reply" onClick={() => setText(r.contents)}>{r.contents}</button>
   return (
-    <Textarea dir="auto" aria-label="Edit reply" autoFocus className="min-h-12" value={text} onChange={(e) => setText(e.target.value)}
+    <Textarea dir="auto" data-interactive aria-label="Edit reply" autoFocus className="min-h-12" value={text} onChange={(e) => setText(e.target.value)}
       onBlur={() => (text.trim() && text !== r.contents ? void change("annot.update", { id: r.id, patch: { contents: text } }) : setText(null))}
       onKeyDown={(e) => {
         if (e.key === "Escape") setText(null)

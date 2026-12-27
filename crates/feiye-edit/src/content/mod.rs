@@ -5,18 +5,17 @@
 
 mod fonts;
 mod interp;
-pub(crate) mod lexer;
 
 use crate::picture;
 use crate::util::{compressed, content_streams, merge_resources, own_resources, refs, stream_data};
 use fonts::{PdfFont, Unit};
 use interp::{Item, Program, Show};
-use lopdf::{Dictionary, Document, Object, ObjectId, Stream, StringFormat, Writer};
+use lopdf::{Dictionary, Document, Object, ObjectId, StringFormat, Writer};
 use serde::Serialize;
+use feiye_content::page::enclosed;
 use feiye_content::{Align, Canvas, Font};
 use feiye_core::{Color, Error, Matrix, Rect, Result};
 use feiye_doc::{structure as st, Tx};
-use std::fmt::Write as _;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -205,11 +204,11 @@ fn identify(p: &Program, data: &[u8], part: &Part) -> String {
     };
     let mut h = 0xcbf29ce484222325u64;
     for op in &ops {
-        for b in &data[p.ops[*op].start..p.ops[*op].end] {
+        for b in &data[p.ops[*op].span.clone()] {
             h = (h ^ *b as u64).wrapping_mul(0x100000001b3);
         }
     }
-    format!("{letter}{}-{:08x}", p.ops[ops[0]].start, h as u32)
+    format!("{letter}{}-{:08x}", p.ops[ops[0]].span.start, h as u32)
 }
 
 /// Whether `b` goes on in the line `a` started; the value says if a space lies between them.
@@ -305,7 +304,7 @@ fn back_in_line(s: &Show) -> String {
 /// Removes a text operator without moving what follows it.
 fn silence(p: &Program, s: &Show) -> Edit {
     let op = &p.ops[s.op];
-    (op.start, op.end, (preamble(p, s) + &advance(s, s.advance)).into_bytes())
+    (op.span.start, op.span.end, (preamble(p, s) + &advance(s, s.advance)).into_bytes())
 }
 
 /// Stops screen readers and copying from returning the old text.
@@ -316,7 +315,7 @@ fn drop_actual_text(p: &Program, line: &[Show], edits: &mut Vec<Edit>) {
         let [tag, Object::Dictionary(d)] = op.args.as_slice() else { continue };
         let mut d = d.clone();
         d.remove(b"ActualText");
-        edits.push((op.start, op.end, [operand(tag), b" ".to_vec(), operand(&Object::Dictionary(d)), b" BDC".to_vec()].concat()));
+        edits.push((op.span.start, op.span.end, [operand(tag), b" ".to_vec(), operand(&Object::Dictionary(d)), b" BDC".to_vec()].concat()));
     }
 }
 
@@ -418,10 +417,10 @@ pub fn edit_text(
         let op = &p.ops[first.op];
         match &mut extra {
             // The drawing needs the document to finish; filled in below.
-            Some(_) => edits.push((op.start, op.end, tail)),
+            Some(_) => edits.push((op.span.start, op.span.end, tail)),
             None => {
                 out.extend(tail);
-                edits.push((op.start, op.end, out));
+                edits.push((op.span.start, op.span.end, out));
             }
         }
         edits.extend(line[1..].iter().map(|s| silence(&p, s)));
@@ -499,10 +498,10 @@ pub fn relocate(tx: &mut Tx, page: usize, id: &str, rect: Rect) -> Result<()> {
         match &found.part {
             Part::Image { op, ctm } => {
                 let op = &p.ops[*op];
-                edits.push((op.start, op.end, wrapped(ctm, &t, &c.data[op.start..op.end])?));
+                edits.push((op.span.start, op.span.end, wrapped(ctm, &t, &c.data[op.span.start..op.span.end])?));
             }
             Part::Path { first, last, ctm, .. } => {
-                let (a, b) = (p.ops[*first].start, p.ops[*last].end);
+                let (a, b) = (p.ops[*first].span.start, p.ops[*last].span.end);
                 edits.push((a, b, wrapped(ctm, &t, &c.data[a..b])?));
             }
             Part::Text(line) => {
@@ -516,7 +515,7 @@ pub fn relocate(tx: &mut Tx, page: usize, id: &str, rect: Rect) -> Result<()> {
                         write(&mut out, if matches!(arg, Object::Array(_)) { " TJ\n" } else { " Tj\n" });
                     }
                     write(&mut out, &back_in_line(s));
-                    edits.push((op.start, op.end, out));
+                    edits.push((op.span.start, op.span.end, out));
                 }
             }
         }
@@ -532,9 +531,9 @@ pub fn delete(tx: &mut Tx, page: usize, ids: &[String]) -> Result<()> {
         let p = interp::run(tx, page_id, &c.data);
         for id in ids {
             match find(&p, &c.data, id)?.part {
-                Part::Image { op, .. } => edits.push((p.ops[op].start, p.ops[op].end, vec![])),
+                Part::Image { op, .. } => edits.push((p.ops[op].span.start, p.ops[op].span.end, vec![])),
                 Part::Path { first, last, clips, .. } if !clips => {
-                    edits.push((p.ops[first].start, p.ops[last].end, vec![]))
+                    edits.push((p.ops[first].span.start, p.ops[last].span.end, vec![]))
                 }
                 Part::Path { .. } => {}
                 Part::Text(line) => {
@@ -559,7 +558,7 @@ pub fn replace_image(tx: &mut Tx, page: usize, id: &str, image: &[u8]) -> Result
             return Err(Error::Invalid("That object is not an image.".into()));
         };
         let m = ctm.0;
-        ((p.ops[op].start, p.ops[op].end), m[0].hypot(m[1]), m[2].hypot(m[3]))
+        ((p.ops[op].span.start, p.ops[op].span.end), m[0].hypot(m[1]), m[2].hypot(m[3]))
     };
     let pic = picture::embed(tx, image)?;
     let k = (box_w / pic.width).min(box_h / pic.height);
@@ -615,18 +614,8 @@ pub fn add_image(tx: &mut Tx, page: usize, rect: Rect, image: &[u8]) -> Result<(
 
 /// Appends operators to the page itself (not as a form), so they can be edited again later.
 fn append(tx: &mut Tx, page: ObjectId, ops: Vec<u8>, res: &Dictionary) -> Result<()> {
-    let c = Contents::load(tx, page);
-    let clean = interp::run(tx, page, &c.data).clean;
-    let mut ids: Vec<ObjectId> = c.parts.iter().map(|p| p.0).collect();
-    if !clean {
-        let (_, open) = lexer::balance(&c.data);
-        let mut tail = String::from("\n");
-        for _ in 0..open + 1 {
-            let _ = writeln!(tail, "Q");
-        }
-        ids.insert(0, tx.add(Stream::new(Dictionary::new(), b"q\n".to_vec())));
-        ids.push(tx.add(Stream::new(Dictionary::new(), tail.into_bytes())));
-    }
+    let clean = interp::run(tx, page, &Contents::load(tx, page).data).clean;
+    let mut ids = if clean { content_streams(tx, page) } else { enclosed(tx, page, "") };
     ids.push(tx.add(compressed(Dictionary::new(), ops)));
     add_resources(tx, page, res)?;
     tx.dict_mut(page)?.set("Contents", refs(&ids));

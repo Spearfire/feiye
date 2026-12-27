@@ -277,6 +277,13 @@ fn font(doc: &Document, f: &Dictionary, codes: &BTreeSet<u16>, problems: &mut Pr
                 _ => None,
             };
             let cff = if key == "FontFile3" && face.is_none() { ttf_parser::cff::Table::parse(&data) } else { None };
+            // CID-keyed fonts number their glyphs differently from the text.
+            let mut glyphs = std::collections::HashMap::new();
+            if let Some(t) = &cff {
+                for g in (0..t.number_of_glyphs()).map(ttf_parser::GlyphId) {
+                    glyphs.entry(t.glyph_cid(g).unwrap_or(g.0)).or_insert(g);
+                }
+            }
             for &cid in codes {
                 let gid = match &map {
                     Some(m) => {
@@ -286,11 +293,7 @@ fn font(doc: &Document, f: &Dictionary, codes: &BTreeSet<u16>, problems: &mut Pr
                     None => cid,
                 };
                 let actual = if let Some(t) = &cff {
-                    // CID-keyed fonts number their glyphs differently from the text.
-                    let g = (0..t.number_of_glyphs())
-                        .map(ttf_parser::GlyphId)
-                        .find(|g| t.glyph_cid(*g).unwrap_or(g.0) == cid);
-                    g.and_then(|g| t.glyph_width(g)).map(|w| w as f64 * 1000.0 * t.matrix().sx as f64)
+                    glyphs.get(&cid).and_then(|g| t.glyph_width(*g)).map(|w| w as f64 * 1000.0 * t.matrix().sx as f64)
                 } else {
                     face.as_ref().and_then(|f| advance(f, gid))
                 };

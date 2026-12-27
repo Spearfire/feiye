@@ -1,9 +1,10 @@
 //! Keeping the form's field tree in step with the pages its widgets live on.
 
-use crate::util::{annots, parse_id};
+use crate::util::annots;
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId};
-use feiye_core::{Error, Result};
+use feiye_core::Result;
 use feiye_doc::{structure as st, text, Tx};
+use regex::{Captures, Regex};
 use std::collections::HashSet;
 
 const MAX_DEPTH: usize = 32;
@@ -102,12 +103,14 @@ pub fn form_id(tx: &mut Tx) -> Result<ObjectId> {
     tx.child(catalog, "AcroForm", dictionary! { "Fields" => Vec::<Object>::new() })
 }
 
-/// Adds root fields to the form, renaming those whose name is taken: two fields with one
-/// name would share a value.
-pub fn register(tx: &mut Tx, roots: &[ObjectId]) -> Result<()> {
+/// Adds copied fields to the form. Roots whose name is taken get another: two fields with one
+/// name would share a value. `all` are the copies including children, `order` those that
+/// calculate, in order.
+pub fn register(tx: &mut Tx, roots: &[ObjectId], all: &[ObjectId], order: Vec<Object>) -> Result<()> {
     if roots.is_empty() {
         return Ok(());
     }
+    let mut renamed = vec![];
     let form = form_id(tx)?;
     let mut fields = acro_form(tx).and_then(|f| st::array(tx, f, "Fields")).cloned().unwrap_or_default();
     let mut names: HashSet<String> = fields
@@ -119,11 +122,82 @@ pub fn register(tx: &mut Tx, roots: &[ObjectId]) -> Result<()> {
         let unique = unique_name(&name, |n| names.contains(n));
         if unique != name {
             tx.dict_mut(root)?.set("T", text::string(&unique));
+            renamed.push((name, unique.clone()));
         }
         names.insert(unique);
         fields.push(root.into());
     }
-    tx.dict_mut(form)?.set("Fields", fields);
+    let mut calculated = acro_form(tx).and_then(|f| st::array(tx, f, "CO")).cloned().unwrap_or_default();
+    calculated.extend(order);
+    let d = tx.dict_mut(form)?;
+    d.set("Fields", fields);
+    if !calculated.is_empty() {
+        d.set("CO", calculated);
+    }
+    let renames: Vec<Rename> = renamed.iter().filter(|r| !r.0.is_empty()).map(|(old, new)| Rename::new(old, new)).collect();
+    if !renames.is_empty() {
+        all.iter().try_for_each(|id| follow(tx, *id, &renames))?;
+    }
+    Ok(())
+}
+
+/// Finds one field name, and those below it, in a calculation.
+struct Rename {
+    /// In quotes, as scripts name fields.
+    quoted: Regex,
+    /// In the simplified notation, which marks spaces and symbols with a backslash.
+    plain: Regex,
+    new: String,
+}
+
+impl Rename {
+    fn new(old: &str, new: &str) -> Rename {
+        let marked: String = old.chars().flat_map(|c| [(!is_plain(c)).then_some('\\'), Some(c)]).flatten().collect();
+        let find = |p: String| Regex::new(&p).expect("the name is escaped");
+        Rename {
+            quoted: find(format!(r#"(["']){}(["'.])"#, regex::escape(old))),
+            plain: find(format!(r"(^|[\s+\-*/(]){}($|[\s+\-*/).])", regex::escape(&marked))),
+            new: new.into(),
+        }
+    }
+}
+fn is_plain(c: char) -> bool {
+    !c.is_whitespace() && !"+-*/()\\,\"".contains(c)
+}
+
+fn renamed_in(js: &str, renames: &[Rename]) -> String {
+    // One pass over all names at once is not needed: a new name never equals an old one that is left.
+    let mut js = js.to_string();
+    for r in renames {
+        js = r.quoted.replace_all(&js, |c: &Captures| format!("{}{}{}", &c[1], r.new, &c[2])).into_owned();
+        let Some((from, to)) = js.find("BVCALC").map(|i| i + 6).zip(js.find("EVCALC")).filter(|(a, b)| a <= b) else { continue };
+        let marked: String = r.new.chars().flat_map(|c| [(!is_plain(c)).then_some('\\'), Some(c)]).flatten().collect();
+        let mut sum = js[from..to].to_string();
+        // Twice, as neighbours share the sign between them.
+        for _ in 0..2 {
+            sum = r.plain.replace_all(&sum, |c: &Captures| format!("{}{marked}{}", &c[1], &c[2])).into_owned();
+        }
+        js.replace_range(from..to, &sum);
+    }
+    js
+}
+
+/// Makes the calculation of a copied field use the copies.
+fn follow(tx: &mut Tx, field: ObjectId, renames: &[Rename]) -> Result<()> {
+    let Ok(d) = tx.get_dictionary(field) else { return Ok(()) };
+    let Some(mut aa) = st::dict(tx, d, "AA").cloned() else { return Ok(()) };
+    let Some(mut action) = st::dict(tx, &aa, "C").cloned() else { return Ok(()) };
+    let js = match st::get(tx, &action, "JS") {
+        Some(Object::Stream(s)) => text::decode(&s.decompressed_content().unwrap_or_else(|_| s.content.clone())),
+        Some(o) => text::of(o).unwrap_or_default(),
+        None => return Ok(()),
+    };
+    let new = renamed_in(&js, renames);
+    if new != js {
+        action.set("JS", text::string(&new));
+        aa.set("C", action);
+        tx.dict_mut(field)?.set("AA", aa);
+    }
     Ok(())
 }
 
@@ -136,9 +210,20 @@ pub fn unique_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
     (2..).map(|n| format!("{name}_{n}")).find(|n| !taken(n)).unwrap_or_default()
 }
 
-/// Object behind an id string, or a plain sentence.
-pub fn object(doc: &Document, id: &str, what: &str) -> Result<ObjectId> {
-    parse_id(id)
-        .filter(|id| doc.has_object(*id))
-        .ok_or_else(|| Error::NotFound(format!("That {what} no longer exists.")))
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn calculations_follow_their_fields() {
+        let r = [Rename::new("a", "a_2"), Rename::new("net price", "net price_2")];
+        assert_eq!(
+            renamed_in(r#"AFSimple_Calculate("SUM", new Array ("a", "a.x", "ab", 'net price'));"#, &r),
+            r#"AFSimple_Calculate("SUM", new Array ("a_2", "a_2.x", "ab", 'net price_2'));"#
+        );
+        assert_eq!(
+            renamed_in(r"/** BVCALC a*a+a.x - (net\ price/ab) EVCALC **/ event.value=1;", &r),
+            r"/** BVCALC a_2*a_2+a_2.x - (net\ price_2/ab) EVCALC **/ event.value=1;"
+        );
+    }
 }

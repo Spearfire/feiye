@@ -20,10 +20,8 @@ fn printers_can_always_be_listed() {
 fn prints_through_the_driver() {
     let (Ok(name), Ok(keep)) = (std::env::var("FEIYE_TEST_PRINTER"), std::env::var("FEIYE_KEEP")) else { return };
     let backend = feiye_platform::printing();
-    let printer = backend.printers().unwrap().into_iter().find(|p| p.name == name).expect("printer is listed");
-    println!("{printer:?}");
+    assert!(backend.printers().unwrap().iter().any(|p| p.name == name), "printer is listed");
     let caps = backend.capabilities(&name, None).unwrap();
-    println!("{} papers {:?}\nbins {:?} duplex {} color {} dpis {:?} default {} {}", caps.papers.len(), &caps.papers[..caps.papers.len().min(3)], caps.bins, caps.duplex, caps.color, caps.dpis, caps.default_paper, caps.default_dpi);
 
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let engine = Engine::load(&root.join("vendor/pdfium/win-x64/bin/pdfium.dll")).unwrap();
@@ -31,11 +29,7 @@ fn prints_through_the_driver() {
     let doc = Document { view: Arc::new(engine.open(bytes.clone(), None).unwrap()), engine, bytes };
     let json = r#"{"pages":[0,1,2],"layout":{"type":"multiple","border":true},"duplex":"short"}"#;
     let settings: PrintSettings = serde_json::from_str(json).unwrap();
-    let margins = |m: &feiye_platform::Media| {
-        let r = backend.margins(&name, m, None);
-        println!("margins {m:?} {r:?}");
-        r
-    };
+    let margins = |m: &feiye_platform::Media| backend.margins(&name, m, None);
     let pages = doc.view.page_sizes();
     let cx = Context { pages: &pages, papers: &caps.papers, default_paper: &caps.default_paper, margins: &margins, title: "t", date: "d" };
     let job = Job::new(doc, settings, &cx).unwrap();
@@ -51,7 +45,6 @@ fn prints_through_the_driver() {
     };
     let run = Running { job: &job, progress: &progress };
     backend.print(&ticket, &run, &AtomicBool::new(false)).unwrap();
-    println!("sent {} sides", seen.load(Ordering::Relaxed));
     assert!(seen.load(Ordering::Relaxed) >= 2);
 
     ticket.output = Some(PathBuf::from(&keep).join("cancelled.prn"));

@@ -13,7 +13,6 @@ mod effect;
 mod find;
 mod fonts;
 mod images;
-mod lexer;
 mod remains;
 pub mod sanitize;
 mod scrub;

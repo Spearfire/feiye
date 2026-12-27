@@ -321,8 +321,15 @@ pub fn ensure_drawn(tx: &mut Tx, id: ObjectId, geo: &PageGeometry) -> Result<()>
 
 // ---- change ---------------------------------------------------------------
 
-pub fn update(tx: &mut Tx, id: &str, patch: Props) -> Result<Annot> {
-    let t = locate(tx, &[id.to_string()])?[0];
+pub fn update(tx: &mut Tx, ids: &[String], patch: &Props) -> Result<Vec<Annot>> {
+    let targets = locate(tx, ids)?;
+    for t in &targets {
+        change(tx, *t, patch.clone())?;
+    }
+    Ok(read_back(tx, &targets))
+}
+
+fn change(tx: &mut Tx, t: Target, patch: Props) -> Result<()> {
     let Context { kind, dict: mut d, geo, strike } = context(tx, t)?;
     if kind == Kind::Other {
         return Err(Error::Unsupported("This kind of comment cannot be edited here.".into()));
@@ -364,7 +371,7 @@ pub fn update(tx: &mut Tx, id: &str, patch: Props) -> Result<Annot> {
             ap::refresh(tx, s, &geo)?;
         }
     }
-    read_one(tx, t)
+    Ok(())
 }
 
 /// Prepares artwork for a restyled stamp. Returns whether it has to be drawn again.
@@ -445,29 +452,45 @@ pub fn shift(tx: &mut Tx, ids: &[String], dx: f64, dy: f64) -> Result<Vec<Annot>
 pub fn duplicate(tx: &mut Tx, ids: &[String], page: usize, dx: f64, dy: f64) -> Result<Vec<Annot>> {
     let page_id = st::page(tx, page)?;
     let mut made = vec![];
+    let mut all = vec![];
     for t in locate(tx, ids)? {
-        let mut d = tx.get_dictionary(t.id).map_err(Error::pdf)?.clone();
-        for key in ["Popup", "IRT", "RT", "StructParent"] {
-            d.remove(key.as_bytes());
+        let id = copy(tx, t.id, page_id, None)?;
+        all.push(id);
+        // The struck-out words of a "replace text" comment belong to it.
+        if let Some(strike) = context(tx, t).ok().and_then(|c| c.strike) {
+            all.push(copy(tx, strike, page_id, Some(id))?);
         }
-        // Each copy owns its drawing, so restyling one leaves the other alone.
-        if let Some(mut looks) = st::dict(tx, &d, "AP").cloned() {
-            if let Some(form) = x::reference(&looks, "N").and_then(|id| tx.get_object(id).ok()).cloned() {
-                looks.set("N", tx.add(form));
-            }
-            d.set("AP", looks);
-        }
-        let now = Object::string_literal(text::now());
-        d.set("NM", Object::string_literal(unique_name()));
-        d.set("P", page_id);
-        d.set("CreationDate", now.clone());
-        d.set("M", now);
-        d.set("F", x::flags(tx, &d) & !(1 << 7 | 1 << 9));
-        made.push(Target { id: tx.add(d), page, page_id });
+        made.push(Target { id, page, page_id });
     }
-    append_annots(tx, page_id, &made.iter().map(|t| t.id).collect::<Vec<_>>())?;
+    append_annots(tx, page_id, &all)?;
     let new: Vec<String> = read_back(tx, &made).into_iter().map(|a| a.id).collect();
     shift(tx, &new, dx, dy)
+}
+
+/// One object copied onto `page`, as a partner of `leader` when there is one.
+fn copy(tx: &mut Tx, id: ObjectId, page: ObjectId, leader: Option<ObjectId>) -> Result<ObjectId> {
+    let mut d = tx.get_dictionary(id).map_err(Error::pdf)?.clone();
+    for key in ["Popup", "IRT", "RT", "StructParent"] {
+        d.remove(key.as_bytes());
+    }
+    // Each copy owns its drawing, so restyling one leaves the other alone.
+    if let Some(mut looks) = st::dict(tx, &d, "AP").cloned() {
+        if let Some(form) = x::reference(&looks, "N").and_then(|id| tx.get_object(id).ok()).cloned() {
+            looks.set("N", tx.add(form));
+        }
+        d.set("AP", looks);
+    }
+    let now = Object::string_literal(text::now());
+    d.set("NM", Object::string_literal(unique_name()));
+    d.set("P", page);
+    d.set("CreationDate", now.clone());
+    d.set("M", now);
+    d.set("F", x::flags(tx, &d) & !(1 << 7 | 1 << 9));
+    if let Some(leader) = leader {
+        d.set("IRT", leader);
+        d.set("RT", "Group");
+    }
+    Ok(tx.add(d))
 }
 
 // ---- delete ---------------------------------------------------------------

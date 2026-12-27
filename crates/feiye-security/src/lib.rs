@@ -17,7 +17,6 @@ mod verify;
 pub mod windows;
 
 pub use appearance::Appearance;
-pub use cms::Format;
 pub use sign::{clear, sign, Options, timestamp as timestamp_document};
 pub use verify::{list, Signature, Status, TimeSource};
 

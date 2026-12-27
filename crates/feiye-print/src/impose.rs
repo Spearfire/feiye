@@ -150,7 +150,7 @@ fn place(tx: &mut Tx, job: &Job, c: &mut Canvas, item: &Placed, form: Option<Obj
         None => {
             let b = job.page_bitmap(item, job.settings.dpi as f64)?;
             let rgb: Vec<u8> = b.data.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
-            let id = image(tx, b.width, b.height, &rgb, ColorMode::Color)?;
+            let id = image(tx, b.width, b.height, rgb, ColorMode::Color)?;
             c.image(id, &item.rect);
         }
     }
@@ -162,16 +162,16 @@ fn side_image(tx: &mut Tx, job: &Job, side: usize, step: &dyn Fn() -> Result<()>
     let (w, h) = job.plan.sides[side].size();
     let most = (MAX_IMAGE_PIXELS / (w * h)).sqrt() * 72.0;
     let (pw, ph, rgb) = job.whole(side, (job.settings.dpi as f64).clamp(36.0, most.max(36.0)), step)?;
-    image(tx, pw, ph, &rgb, job.settings.color)
+    image(tx, pw, ph, rgb, job.settings.color)
 }
 
 /// Text pages stay lossless; photographs become JPEG when that is much smaller.
-fn image(tx: &mut Tx, w: u32, h: u32, rgb: &[u8], color: ColorMode) -> Result<ObjectId> {
-    let gray = || rgb.chunks_exact(3).map(|p| p[0]).collect::<Vec<u8>>();
+fn image(tx: &mut Tx, w: u32, h: u32, rgb: Vec<u8>, color: ColorMode) -> Result<ObjectId> {
+    let gray = |rgb: Vec<u8>| rgb.chunks_exact(3).map(|p| p[0]).collect::<Vec<u8>>();
     let (space, bits, raw) = match color {
-        ColorMode::Color => ("DeviceRGB", 8, rgb.to_vec()),
-        ColorMode::Gray => ("DeviceGray", 8, gray()),
-        ColorMode::Mono => ("DeviceGray", 1, pack(&gray(), w as usize)),
+        ColorMode::Color => ("DeviceRGB", 8, rgb),
+        ColorMode::Gray => ("DeviceGray", 8, gray(rgb)),
+        ColorMode::Mono => ("DeviceGray", 1, pack(&gray(rgb), w as usize)),
     };
     let head = || {
         dictionary! {

@@ -3,7 +3,7 @@
 use crate::ink::Effects;
 use crate::layout::{plan, Context, Placed, Plan};
 use crate::settings::{Content, PrintSettings};
-use crate::{content, impose};
+use crate::{annotation_filter, impose};
 use feiye_core::{Error, Rect, Result};
 use feiye_doc::WorkingDoc;
 use feiye_platform::{Duplex, Media, PrintSource};
@@ -28,7 +28,7 @@ pub struct Document {
 impl Document {
     /// Applies the "comments and forms" choice. Skip it when [`crate::needs_filter`] says no.
     pub fn filtered(&self, mode: Content) -> Result<Document> {
-        let bytes = Arc::new(content::filter(&self.bytes, mode)?);
+        let bytes = Arc::new(annotation_filter::filter(&self.bytes, mode)?);
         let view = Arc::new(self.engine.open(bytes.clone(), None)?);
         Ok(Document { engine: self.engine.clone(), view, bytes })
     }

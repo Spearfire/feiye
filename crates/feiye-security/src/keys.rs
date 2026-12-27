@@ -93,6 +93,10 @@ impl KeyKind {
             _ => None,
         }
     }
+    /// How signatures made with this key are packed.
+    pub fn padding(self) -> Padding {
+        if self == KeyKind::Rsa { Padding::Pkcs1 } else { Padding::Ecdsa }
+    }
     /// The hash to pair with this key when signing.
     pub fn hash(self) -> Hash {
         if self == KeyKind::P384 { Hash::Sha384 } else { Hash::Sha256 }

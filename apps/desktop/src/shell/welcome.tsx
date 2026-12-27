@@ -1,5 +1,5 @@
 import { Combine, FileImage, FilePlus2, FileText, FolderOpen, Pin, PinOff, X } from "lucide-react"
-import { Wordmark } from "@/components/mark"
+import { Wordmark } from "@/components/wordmark"
 import { IconButton } from "@/components/parts"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -7,10 +7,10 @@ import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } f
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useMiddle } from "@/lib/pixels"
 import { runAction } from "@/lib/actions"
-import { adopt, attempt, IMAGES, openFiles } from "@/lib/docs"
+import { attempt, IMAGES, openFiles, refreshRecent } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import { set, useStore } from "@/lib/store"
-import type { DocState, RecentFile } from "@/lib/types"
+import type { RecentFile } from "@/lib/types"
 
 export function Welcome() {
   const middle = useMiddle<HTMLDivElement>(48)
@@ -18,7 +18,7 @@ export function Welcome() {
   const update = (path: string, patch: object) => attempt(async () => set({ recent: await call<RecentFile[]>("recent.update", { path, ...patch }) }))
   const fromImages = async () => {
     const paths = await host.pickOpen({ title: "Choose images", multiple: true, filters: IMAGES })
-    if (paths.length) await adopt(attempt(() => call<DocState>("create.from_images", { paths })))
+    if (paths.length) await openFiles(paths)
   }
   return (
     <main className="bg-background min-h-0 flex-1 overflow-y-auto" style={{ scrollbarGutter: "stable both-edges" }}>
@@ -44,14 +44,14 @@ export function Welcome() {
             <CardHeader>
               <CardTitle>Recent files</CardTitle>
               <CardAction>
-                <Button variant="ghost" size="sm" className="w-words" onClick={() => void attempt(async () => (await call("recent.clear"), set({ recent: await call<RecentFile[]>("recent.list") })))}>Clear</Button>
+                <Button variant="ghost" size="sm" className="w-words" onClick={() => void attempt(async () => (await call("recent.clear"), await refreshRecent()))}>Clear</Button>
               </CardAction>
             </CardHeader>
             <CardContent>
-              <ScrollArea className="-mx-2 max-h-80"><ItemGroup className="gap-0!">
+              <ScrollArea className="-mx-3 max-h-80"><ItemGroup className="gap-0!">
                 {recent.map((f) => (
                   <div key={f.path} className="group relative">
-                    <Item asChild size="xs" className="flex-nowrap pr-20">
+                    <Item asChild size="xs" className="flex-nowrap border-0 pr-20">
                       <a href="#" onClick={(e) => (e.preventDefault(), void openFiles([f.path]))}>
                         <ItemMedia variant="icon"><FileText /></ItemMedia>
                         <ItemContent className="min-w-0">

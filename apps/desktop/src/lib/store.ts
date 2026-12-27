@@ -82,7 +82,6 @@ export interface Prefs {
   restore: boolean
   update_check: boolean
   highlight_fields: boolean
-  smooth: boolean
   single_keys: boolean
   units: "mm" | "in" | "pt"
   styles: Partial<Record<string, Partial<Style>>>
@@ -117,7 +116,6 @@ export const defaultPrefs: Prefs = {
   restore: true,
   update_check: true,
   highlight_fields: true,
-  smooth: true,
   single_keys: true,
   units: "mm",
   styles: {},
@@ -165,7 +163,7 @@ const toolDefaults: Partial<Record<string, Partial<Style>>> = {
 }
 export const styleFor = (prefs: Prefs, tool: string): Style => ({ ...base, ...toolDefaults[tool], ...prefs.styles[tool] })
 
-export interface JobInfo {
+interface JobInfo {
   id: string
   /** The document it works on, if only one. */
   doc?: number

@@ -60,8 +60,14 @@ pub fn inspect(w: &mut WorkingDoc, engine: &Arc<Engine>) -> Result<Vec<Finding>>
         .collect()
 }
 
-/// Removes the chosen kinds. Earlier versions of the file always go with them.
-pub fn apply(w: &mut WorkingDoc, engine: &Arc<Engine>, items: &[String]) -> Result<usize> {
+/// Removes the chosen kinds. Earlier versions of the file always go with them. `prepare` may work on
+/// the document first; it returns how much it has already removed.
+pub fn apply(
+    w: &mut WorkingDoc,
+    engine: &Arc<Engine>,
+    items: &[String],
+    prepare: impl FnOnce(&mut Document) -> Result<usize>,
+) -> Result<usize> {
     if let Some(unknown) = items.iter().find(|i| !ITEMS.iter().any(|x| x.id == *i)) {
         return Err(Error::Invalid(format!("There is nothing called \"{unknown}\" to remove.")));
     }
@@ -71,7 +77,7 @@ pub fn apply(w: &mut WorkingDoc, engine: &Arc<Engine>, items: &[String]) -> Resu
     let mut id = [0u8; 16];
     getrandom::fill(&mut id).map_err(|_| Error::Unsupported("No secure random numbers are available.".into()))?;
     w.rewrite("Remove hidden information", true, |doc| {
-        let mut removed = 0;
+        let mut removed = prepare(doc)?;
         for i in ITEMS.iter().filter(|i| items.iter().any(|x| x == i.id)) {
             removed += (i.clean)(doc, engine)?;
         }

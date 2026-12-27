@@ -15,7 +15,7 @@ fn with_text(w: &mut WorkingDoc, page: usize, s: &str) -> PageObject {
 }
 /// One letter page with the given content, Helvetica as /F1 and a 2 x 1 image as /Im.
 fn page(content: &str) -> WorkingDoc {
-    let mut w = feiye_edit::newdoc::blank(612.0, 792.0, 1).unwrap();
+    let mut w = feiye_edit::new_doc::blank(612.0, 792.0, 1).unwrap();
     edit(&mut w, |tx| {
         let id = st::page(tx, 0)?;
         let c = tx.add(Stream::new(Default::default(), content.as_bytes().to_vec()));
@@ -91,7 +91,7 @@ fn editing_text_leaves_the_rest_of_the_page_alone() {
 fn a_subset_font_is_only_used_for_characters_it_has() {
     feiye_content::set_font_dirs(vec!["/usr/share/fonts".into(), "C:/Windows/Fonts".into()]);
     // Canvas embeds a subset holding exactly these letters.
-    let mut w = feiye_edit::newdoc::blank(400.0, 200.0, 1).unwrap();
+    let mut w = feiye_edit::new_doc::blank(400.0, 200.0, 1).unwrap();
     edit(&mut w, |tx| {
         content::add_text(tx, 0, Rect::new(20.0, 50.0, 380.0, 150.0), "ЖАБА", Font::SANS, 30.0, Color::BLACK, Align::Left)
     });

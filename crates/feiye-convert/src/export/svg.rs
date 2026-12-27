@@ -5,15 +5,15 @@
 //! fonts, comments) are embedded as a picture with invisible, selectable text on top.
 
 use super::{base64, escape, num, Options, Source};
-use crate::docmodel::Piece;
+use crate::doc_model::Piece;
 use crate::interpret::{self, Context, Visitor};
 use crate::layout::{self, Detail};
 use crate::raster::Raster;
-use crate::write::{self, Pixels};
-use crate::{files, picture, Progress};
+use crate::encode::{self, Pixels};
+use crate::{files, parallel, picture, Progress};
 use lopdf::content::Operation;
 use lopdf::{Document, Object, ObjectId, Stream};
-use feiye_core::{Color, Matrix, Result};
+use feiye_core::{Color, Error, Matrix, Result};
 use feiye_doc::structure as st;
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -23,20 +23,36 @@ use std::path::{Path, PathBuf};
 pub fn files(s: &Source, path: &Path, pages: &[usize], o: &Options, progress: Progress) -> Result<Vec<PathBuf>> {
     let mut out = files::Outputs::default();
     let dir = path.parent().unwrap_or(Path::new("."));
-    for (n, &p) in pages.iter().enumerate() {
-        progress(n, pages.len())?;
-        let svg = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n{}", page(s, p, o, &format!("p{p}"))?);
+    each(s, pages, o, progress, |p, svg| {
+        let svg = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n{svg}");
         if pages.len() == 1 {
-            files::write(path, svg.as_bytes())?;
-            return Ok(vec![path.to_path_buf()]);
+            return files::write(path, svg.as_bytes());
         }
         let name = files::page_name("{name}-{page}", &files::stem(path), p, s.view.page_count(), true)?;
         let (made, mut f) = files::create_new(dir, &name, "svg")?;
         out.add(made);
-        std::io::Write::write_all(&mut f, svg.as_bytes())?;
-    }
-    progress(pages.len(), pages.len())?;
-    Ok(out.finish())
+        Ok(std::io::Write::write_all(&mut f, svg.as_bytes())?)
+    })?;
+    Ok(if pages.len() == 1 { vec![path.to_path_buf()] } else { out.finish() })
+}
+
+/// Hands over every page as SVG, in order.
+fn each(s: &Source, pages: &[usize], o: &Options, progress: Progress, mut sink: impl FnMut(usize, String) -> Result<()>) -> Result<()> {
+    let ids = st::pages(s.doc);
+    progress(0, pages.len())?;
+    parallel::ordered(
+        pages.len(),
+        parallel::cores().min(6),
+        |n| {
+            let p = pages[n];
+            let id = *ids.get(p).ok_or_else(|| Error::NotFound(format!("There is no page {}", p + 1)))?;
+            page(s, p, id, o, &format!("p{p}"))
+        },
+        |n, svg| {
+            sink(pages[n], svg)?;
+            progress(n + 1, pages.len())
+        },
+    )
 }
 
 /// A web page that shows every PDF page exactly as laid out.
@@ -47,19 +63,17 @@ pub fn html(s: &Source, title: &str, pages: &[usize], o: &Options, progress: Pro
          @media print{{body{{background:none}}svg{{margin:0;box-shadow:none;break-after:page}}}}\n</style>\n</head>\n<body>\n",
         escape(title)
     );
-    for (n, &p) in pages.iter().enumerate() {
-        progress(n, pages.len())?;
-        out.push_str(&page(s, p, o, &format!("p{p}"))?);
+    each(s, pages, o, progress, |_, svg| {
+        out.push_str(&svg);
         out.push('\n');
-    }
-    progress(pages.len(), pages.len())?;
+        Ok(())
+    })?;
     out.push_str("</body>\n</html>\n");
     Ok(out.into_bytes())
 }
 
 /// `prefix` keeps ids unique when several pages share a document.
-fn page(s: &Source, index: usize, o: &Options, prefix: &str) -> Result<String> {
-    let id = st::page(s.doc, index)?;
+fn page(s: &Source, index: usize, id: ObjectId, o: &Options, prefix: &str) -> Result<String> {
     let g = st::geometry(s.doc, id);
     let pieces = layout::pieces(s.view, s.doc, index, Some(id), &g, Detail::Exact)?;
     let mut d = Drawing {
@@ -77,7 +91,7 @@ fn page(s: &Source, index: usize, o: &Options, prefix: &str) -> Result<String> {
         open: None,
         next_id: 0,
         images: HashMap::new(),
-        pieces: pieces.into_iter().map(Some).collect(),
+        pieces: pieces.iter().cloned().map(Some).collect(),
         shown: vec![],
         simple: !has_drawn_comments(s.doc, id),
     };
@@ -93,7 +107,7 @@ fn page(s: &Source, index: usize, o: &Options, prefix: &str) -> Result<String> {
     let mut body = String::new();
     let r = Raster::new(s.view, index, o.dpi.unwrap_or(150.0), Pixels::Rgb, true)?;
     let mut data = vec![];
-    write::png(&mut data, &r.header, r.rows())?;
+    encode::png(&mut data, &r.header, r.rows())?;
     let _ = writeln!(
         body,
         "<image width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" xlink:href=\"data:image/png;base64,{}\"/>",
@@ -101,7 +115,7 @@ fn page(s: &Source, index: usize, o: &Options, prefix: &str) -> Result<String> {
         num(g.height),
         base64(&data)
     );
-    for p in layout::pieces(s.view, s.doc, index, Some(id), &g, Detail::Exact)? {
+    for p in pieces {
         text(&mut body, &p, g.height, 0.0);
     }
     Ok(format!("{head}{body}</svg>\n"))
@@ -451,8 +465,10 @@ impl Visitor for Drawing<'_> {
             self.simple = false;
             return;
         };
-        let key = (id.unwrap_or((u32::MAX, self.next_id as u16)), [ink.r, ink.g, ink.b]);
-        if !self.images.contains_key(&key) {
+        // Only pictures with a number can turn up again.
+        let key = id.map(|id| (id, [ink.r, ink.g, ink.b]));
+        let known = key.and_then(|k| self.images.get(&k).cloned());
+        let name = known.unwrap_or_else(|| {
             let made = picture::extract(self.source.engine, c.doc, image, 12e6, ink).ok().map(|p| {
                 let number = self.id();
                 let name = format!("{}i{number}", self.prefix);
@@ -464,9 +480,12 @@ impl Visitor for Drawing<'_> {
                 );
                 name
             });
-            self.images.insert(key, made);
-        }
-        let Some(name) = self.images[&key].clone() else { return };
+            if let Some(k) = key {
+                self.images.insert(k, made.clone());
+            }
+            made
+        });
+        let Some(name) = name else { return };
         self.enter();
         // Images fill the unit square with their first row at the top.
         let m = Matrix([1.0, 0.0, 0.0, -1.0, 0.0, 1.0]).then(&s.ctm);

@@ -203,6 +203,11 @@
   background: transparent;
 }
 
+/* Words in a box sit as high as those on the button or the label beside it. */
+:is([data-slot="input"], [data-slot="input-group-control"]):not(textarea) {
+  padding-bottom: 2.5px;
+}
+
 /* Lines are as thick as borders, at every display scale. */
 [data-slot$="separator"][data-orientation="vertical"],
 [data-slot="resizable-handle"][aria-orientation="vertical"] {

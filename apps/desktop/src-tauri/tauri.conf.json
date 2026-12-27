@@ -73,7 +73,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU5MDFBRjg4NUVFM0JEMDQKUldRRXZlTmVpSzhCV1orOGlreVFKYU9HMGVIdnZMYU4xMzVkSTRKd0h4RDF2b0duaFRBYWJaMTIK",
       "endpoints": [
-        "https://github.com/Spearfire/feiye/releases/latest/download/latest.json"
+        "https://raw.githubusercontent.com/Spearfire/feiye/updates/latest.json"
       ],
       "requireSignedVersion": true,
       "windows": {

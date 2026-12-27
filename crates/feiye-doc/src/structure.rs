@@ -2,6 +2,7 @@
 
 use lopdf::{Dictionary, Document, Object, ObjectId};
 use feiye_core::{Error, PageGeometry, Rect, Result};
+use std::collections::BTreeSet;
 
 /// Follows references. Missing objects read as null, as the PDF spec demands.
 pub fn resolve<'a>(doc: &'a Document, o: &'a Object) -> &'a Object {
@@ -114,6 +115,7 @@ pub fn walk_tree<'a>(doc: &'a Document, root: &'a Dictionary, leaf: &str, f: &mu
         node: &'a Dictionary,
         leaf: &str,
         depth: u32,
+        seen: &mut BTreeSet<ObjectId>,
         f: &mut impl FnMut(&'a Object, &'a Object),
     ) {
         if let Some(items) = array(doc, node, leaf) {
@@ -123,25 +125,38 @@ pub fn walk_tree<'a>(doc: &'a Document, root: &'a Dictionary, leaf: &str, f: &mu
         }
         if depth < 32 {
             for kid in array(doc, node, "Kids").into_iter().flatten() {
+                // A damaged tree may lead back to where it came from.
+                if kid.as_reference().is_ok_and(|id| !seen.insert(id)) {
+                    continue;
+                }
                 if let Some(k) = as_dict(resolve(doc, kid)) {
-                    go(doc, k, leaf, depth + 1, f);
+                    go(doc, k, leaf, depth + 1, seen, f);
                 }
             }
         }
     }
-    go(doc, root, leaf, 0, f)
+    go(doc, root, leaf, 0, &mut BTreeSet::new(), f)
+}
+
+/// The parts of a signature that say what it restricts, such as `DocMDP` or `FieldMDP`.
+pub fn signature_references<'a>(doc: &'a Document, sig: &'a Dictionary, method: &str) -> Vec<&'a Dictionary> {
+    let refs = array(doc, sig, "Reference").into_iter().flatten().filter_map(|o| as_dict(resolve(doc, o)));
+    refs.filter(|r| name(doc, r, "TransformMethod").as_deref() == Some(method)).collect()
 }
 
 /// What a certifying signature still allows: 1 nothing, 2 filling in and signing, 3 comments too.
-pub fn certified_level(doc: &Document) -> Option<i64> {
-    let sig = dict(doc, dict(doc, doc.catalog().ok()?, "Perms")?, "DocMDP")?;
-    let level = array(doc, sig, "Reference").and_then(|refs| {
-        let params = refs.iter().find_map(|r| dict(doc, as_dict(resolve(doc, r))?, "TransformParams"))?;
-        int(doc, params, "P")
-    });
-    Some(level.unwrap_or(2))
+pub fn certifies(doc: &Document, sig: &Dictionary) -> Option<u8> {
+    let r = *signature_references(doc, sig, "DocMDP").first()?;
+    let level = dict(doc, r, "TransformParams").and_then(|p| int(doc, p, "P")).unwrap_or(2);
+    // Anything unexpected gets the strictest reading.
+    Some(if (1..=3).contains(&level) { level as u8 } else { 1 })
 }
 
+/// [`certifies`] for the whole document.
+pub fn certified_level(doc: &Document) -> Option<u8> {
+    let sig = dict(doc, dict(doc, doc.catalog().ok()?, "Perms")?, "DocMDP")?;
+    Some(certifies(doc, sig).unwrap_or(2))
+}
 /// Whether the file holds at least one filled signature (then only incremental saves are safe).
 pub fn is_signed(doc: &Document) -> bool {
     let signature = |d: &Dictionary| d.has(b"ByteRange") && d.has(b"Contents");

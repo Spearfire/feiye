@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { memo, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { openDialog } from "@/lib/actions"
 import { attempt, confirm } from "@/lib/docs"
@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils"
 import { goTo, turnPage } from "./api"
 
 const cache = new Map<string, Promise<Link[]>>()
-export function loadLinks(doc: number, revision: number, page: number) {
+function loadLinks(doc: number, revision: number, page: number) {
   const key = `${doc}:${revision}:${page}`
   let p = cache.get(key)
   if (!p) {
@@ -54,8 +54,9 @@ export async function followTarget(t: LinkTarget) {
   })
 }
 
-export function LinkLayer({ tab, page, t, active, editing }: { tab: Tab; page: number; t: PageTransform; active: boolean; editing: boolean }) {
+export const LinkLayer = memo(function LinkLayer({ tab, page, t, active, editing }: { tab: Tab; page: number; t: PageTransform; active: boolean; editing: boolean }) {
   const [links, setLinks] = useState<Link[]>([])
+  const pressed = useRef([0, 0])
   useEffect(() => {
     if (!active) return
     let live = true
@@ -75,7 +76,13 @@ export function LinkLayer({ tab, page, t, active, editing }: { tab: Tab; page: n
       tabIndex={-1}
       className={cn("hover:bg-marker/10 absolute cursor-pointer rounded-[2px]", editing && !l.id.startsWith("web-") && "border-marker/60 border border-dashed")}
       style={{ ...t.box(l.rect), cursor: "pointer" }}
-      onClick={() => (editing && !l.id.startsWith("web-") ? void openDialog({ kind: "link", page, rect: l.rect, id: l.id }) : void followTarget(l.target))}
+      onPointerDown={(e) => (pressed.current = [e.clientX, e.clientY])}
+      onClick={(e) => {
+        // Dragging across a link is not following it.
+        if (e.detail && Math.hypot(e.clientX - pressed.current[0], e.clientY - pressed.current[1]) > 5) return
+        if (editing && !l.id.startsWith("web-")) void openDialog({ kind: "link", page, rect: l.rect, id: l.id })
+        else void followTarget(l.target)
+      }}
     />
   ))
-}
+})

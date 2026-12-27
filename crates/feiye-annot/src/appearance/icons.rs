@@ -5,7 +5,7 @@ use feiye_content::{Blend, Canvas, Font, Paint};
 use feiye_core::{Color, Matrix, Point, Rect};
 
 /// Icon size when the caller only gives a position.
-pub const SIZE: f64 = 20.0;
+const SIZE: f64 = 20.0;
 
 struct Ink {
     fill: Color,

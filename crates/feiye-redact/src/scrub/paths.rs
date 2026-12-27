@@ -1,11 +1,11 @@
 //! Lines, shapes and clipping paths.
 
-use super::{is_mesh, n, Clean, Run, Scrubber, MAX_TILES};
+use super::{is_mesh, n, Clean, Run, Scrubber, MAX_DEPTH, MAX_TILES};
 use crate::clip::{cut_fill, cut_lines, Ring};
 use crate::fonts::MAX_STREAM;
-use crate::lexer::{Lexer, Op};
+use feiye_content::lexer::{Lexer, Op};
 use feiye_core::{Matrix, Point, Rect, Result};
-use feiye_doc::lopdf::{Object, Stream};
+use feiye_doc::lopdf::{Dictionary, Object, Stream};
 use feiye_doc::structure as st;
 
 /// The path under construction, in page space with curves already flattened.
@@ -228,7 +228,9 @@ impl Scrubber<'_> {
             Some((id, Object::Stream(s))) => (id, s),
             Some((id, Object::Dictionary(mut d))) => {
                 // Gradients are harmless, meshes can hold a picture.
-                if !st::dict(self.doc, &d, "Shading").is_some_and(|s| is_mesh(self.doc, s)) {
+                let mesh = st::dict(self.doc, &d, "Shading").is_some_and(|s| is_mesh(self.doc, s));
+                self.retired.extend(d.get(b"Shading").and_then(Object::as_reference).ok().filter(|_| mesh));
+                if !mesh {
                     return Ok(None);
                 }
                 self.retired.extend(id);
@@ -258,9 +260,15 @@ impl Scrubber<'_> {
         }
         offsets.sort_unstable();
         offsets.dedup();
-        let Ok(mut content) = s.get_plain_content_with_limit(MAX_STREAM) else { return Ok(None) };
         let mut res = st::dict(self.doc, &s.dict, "Resources").cloned().unwrap_or_default();
-        let mut changed = false;
+        // One that cannot be read, or that goes on forever inside itself, is left blank.
+        let (mut content, mut changed) = match s.get_plain_content_with_limit(MAX_STREAM) {
+            Ok(c) if r.depth + 1 < MAX_DEPTH => (c, false),
+            _ => {
+                res = Dictionary::new();
+                (vec![], true)
+            }
+        };
         for (i, j) in offsets {
             let at = Matrix::translate(i as f64 * dx, j as f64 * dy).then(&m);
             if let Some(Clean { content: c, resources }) = self.stream(&content, &res, at, r.depth + 1, None)? {

@@ -7,8 +7,11 @@ import { call } from "./host"
 import { activeTab, get, type Tab } from "./store"
 import type { OutlineItem } from "./types"
 
+/** Paper sizes in points. */
+export const PAPERS = { a4: ["A4", 595.28, 841.89], letter: ["Letter", 612, 792], legal: ["Legal", 612, 1008], a3: ["A3", 841.89, 1190.55], a5: ["A5", 419.53, 595.28] } as const
+
 /** The pages picked while organizing, otherwise the one being read. */
-export function targetPages(): number[] {
+function targetPages(): number[] {
   const t = activeTab()
   if (!t) return []
   const picked = get().prefs.right === "pages" ? selectedPages(t.id) : []
@@ -23,11 +26,13 @@ export async function deletePages(pages = targetPages()) {
   await change("page.delete", { pages })
   useSelectedPages.setState({ doc: t.id, pages: [] })
 }
+/** What a new bookmark is called: the selected words, or its page. */
+export const bookmarkTitle = async (t: Tab, page: number) => (await selectedText()).replace(/\s+/g, " ").trim().slice(0, 120) || `Page ${pageLabel(t, page)}`
 export async function addBookmark(page?: number) {
   const t = activeTab()
   if (!t) return
   const at = page ?? t.view.page
-  const title = (await selectedText()).replace(/\s+/g, " ").trim().slice(0, 120) || `Page ${pageLabel(t, at)}`
+  const title = await bookmarkTitle(t, at)
   const items = await call<OutlineItem[]>("outline.get", { doc: t.id }).catch(() => [])
   if ((await change("outline.set", { items: [...items, { title, page: at, children: [] }] })) !== undefined) setPrefs({ left: "outline" })
 }

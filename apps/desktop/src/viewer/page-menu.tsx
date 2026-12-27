@@ -2,17 +2,16 @@
 import { useState } from "react"
 import { toast } from "sonner"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu"
-import { byId, deleteSelected, isEnabled, openDialog, runAction } from "@/lib/actions"
+import { byId, deleteSelected, findSelected, isEnabled, openDialog, runAction } from "@/lib/actions"
 import { copyItems, duplicateItems, pasteItems } from "@/lib/clipboard"
 import { addAnnots, change, IMAGES, setPrefs } from "@/lib/docs"
 import { boundsOf, normRect } from "@/lib/geometry"
 import { host } from "@/lib/host"
 import { addBookmark, deletePages, duplicatePages, rotatePages } from "@/lib/pages"
-import { startSearch } from "@/lib/search"
 import { patchTab, set, styleFor, useStore, get, type Tab } from "@/lib/store"
 import type { ContentObject, Link, Point } from "@/lib/types"
-import { goTo, markSelection, selectedRanges, selectedText, viewer } from "./api"
-import { describeTarget, followTarget, loadLinks } from "./link-layer"
+import { goTo, markSelection, selectedRanges, viewer } from "./api"
+import { describeTarget, followTarget } from "./link-layer"
 import { loadText, rangeRects } from "./text"
 
 type Under =
@@ -43,7 +42,7 @@ export function Item({ children, run, keys, disabled, danger }: { children: Reac
     </ContextMenuItem>
   )
 }
-export const ActionItem = ({ id }: { id: string }) => (
+const ActionItem = ({ id }: { id: string }) => (
   <Item run={() => runAction(id)} keys={byId[id].keys?.[0]} disabled={!isEnabled(byId[id])}>{byId[id].label}</Item>
 )
 /** The same page commands on the page itself and on its thumbnail. */
@@ -184,11 +183,6 @@ export async function replacePicture(page: number, id: string) {
   const [path] = await host.pickOpen({ title: "Choose a picture", filters: IMAGES })
   if (path) await change("content.replace_image", { page, id, path })
 }
-async function findSelected() {
-  const q = (await selectedText()).replace(/\s+/g, " ").trim()
-  setPrefs({ left: "search" })
-  await startSearch({ text: q.slice(0, 200) })
-}
 async function linkSelection() {
   const t = get().tabs.find((t) => t.id === get().active)
   const [first] = t ? await selectedRanges(t) : []
@@ -197,4 +191,3 @@ async function linkSelection() {
   const rects = rangeRects(await loadText(t.id, t.doc.revision, page), from, to)
   openDialog({ kind: "link", page, rect: boundsOf(rects.flatMap((r) => [[r[0], r[1]], [r[2], r[3]]] as Point[])) })
 }
-export { loadLinks }

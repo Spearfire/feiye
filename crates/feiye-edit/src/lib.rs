@@ -14,7 +14,7 @@ pub mod info;
 pub mod labels;
 pub mod layers;
 pub mod links;
-pub mod newdoc;
+pub mod new_doc;
 pub mod outline;
 pub mod pages;
 mod picture;

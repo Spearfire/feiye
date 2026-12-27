@@ -40,12 +40,29 @@ impl Font {
 
     /// Best match for a PDF BaseFont name.
     pub fn from_name(name: &str) -> Font {
+        // The short names Acrobat gives its form fonts. Only their capitals tell some of them apart.
+        let short = match name {
+            "HeOb" => Some((Family::Sans, false, true)),
+            "HeBO" => Some((Family::Sans, true, true)),
+            "TiIt" => Some((Family::Serif, false, true)),
+            "TiBI" => Some((Family::Serif, true, true)),
+            "CoBo" => Some((Family::Mono, true, false)),
+            "CoOb" => Some((Family::Mono, false, true)),
+            "CoBO" => Some((Family::Mono, true, true)),
+            _ => None,
+        };
+        if let Some((family, bold, italic)) = short {
+            return Font { family, bold, italic };
+        }
         let n = name.to_lowercase();
         let has = |keys: &[&str]| keys.iter().any(|k| n.contains(k));
         Font {
             family: if has(&["cour", "mono", "consol"]) {
                 Family::Mono
-            } else if has(&["times", "tiro", "tibo", "serif", "georgia", "garamond", "roman", "cambria"]) && !has(&["sans"]) {
+            } else if has(&["sans", "helvetica", "avenir", "univers", "frutiger", "myriad", "futura"]) {
+                // "Roman" is only the upright cut of these.
+                Family::Sans
+            } else if has(&["times", "tiro", "tibo", "serif", "georgia", "garamond", "roman", "cambria"]) {
                 Family::Serif
             } else {
                 Family::Sans
@@ -93,15 +110,8 @@ impl Font {
     }
 
     pub fn width(self, size: f64, text: &str) -> f64 {
-        segments(self, text)
-            .iter()
-            .map(|s| match s {
-                Segment::Standard(b) => b.iter().map(|&c| self.widths()[c.max(32) as usize - 32] as f64).sum::<f64>(),
-                Segment::Fallback(_, glyphs) => glyphs.iter().map(|g| g.advance).sum(),
-            })
-            .sum::<f64>()
-            * size
-            / 1000.0
+        segments(text).iter().map(|s| s.advance(self)).sum::<f64>() * size / 1000.0
+
     }
 
     /// Breaks text into lines no wider than `max`. Honours `\n`; splits words that cannot fit.
@@ -117,14 +127,16 @@ impl Font {
                     line.push_str(word);
                 }
                 while self.width(size, line.trim_end()) > max && line.trim_end().chars().count() > 1 {
-                    let mut cut = 0;
-                    for (i, c) in line.char_indices() {
-                        if i > 0 && self.width(size, &line[..i + c.len_utf8()]) > max {
-                            break;
-                        }
-                        cut = i + c.len_utf8();
+                    // As many characters as fit, but at least one. A line is short, what follows may not be.
+                    let ends: Vec<usize> = line.char_indices().map(|(i, c)| i + c.len_utf8()).collect();
+                    let fits = |end: &usize| self.width(size, &line[..*end]) <= max;
+                    let mut far = 1;
+                    while far < ends.len() && fits(&ends[far]) {
+                        far *= 2;
                     }
-                    let rest = line.split_off(cut);
+                    let near = far / 2 + 1;
+                    let cut = near + ends[near..ends.len().min(far + 1)].partition_point(fits) - 1;
+                    let rest = line.split_off(ends[cut]);
                     lines.push(std::mem::replace(&mut line, rest));
                 }
             }
@@ -135,7 +147,7 @@ impl Font {
 }
 
 /// WinAnsiEncoding code for a character.
-pub(crate) fn win_ansi(c: char) -> Option<u8> {
+fn win_ansi(c: char) -> Option<u8> {
     const HIGH: [(char, u8); 27] = [
         ('€', 0x80), ('‚', 0x82), ('ƒ', 0x83), ('„', 0x84), ('…', 0x85), ('†', 0x86), ('‡', 0x87), ('ˆ', 0x88),
         ('‰', 0x89), ('Š', 0x8A), ('‹', 0x8B), ('Œ', 0x8C), ('Ž', 0x8E), ('‘', 0x91), ('’', 0x92), ('“', 0x93),
@@ -152,6 +164,16 @@ pub(crate) fn win_ansi(c: char) -> Option<u8> {
 pub(crate) enum Segment {
     Standard(Vec<u8>),
     Fallback(Arc<Face>, Vec<Glyph>),
+}
+
+impl Segment {
+    /// Width in 1/1000 em when the standard characters are drawn with `font`.
+    pub(crate) fn advance(&self, font: Font) -> f64 {
+        match self {
+            Segment::Standard(b) => b.iter().map(|&c| font.widths()[c.max(32) as usize - 32] as f64).sum(),
+            Segment::Fallback(_, glyphs) => glyphs.iter().map(|g| g.advance).sum(),
+        }
+    }
 }
 
 /// One glyph of a fallback font, in the order it is drawn. Distances in 1/1000 em.
@@ -173,7 +195,7 @@ fn is_control(c: char) -> bool {
 }
 
 /// Text as it is drawn, from left to right.
-pub(crate) fn segments(_font: Font, text: &str) -> Vec<Segment> {
+pub(crate) fn segments(text: &str) -> Vec<Segment> {
     // Nothing below Hebrew runs backwards.
     if text.chars().all(|c| c < '\u{0590}') {
         return run(text, false);
@@ -211,7 +233,7 @@ fn run(text: &str, rtl: bool) -> Vec<Segment> {
         let byte = match win_ansi(c) {
             Some(b) => b,
             None => match fallback_for(c) {
-                Some((face, _)) => {
+                Some(face) => {
                     parts.push(Part::Fallback(face, c.into()));
                     continue;
                 }
@@ -274,6 +296,27 @@ impl Face {
     fn parse(&self) -> ttf_parser::Face<'_> {
         ttf_parser::Face::parse(&self.data, self.index).expect("validated on load")
     }
+    /// Every character it has a glyph for, as sorted ranges.
+    fn covers(&self) -> Vec<(u32, u32)> {
+        let face = self.parse();
+        let mut all = vec![];
+        for table in face.tables().cmap.iter().flat_map(|m| m.subtables).filter(|t| t.is_unicode()) {
+            table.codepoints(|c| {
+                if table.glyph_index(c).is_some_and(|g| g.0 != 0) {
+                    all.push(c);
+                }
+            });
+        }
+        all.sort_unstable();
+        let mut ranges: Vec<(u32, u32)> = vec![];
+        for c in all {
+            match ranges.last_mut() {
+                Some(r) if c <= r.1 + 1 => r.1 = c,
+                _ => ranges.push((c, c)),
+            }
+        }
+        ranges
+    }
     /// Advance in 1/1000 em.
     pub(crate) fn advance(&self, gid: u16) -> f64 {
         let f = self.parse();
@@ -309,7 +352,7 @@ impl Face {
             .filter(|(g, _)| g.glyph_id != 0)
             .map(|(g, p)| {
                 let from = g.cluster as usize;
-                let to = starts.iter().copied().find(|s| *s > from).unwrap_or(text.len());
+                let to = starts.get(starts.partition_point(|s| *s <= from)).copied().unwrap_or(text.len());
                 let text = if told.insert(from) { text[from..to].to_string() } else { String::new() };
                 Glyph {
                     id: g.glyph_id as u16,
@@ -335,36 +378,59 @@ const PREFERRED: [&str; 14] = [
     "malgun.ttf", "nirmala.ttc", "nirmala.ttf", "leelawui.ttf", "seguisym.ttf", "seguiemj.ttf", "notosans-regular.ttf",
 ];
 
+/// A font file that has been looked at. The file itself stays in memory only once it is used.
+struct Opened {
+    path: PathBuf,
+    /// Ranges of characters it says it has.
+    covers: Vec<(u32, u32)>,
+    face: Option<Arc<Face>>,
+}
+
+impl Opened {
+    /// The font, if it has `c`.
+    fn with(&mut self, c: char) -> Option<Arc<Face>> {
+        let c = c as u32;
+        if !self.covers.get(self.covers.partition_point(|r| r.1 < c)).is_some_and(|r| r.0 <= c) {
+            return None;
+        }
+        if self.face.is_none() {
+            self.face = load_face(&self.path).map(Arc::new);
+        }
+        self.face.clone()
+    }
+}
+
 #[derive(Default)]
 struct Fallbacks {
     /// Candidate files not opened yet, best first.
     pending: Option<std::collections::VecDeque<PathBuf>>,
-    loaded: Vec<Arc<Face>>,
-    known: BTreeMap<char, Option<(usize, u16)>>,
+    opened: Vec<Opened>,
+    known: BTreeMap<char, Option<Arc<Face>>>,
 }
 
-fn fallback_for(c: char) -> Option<(Arc<Face>, u16)> {
+fn fallback_for(c: char) -> Option<Arc<Face>> {
     static STATE: OnceLock<Mutex<Fallbacks>> = OnceLock::new();
     let mut s = STATE.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
     if let Some(hit) = s.known.get(&c) {
-        return hit.map(|(i, g)| (s.loaded[i].clone(), g));
+        return hit.clone();
     }
-    let glyph = |f: &Face| f.parse().glyph_index(c).map(|g| g.0).filter(|&g| g != 0);
-    let mut found = s.loaded.iter().enumerate().find_map(|(i, f)| Some((i, glyph(f)?)));
+    let mut found = s.opened.iter_mut().find_map(|f| f.with(c));
     if s.pending.is_none() {
         s.pending = Some(candidate_files());
     }
     while found.is_none() {
         let Some(path) = s.pending.as_mut().unwrap().pop_front() else { break };
         let Some(face) = load_face(&path) else { continue };
-        let hit = glyph(&face);
-        s.loaded.push(Arc::new(face));
-        found = hit.map(|g| (s.loaded.len() - 1, g));
+        let mut next = Opened { covers: face.covers(), path, face: None };
+        if next.covers.iter().any(|r| (r.0..=r.1).contains(&(c as u32))) {
+            next.face = Some(Arc::new(face));
+        }
+        found = next.with(c);
+        s.opened.push(next);
     }
-    s.known.insert(c, found);
-    found.map(|(i, g)| (s.loaded[i].clone(), g))
+    s.known.insert(c, found.clone());
+    found
 }
-
 fn candidate_files() -> std::collections::VecDeque<PathBuf> {
     let mut stack: Vec<PathBuf> = FONT_DIRS.get().cloned().unwrap_or_default();
     let mut files = vec![];

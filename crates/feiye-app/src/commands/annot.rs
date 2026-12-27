@@ -112,8 +112,8 @@ pub fn register(r: &mut Registry) {
     });
     r.json("annot.update", |app, a: Update| {
         app.session(a.doc)?.edit(Permission::Annotate, "Change comment", |tx| {
-            let each = |id: &String| annot::update(tx, id, a.patch.clone());
-            a.ids.iter().chain(&a.id).map(each).collect::<Result<Vec<_>>>()
+            let ids: Vec<String> = a.ids.into_iter().chain(a.id).collect();
+            annot::update(tx, &ids, &a.patch)
         })
     });
     r.json("annot.move", |app, a: Move| {

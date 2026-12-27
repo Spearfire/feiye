@@ -1,7 +1,7 @@
 # Publishes the version in apps/desktop/package.json. Start it on GitHub: Actions > Release > Run workflow.
 #
 # There is only ever one release, the universal installer. The version that it and the app's own updates
-# fetch lies beside it and is replaced each time.
+# fetch lies in the branch "updates" and is replaced each time.
 name: Release
 on:
   workflow_dispatch:

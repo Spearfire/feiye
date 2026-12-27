@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { memo, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { attempt, change } from "@/lib/docs"
 import { normRect, type PageTransform } from "@/lib/geometry"
@@ -6,10 +6,12 @@ import { call } from "@/lib/host"
 import { patchTab, set, type Tab } from "@/lib/store"
 import type { ContentObject, Point } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { endEditing } from "./api"
 import { replacePicture } from "./page-menu"
+import { useEscape } from "./use-escape"
 
 /** Outlines existing text lines and pictures so they can be edited, moved or removed. */
-export function ContentLayer({ tab, page, t }: { tab: Tab; page: number; t: PageTransform }) {
+export const ContentLayer = memo(function ContentLayer({ tab, page, t }: { tab: Tab; page: number; t: PageTransform }) {
   const [objects, setObjects] = useState<ContentObject[]>([])
   const [drag, setDrag] = useState<{ id: string; from: Point; to: Point } | null>(null)
   useEffect(() => {
@@ -20,8 +22,9 @@ export function ContentLayer({ tab, page, t }: { tab: Tab; page: number; t: Page
     }
   }, [tab.id, tab.doc.revision, page])
 
-  const drop = async (o: ContentObject) => {
-    const d = drag
+  useEscape(!!drag, () => setDrag(null))
+  const drop = async (o: ContentObject, e: React.PointerEvent) => {
+    const d = drag && { ...drag, to: [e.clientX, e.clientY] as Point }
     setDrag(null)
     if (!d || Math.hypot(d.to[0] - d.from[0], d.to[1] - d.from[1]) < 4) return
     const [a, b] = [t.toUser(d.from), t.toUser(d.to)]
@@ -51,12 +54,14 @@ export function ContentLayer({ tab, page, t }: { tab: Tab; page: number; t: Page
             if (e.button !== 0) return
             e.stopPropagation()
             if (!o.editable) return void toast.info(o.reason ?? "This item cannot be edited.")
+            endEditing()
             patchTab(tab.id, { selected: [`content:${page}:${o.id}`] })
             e.currentTarget.setPointerCapture(e.pointerId)
             setDrag({ id: o.id, from: [e.clientX, e.clientY], to: [e.clientX, e.clientY] })
           }}
           onPointerMove={(e) => mine && setDrag({ ...drag, to: [e.clientX, e.clientY] })}
-          onPointerUp={() => void drop(o)}
+          onPointerUp={(e) => void drop(o, e)}
+          onPointerCancel={() => setDrag(null)}
           onDoubleClick={() => {
             if (!o.editable) return
             if (o.kind === "text") set({ editing: { page, content: JSON.stringify(o) } })
@@ -65,4 +70,4 @@ export function ContentLayer({ tab, page, t }: { tab: Tab; page: number; t: Page
         />
       )
     })
-}
+})

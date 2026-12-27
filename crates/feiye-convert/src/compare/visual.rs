@@ -1,7 +1,7 @@
 //! Picture-level comparison for drawings and scans.
 
 use super::{Change, Kind, Side};
-use crate::write;
+use crate::encode;
 use feiye_core::{Matrix, PageGeometry, Rect, Result};
 use feiye_render::{RenderDoc, RenderOptions};
 
@@ -17,7 +17,7 @@ pub fn thumbnail(view: &RenderDoc, page: usize) -> Result<Vec<u8>> {
     let scale = (THUMB * 4) as f64 / w.max(h);
     let bmp = view.render(page, &RenderOptions { scale, ..Default::default() })?;
     let (w, h) = (bmp.width, bmp.height);
-    let gray = write::rgba_to_gray(bmp.data);
+    let gray = encode::rgba_to_gray(bmp.data);
     let Some(img) = image::GrayImage::from_raw(w, h, gray) else { return Ok(vec![255; THUMB * THUMB]) };
     Ok(image::imageops::resize(&img, THUMB as u32, THUMB as u32, image::imageops::FilterType::Triangle).into_raw())
 }
@@ -52,7 +52,7 @@ struct Page {
 impl Page {
     fn load(view: &RenderDoc, page: usize, scale: f64) -> Result<Page> {
         let b = view.render(page, &RenderOptions { scale, ..Default::default() })?;
-        Ok(Page { w: b.width as usize, h: b.height as usize, data: write::rgba_to_rgb(b.data) })
+        Ok(Page { w: b.width as usize, h: b.height as usize, data: encode::rgba_to_rgb(b.data) })
     }
     /// White outside the page.
     fn at(&self, x: usize, y: usize) -> [i32; 3] {

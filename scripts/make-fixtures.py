@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Regenerates tests/fixtures/*.pdf (needs reportlab). The outputs are committed."""
+"""Regenerates tests/fixtures/*.pdf (needs reportlab). The outputs are committed.
+
+damaged.pdf is not made here: it is report.pdf with 59 bytes overwritten at random, and the tests rely on exactly those.
+"""
 import os
 from reportlab.lib.pagesizes import A4, letter
 from reportlab.pdfgen import canvas
-from reportlab.lib.colors import HexColor, white
+from reportlab.lib.colors import HexColor
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "tests", "fixtures")
 LOREM = ("Feiye is a small, fast reader. It opens documents instantly, keeps them on this "

@@ -388,10 +388,6 @@ impl<W: Write + Seek> Tiff<W> {
         Ok((self.put(data)?, data.len() as u32))
     }
 
-    pub fn page(&mut self, h: &Header, rows_per_strip: u32, strips: Vec<Vec<u8>>) -> Result<()> {
-        let placed = strips.iter().map(|s| self.strip(s)).collect::<Result<Vec<_>>>()?;
-        self.directory(h, rows_per_strip, &placed)
-    }
 
     /// Ends a page whose strips are already written.
     pub fn directory(&mut self, h: &Header, rows_per_strip: u32, strips: &[(u32, u32)]) -> Result<()> {

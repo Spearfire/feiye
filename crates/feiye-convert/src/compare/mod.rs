@@ -76,28 +76,27 @@ pub fn compare(a: &Side, b: &Side, mode: Mode, progress: Progress) -> Result<Com
     let (na, nb) = (a.view.page_count(), b.view.page_count());
     // Reading the pages is the first half of the work, comparing them the second.
     let total = 2 * (na + nb);
-    let prints = |s: &Side, from: usize| -> Result<Vec<words::PageWords>> {
-        let mut out = vec![];
-        for i in 0..s.view.page_count() {
-            progress(from + i, total)?;
-            out.push(words::read(s.view, i)?);
-        }
-        Ok(out)
+    progress(0, total)?;
+    // The words of every page, and its look where words are not enough to recognise it.
+    let read = |s: &Side, from: usize| -> Result<(Vec<words::PageWords>, Vec<Vec<u8>>)> {
+        let (mut all, mut looks) = (vec![], vec![]);
+        ordered(
+            s.view.page_count(),
+            parallel::cores().min(4),
+            |i| {
+                let w = words::read(s.view, i)?;
+                let look = if mode == Mode::Visual || w.words.len() < 8 { visual::thumbnail(s.view, i)? } else { vec![] };
+                Ok((w, look))
+            },
+            |i, (w, look)| {
+                all.push(w);
+                looks.push(look);
+                progress(from + i + 1, total)
+            },
+        )?;
+        Ok((all, looks))
     };
-    let (wa, wb) = (prints(a, 0)?, prints(b, na)?);
-    let thumbs =
-        |s: &Side, w: &[words::PageWords]| -> Result<Vec<Vec<u8>>> {
-            (0..w.len())
-                .map(|i| {
-                    if mode == Mode::Visual || w[i].words.len() < 8 {
-                        visual::thumbnail(s.view, i)
-                    } else {
-                        Ok(vec![])
-                    }
-                })
-                .collect()
-        };
-    let (ta, tb) = (thumbs(a, &wa)?, thumbs(b, &wb)?);
+    let ((wa, ta), (wb, tb)) = (read(a, 0)?, read(b, na)?);
     let sketch_a: Vec<Vec<u64>> = wa.iter().map(|p| align::sketch(&p.words)).collect();
     let sketch_b: Vec<Vec<u64>> = wb.iter().map(|p| align::sketch(&p.words)).collect();
     let pairs = align::pages(na, nb, |i, j| {

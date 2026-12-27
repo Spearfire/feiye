@@ -1,7 +1,7 @@
 mod common;
 use common::*;
 use feiye_core::{Color, Rect};
-use feiye_doc::lopdf::{dictionary, Dictionary, Object, Stream};
+use feiye_doc::lopdf::{dictionary, Dictionary, Document, Object, Stream};
 use feiye_doc::{structure as st, text as pdf_text, SaveStyle, WorkingDoc};
 use feiye_redact::{apply, effect, Effect};
 
@@ -104,6 +104,34 @@ fn shapes_are_cut_not_covered() {
     assert_eq!([pixel(&w, 60.0, 150.0), pixel(&w, 220.0, 150.0)], [[0, 0, 255]; 2]);
     assert_eq!(pixel(&w, 175.0, 215.0), [0, 255, 0]);
     assert!(!contains(&raw(&mut w), "110 110 10 10"));
+}
+
+/// A mesh holds its colours and corners in the file, below the marks as well as beside them.
+#[test]
+fn colour_meshes_and_endless_patterns() {
+    let mesh = |d: &mut Document| {
+        let dict = dictionary! {
+            "ShadingType" => 4, "ColorSpace" => "DeviceRGB", "BitsPerCoordinate" => 8, "BitsPerComponent" => 8, "BitsPerFlag" => 8,
+            "Decode" => vec![0.into(), 300.into(), 0.into(), 300.into(), 0.into(), 1.into(), 0.into(), 1.into(), 0.into(), 1.into()] };
+        d.add_object(Stream::new(dict, b"\0MESHS\0ECRET\0ABCDE".to_vec()))
+    };
+    let mut w = page("q /S sh Q", |d| dictionary! { "Shading" => dictionary! { "S" => mesh(d) } });
+    assert!(contains(&raw(&mut w), "MESHS"));
+    redact(&mut w, &[Rect::new(0.0, 0.0, 300.0, 300.0)]);
+    assert!(!contains(&raw(&mut w), "MESHS"));
+
+    // A pattern that is painted with itself comes to an end.
+    let mut w = page("/Pattern cs /P scn 0 0 300 300 re f", |d| {
+        let id = d.new_object_id();
+        let dict = dictionary! {
+            "PatternType" => 1, "PaintType" => 1, "TilingType" => 1, "XStep" => 100, "YStep" => 100,
+            "BBox" => vec![0.into(), 0.into(), 100.into(), 100.into()],
+            "Resources" => dictionary! { "Pattern" => dictionary! { "P" => id } } };
+        d.objects.insert(id, Stream::new(dict, b"/Pattern cs /P scn 0 0 100 100 re f".to_vec()).into());
+        dictionary! { "Pattern" => dictionary! { "P" => id } }
+    });
+    redact(&mut w, &[Rect::new(40.0, 40.0, 90.0, 90.0)]);
+    assert_eq!(pixel(&w, 60.0, 60.0), [0; 3]);
 }
 
 /// The same 64 x 64 picture in several encodings: dark left half, secret pattern on the right.

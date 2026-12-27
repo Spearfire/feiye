@@ -16,12 +16,13 @@ use std::sync::{Arc, OnceLock};
 pub const MAX_PIXELS: usize = 64_000_000;
 /// Bigger pictures are neither kept nor drawn ahead.
 const KEEP_PIXELS: usize = 16_000_000;
-/// Parsed pages kept open per document and engine.
+/// Parsed pages kept open per document, shared out among the engines.
 const PAGE_CACHE: usize = 6;
 /// PDFium cuts glyphs that straddle a bitmap edge, so tiles are drawn larger and cropped.
 const BLEED: u32 = 16;
-/// Memory for pictures drawn ahead of a job that has not asked for them yet.
-const BUFFER: usize = 128 << 20;
+/// Memory for pictures drawn ahead of a job that has not asked for them yet. They wait on the shelf,
+/// which must not throw them away again before their turn.
+const BUFFER: usize = crate::shelf::BUDGET / 4 * 3;
 
 pub struct Engine {
     pub(crate) pool: Pool,
@@ -239,8 +240,6 @@ pub struct RenderOptions {
     /// Leave unpainted areas transparent instead of white.
     pub transparent: bool,
     pub antialias: bool,
-    /// Subpixel text for LCD screens.
-    pub lcd_text: bool,
 }
 
 impl Default for RenderOptions {
@@ -254,7 +253,6 @@ impl Default for RenderOptions {
             printing: false,
             transparent: false,
             antialias: true,
-            lcd_text: false,
         }
     }
 }
@@ -602,7 +600,6 @@ impl Inner {
                 (o.annotations, ffi::ANNOT),
                 (o.grayscale, ffi::GRAYSCALE),
                 (o.printing, ffi::PRINTING),
-                (o.lcd_text, ffi::LCD_TEXT),
                 (!o.antialias, ffi::NO_SMOOTH_TEXT | ffi::NO_SMOOTH_IMAGE | ffi::NO_SMOOTH_PATH),
             ] {
                 if on {

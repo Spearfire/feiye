@@ -1,11 +1,11 @@
 //! Downsampling and recompression of pictures.
 
 use super::Settings;
-use crate::color::Space;
+use crate::colorspace::Space;
 use crate::create::pack;
 use crate::interpret::{self, Context, Visitor};
 use crate::parallel::{self, ordered};
-use crate::write::{self, Header, Pixels};
+use crate::encode::{self, Header, Pixels};
 use crate::{picture, Progress};
 use lopdf::{Document, Object, ObjectId, Stream};
 use feiye_core::{Error, Result};
@@ -151,7 +151,7 @@ fn smaller(
         };
         (header.width, header.height) = (nw, nh);
     }
-    let packed = write::jpeg_bytes(&header, s.image_quality, data)?;
+    let packed = encode::jpeg_bytes(&header, s.image_quality, data)?;
     // A few percent are not worth another generation of JPEG artefacts.
     if !to_gray && packed.len() as f64 > 0.9 * image.content.len() as f64 {
         return Ok(None);
@@ -171,7 +171,7 @@ pub(crate) fn encode(image: &Stream, h: &Header, data: Vec<u8>, quality: u8) -> 
     if is_drawing(&data, if h.pixels == Pixels::Gray { 1 } else { 3 }) {
         return lossless(image, h, data);
     }
-    Ok(as_jpeg(image, h, write::jpeg_bytes(h, quality, data)?))
+    Ok(as_jpeg(image, h, encode::jpeg_bytes(h, quality, data)?))
 }
 
 /// The dictionary of the replaced image without what described its old samples.

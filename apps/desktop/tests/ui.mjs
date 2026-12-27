@@ -1,70 +1,28 @@
 // Drives the real interface against the real engine and checks that it works and lines up.
 // Build first: `npm run build` here and `cargo build -p feiye-devserver` at the root.
 import assert from "node:assert/strict"
-import { spawn } from "node:child_process"
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs"
-import { createRequire } from "node:module"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { start } from "./harness.mjs"
 
-const { chromium } = createRequire(import.meta.url)("playwright")
-const root = fileURLToPath(new URL("../../..", import.meta.url))
-const tmp = mkdtempSync(join(tmpdir(), "feiye-ui-"))
-const shots = process.env.SHOTS
-const port = process.env.PORT ?? "4391"
-const exe = process.env.DEVSERVER ?? join(root, "target/debug/feiye-devserver")
-for (const f of ["report", "form", "rotated"]) copyFileSync(join(root, `tests/fixtures/${f}.pdf`), join(tmp, `${f}.pdf`))
-const server = spawn(exe, ["apps/desktop/dist", port], { cwd: root, env: { ...process.env, FEIYE_DATA: join(tmp, "data") }, stdio: "ignore" })
-const browser = await chromium.launch()
-let failed = 0
-const problems = []
-
-const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
-page.setDefaultTimeout(5000)
-page.on("pageerror", (e) => problems.push(e.message))
-page.on("console", (m) => m.type() === "error" && !m.text().includes("Failed to load resource") && problems.push(m.text().slice(0, 400)))
-page.on("response", async (r) => r.status() >= 400 && problems.push(`${r.url().split("/").pop()}: ${await r.text().catch(() => "")}`))
-
-async function test(name, run) {
-  problems.length = 0
-  try {
-    await run()
-    assert.deepEqual([...new Set(problems)], [], "errors in the page")
-    console.log(`ok    ${name}`)
-  } catch (e) {
-    failed++
-    console.log(`FAIL  ${name}\n      ${e.message.split("\n").slice(0, 12).join("\n      ")}`)
-    await page.keyboard.press("Escape")
-  }
-}
-const shot = (name) => shots && page.screenshot({ path: join(shots, `${name}.png`) })
+const t = await start(["report", "form", "rotated"])
+const { page, test, open, state, mouse, shot, settled } = t
 const box = (s) => page.locator(s).first().boundingBox()
 const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 0.5, `${what}: ${a} and ${b}`)
-const open = async (f) => {
-  await page.evaluate((p) => feiye.open(p), join(tmp, f))
-  await page.locator("main canvas").first().waitFor()
-  await page.waitForTimeout(350)
-}
-const state = () => page.evaluate(() => { const s = feiye.get(); const t = s.tabs.find((t) => t.id === s.active); return { ...t, dialog: s.dialog?.kind, tool: s.tool } })
-const mouse = async (points) => {
-  await page.mouse.move(...points[0])
-  await page.mouse.down()
-  for (const p of points.slice(1)) await page.mouse.move(...p, { steps: 4 })
-  await page.mouse.up()
-}
 const PANELS = ["comment", "sign", "edit", "pages", "form", "redact", "measure", "protect", "export", "compare"]
 
 try {
-  for (let i = 0; ; i++) {
-    try { await page.goto(`http://127.0.0.1:${port}`); break } catch (e) { if (i > 40) throw e; await new Promise((r) => setTimeout(r, 100)) }
-  }
-  await page.waitForFunction(() => window.feiye)
-
   await test("welcome screen is centred", async () => {
-    const buttons = await page.locator("main button, [data-welcome] button").evaluateAll((l) => l.map((b) => b.getBoundingClientRect().toJSON()))
+    const buttons = await page.locator("[data-center] button").evaluateAll((l) => l.map((b) => b.getBoundingClientRect().toJSON()))
     await shot("welcome")
-    if (buttons.length) near(Math.min(...buttons.map((b) => b.left)) + Math.max(...buttons.map((b) => b.right)), 1440, "button row centre x2")
+    assert.ok(buttons.length >= 4)
+    near(Math.min(...buttons.map((b) => b.left)) + Math.max(...buttons.map((b) => b.right)), 1440, "button row centre x2")
+  })
+  await test("menus dim what needs a document", async () => {
+    await page.getByRole("menuitem", { name: "View", exact: true }).click()
+    const items = page.locator("[role=menu] [data-disabled]")
+    await items.first().waitFor()
+    await settled()
+    assert.deepEqual([...new Set(await items.evaluateAll((l) => l.map((e) => getComputedStyle(e).opacity)))], ["0.5"])
+    await page.keyboard.press("Escape")
   })
   await test("opens a document", async () => {
     await open("report.pdf")
@@ -234,9 +192,5 @@ try {
     await shot("small")
   })
 } finally {
-  await browser.close()
-  server.kill()
-  rmSync(tmp, { recursive: true, force: true })
+  await t.finish()
 }
-console.log(failed ? `\n${failed} failed` : "\nall passed")
-process.exit(failed ? 1 : 0)

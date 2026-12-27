@@ -1,14 +1,14 @@
-import type { ComponentType } from "react"
+import { memo, type ComponentType } from "react"
 import { useStore, type AskState, type DialogState } from "@/lib/store"
 import { AboutDialog, ConfirmDialog, GotoDialog, PaletteDialog, PasswordDialog, RecoverDialog, RedactionsDialog, SettingsDialog, ShortcutsDialog, UnsavedDialog, UpdateDialog } from "./app-dialogs"
-import { AccessDialog } from "./access"
-import { BatchDialog } from "./batch"
+import { AccessDialog } from "./access-dialog"
+import { BatchDialog } from "./batch-dialog"
 import { DecorDialog, LabelsDialog, LinkDialog } from "./content-dialogs"
 import { ExportDialog, ExtractDialog, InsertDialog, MergeDialog, OcrDialog, OptimizeDialog, PropertiesDialog } from "./document-dialogs"
 import { CalibrateDialog, CropDialog, ReplaceDialog, ResizeDialog, ZoomDialog } from "./page-dialogs"
 import { FieldDialog } from "./field-dialog"
 import { WithTab } from "./modal"
-import { PrintDialog } from "./print"
+import { PrintDialog } from "./print-dialog"
 import { ProtectDialog, SanitizeDialog, SignDialog, SignPadDialog, TimestampDialog } from "./security-dialogs"
 
 type Kind = NonNullable<DialogState>["kind"]
@@ -22,11 +22,11 @@ const APP: Partial<Record<Kind, ComponentType<any>>> = {
   update: UpdateDialog,
 }
 const ASK: Record<AskState["kind"], ComponentType<any>> = { password: PasswordDialog, unsaved: UnsavedDialog, confirm: ConfirmDialog, recover: RecoverDialog, redactions: RedactionsDialog }
-export function Dialogs() {
+export const Dialogs = memo(function Dialogs() {
   const ask = useStore((s) => s.ask)
   const Ask = ask && ASK[ask.kind]
   return <><Current />{Ask && <Ask key={JSON.stringify(ask)} {...ask} />}</>
-}
+})
 function Current() {
   const dialog = useStore((s) => s.dialog)
   if (!dialog) return null

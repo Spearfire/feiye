@@ -1,6 +1,6 @@
 import { Minus, Moon, Search, Settings, Square, Sun, X } from "lucide-react"
-import { useEffect, useState } from "react"
-import { Wordmark } from "@/components/mark"
+import { memo, useEffect, useState } from "react"
+import { Wordmark } from "@/components/wordmark"
 import { IconButton } from "@/components/parts"
 import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
@@ -17,7 +17,7 @@ const GROUPS: Action["group"][] = ["File", "Edit", "View", "Go", "Tools", "Docum
 const drag = { "data-tauri-drag-region": true }
 
 /** The window's own frame: menus left, command search on the centre line, window buttons right. */
-export function TitleBar() {
+export const TitleBar = memo(function TitleBar() {
   return (
     <header {...drag} className="bg-sidebar centre-line h-[var(--bar)] shrink-0 border-b [--mid:28px] min-[1064px]:[--mid:192px] xl:[--mid:288px]" data-bar="title">
       <div {...drag} className="flex min-w-0 items-center">
@@ -26,7 +26,7 @@ export function TitleBar() {
           {GROUPS.map((g) => (
             <MenubarMenu key={g}>
               <MenubarTrigger className="w-words h-7 justify-center py-0 text-muted-foreground aria-expanded:text-foreground focus-visible:bg-muted">{g}</MenubarTrigger>
-              <MenubarContent className="max-h-[calc(100vh-4rem)] w-72 overflow-y-auto">
+              <MenubarContent className="max-h-[calc(100vh-4rem)] w-80 overflow-y-auto">
                 {actions.filter((a) => a.group === g).map((a) => <Entry key={a.id} a={a} />)}
               </MenubarContent>
             </MenubarMenu>
@@ -45,7 +45,7 @@ export function TitleBar() {
       </div>
     </header>
   )
-}
+})
 
 function Entry({ a }: { a: Action }) {
   const body = (
@@ -60,7 +60,7 @@ function Entry({ a }: { a: Action }) {
     <>
       {a.divide && <MenubarSeparator />}
       {a.checked ? (
-        <MenubarCheckboxItem checked={a.checked()} disabled={!isEnabled(a)} onCheckedChange={run}>{body}</MenubarCheckboxItem>
+        <MenubarCheckboxItem className="data-disabled:opacity-50" checked={a.checked()} disabled={!isEnabled(a)} onCheckedChange={run}>{body}</MenubarCheckboxItem>
       ) : (
         <MenubarItem inset disabled={!isEnabled(a)} onSelect={run}>{body}</MenubarItem>
       )}
@@ -69,7 +69,7 @@ function Entry({ a }: { a: Action }) {
 }
 
 /** One click between light and dark. "Match Windows" stays available in Settings. */
-export function ThemeToggle() {
+function ThemeToggle() {
   const dark = useDark()
   return <IconButton icon={dark ? Sun : Moon} label={dark ? "Light mode" : "Dark mode"} onClick={() => setPrefs({ theme: dark ? "light" : "dark" })} />
 }

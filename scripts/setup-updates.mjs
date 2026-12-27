@@ -28,10 +28,10 @@ const path = join(app, "src-tauri", "tauri.conf.json")
 const conf = JSON.parse(readFileSync(path, "utf8"))
 conf.bundle.createUpdaterArtifacts = true
 conf.plugins.updater.pubkey = readFileSync(`${key}.pub`, "utf8").trim()
-conf.plugins.updater.endpoints = [`https://github.com/${repo}/releases/latest/download/latest.json`]
+conf.plugins.updater.endpoints = [`https://raw.githubusercontent.com/${repo}/updates/latest.json`]
 writeFileSync(path, `${JSON.stringify(conf, null, 2)}\n`)
 console.log(`
-Updates now come from https://github.com/${repo}/releases
+Updates now come from the branch "updates" of https://github.com/${repo}
 
 1. On GitHub, open Settings > Secrets and variables > Actions and add:
      TAURI_SIGNING_PRIVATE_KEY           the whole content of ${key}

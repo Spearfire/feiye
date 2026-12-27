@@ -10,7 +10,7 @@ pub(crate) mod images;
 pub use audit::{audit, Category};
 
 use crate::parallel::{self, ordered};
-use crate::{pdfout, Progress};
+use crate::{pdf_out, Progress};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 use serde::Deserialize;
 use feiye_core::Result;
@@ -67,7 +67,7 @@ pub fn run(engine: &Arc<Engine>, mut doc: Document, s: &Settings, progress: Prog
     streams(&mut doc)?;
     clean::share_duplicates(&mut doc);
     progress(1, 1)?;
-    pdfout::save(&mut doc)
+    pdf_out::save(&mut doc)
 }
 
 /// Packs every losslessly coded stream as tightly as Deflate can.

@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Memory for packed pictures, all documents together.
-const BUDGET: usize = 96 << 20;
+pub(crate) const BUDGET: usize = 96 << 20;
 /// Shorter runs are cheaper to store as they are.
 const MIN_RUN: usize = 4;
 /// Fewer pixels are not worth another thread.
@@ -198,7 +198,7 @@ pub(crate) struct Look {
     scale: u64,
     turns: u8,
     tile: Option<(i32, i32, u32, u32)>,
-    flags: [bool; 6],
+    flags: [bool; 5],
 }
 impl Look {
     pub fn of(o: &RenderOptions) -> Look {
@@ -206,7 +206,7 @@ impl Look {
             scale: o.scale.to_bits(),
             turns: o.quarter_turns % 4,
             tile: o.tile.map(|t| (t.x, t.y, t.width, t.height)),
-            flags: [o.annotations, o.grayscale, o.printing, o.transparent, o.antialias, o.lcd_text],
+            flags: [o.annotations, o.grayscale, o.printing, o.transparent, o.antialias],
         }
     }
 }

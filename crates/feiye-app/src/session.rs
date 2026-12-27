@@ -42,7 +42,8 @@ pub struct Session {
     seen: Mutex<Option<Stamp>>,
 }
 
-type Stamp = (std::time::SystemTime, u64);
+/// When a file was written, and its size.
+pub type Stamp = (std::time::SystemTime, u64);
 fn stamp(path: Option<&std::path::Path>) -> Option<Stamp> {
     let m = std::fs::metadata(path?).ok()?;
     Some((m.modified().ok()?, m.len()))
@@ -97,22 +98,52 @@ impl Session {
     /// Direct access for whole-document operations (rewrite, undo, export).
     /// The display is refreshed if the revision changed.
     pub fn with_work<T>(&self, need: Permission, f: impl FnOnce(&mut WorkingDoc) -> Result<T>) -> Result<T> {
-        {
-            let mut w = self.work.lock();
-            check(&w, need)?;
-            if need == Permission::Annotate && feiye_doc::structure::certified_level(w.doc()?).is_some_and(|l| l < 3) {
-                return Err(Error::NotPermitted("it was certified, and a comment would break the certification".into()));
+        let allowed = |w: &mut WorkingDoc| {
+            check(w, need)?;
+            let (level, what) = match need {
+                Permission::Annotate => (3, "a comment"),
+                Permission::FillForms => (2, "filling it in"),
+                _ => return Ok(()),
+            };
+            match feiye_doc::structure::certified_level(w.doc()?) {
+                Some(l) if l < level => Err(Error::NotPermitted(format!("it was certified, and {what} would break the certification"))),
+                _ => Ok(()),
             }
-        }
-        self.tracked(f)
+        };
+        self.tracked(
+            |w| {
+                allowed(w)?;
+                f(w)
+            },
+            |w| w.undo().map(drop),
+        )
     }
 
-    /// Undo or redo one step.
+    /// Undo or redo one step. History only holds edits that were allowed when made.
     pub fn history(&self, redo: bool) -> Result<Option<String>> {
-        self.tracked(|w| if redo { w.redo() } else { w.undo() })
+        let step = |redo| move |w: &mut WorkingDoc| if redo { w.redo() } else { w.undo() };
+        self.tracked(step(redo), |w| step(!redo)(w).map(drop))
     }
 
-    fn tracked<T>(&self, f: impl FnOnce(&mut WorkingDoc) -> Result<T>) -> Result<T> {
+    /// Undoes everything there is to undo.
+    pub fn revert(&self) -> Result<()> {
+        let steps = std::cell::Cell::new(0);
+        let undo_all = |w: &mut WorkingDoc| {
+            while w.undo_label().is_some() {
+                w.undo()?;
+                steps.set(steps.get() + 1);
+            }
+            Ok(())
+        };
+        self.tracked(undo_all, |w| (0..steps.get()).try_for_each(|_| w.redo().map(drop)))
+    }
+
+    /// Shows what `f` changed. `back` takes it apart again if it cannot be drawn.
+    fn tracked<T>(
+        &self,
+        f: impl FnOnce(&mut WorkingDoc) -> Result<T>,
+        back: impl FnOnce(&mut WorkingDoc) -> Result<()>,
+    ) -> Result<T> {
         let mut w = self.work.lock();
         self.ensure_readable(&mut w)?;
         let before = w.revision();
@@ -123,7 +154,7 @@ impl Session {
             match self.engine.open_next(w.display_bytes(), &self.view(), text, move |page| state.look(page)) {
                 Ok(v) => *self.view.write() = Arc::new(v),
                 Err(e) => {
-                    let _ = w.undo();
+                    let _ = back(&mut w);
                     return Err(e);
                 }
             }
@@ -154,10 +185,12 @@ impl Session {
         Ok(())
     }
 
-    /// Continues on a file just written from this document (a signed copy).
-    /// Its history starts afresh: undoing would take the signature apart.
-    pub fn adopt(&self, origin: Origin, bytes: Vec<u8>) -> Result<()> {
+    /// Continues on the file that `make` writes from this document (a signed copy). No edit can come
+    /// in between. The history starts afresh: undoing would take the signature apart.
+    pub fn adopt(&self, origin: Origin, make: impl FnOnce(&mut WorkingDoc) -> Result<Vec<u8>>) -> Result<()> {
         let mut w = self.work.lock();
+        self.ensure_readable(&mut w)?;
+        let bytes = make(&mut w)?;
         let password = w.security().map(|s| s.password.clone());
         let mut new = WorkingDoc::open(bytes, password.as_deref())?;
         new.doc()?;
@@ -174,6 +207,14 @@ impl Session {
     pub fn now_at(&self, origin: Origin) {
         *self.seen.lock() = stamp(origin.path.as_deref());
         *self.origin.write() = origin;
+    }
+    /// The state of the file this document comes from.
+    pub fn seen(&self) -> Option<Stamp> {
+        *self.seen.lock()
+    }
+    /// For work that was started on an earlier state of the file.
+    pub fn set_seen(&self, stamp: Option<Stamp>) {
+        *self.seen.lock() = stamp;
     }
     /// Whether something else has written to the file. One that is gone can simply be written again.
     pub fn changed_on_disk(&self) -> bool {

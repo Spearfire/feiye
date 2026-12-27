@@ -2,7 +2,6 @@ import { FileText, X } from "lucide-react"
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Choice, IconButton } from "@/components/parts"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable"
-import { boundsOf } from "@/lib/geometry"
 import { activeTab, get, patchTab, patchView, set, swapPanes, useStore, useTab, type Tab, type View } from "@/lib/store"
 import { useRatio, useSnapped, watchSize } from "@/lib/pixels"
 import type { Rect } from "@/lib/types"
@@ -92,9 +91,9 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
   const anchor = useRef<Anchor | null>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [scroll, setScroll] = useState({ left: 0, top: 0 })
+  const follow = (el: HTMLElement) => setScroll((s) => (s.left === el.scrollLeft && s.top === el.scrollTop ? s : { left: el.scrollLeft, top: el.scrollTop }))
   const tool = useStore((s) => s.tool)
   const paper = useStore((s) => s.prefs.paper)
-  const smooth = useStore((s) => s.prefs.smooth)
   const { view, geometry } = tab
   const paged = view.mode === "single" || view.mode === "double"
 
@@ -162,10 +161,12 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
     }
     const a = anchor.current
     const p = a && layout.pages.find((p) => p.page === a.page)
-    if (!a || !p) return
+    if (!a) return
+    // Without scrolling, only the page being read is laid out.
+    if (!p) return scrollTo(view.page)
     el.scrollLeft = p.x + a.fx * p.t.width - a.sx
     el.scrollTop = p.y + a.fy * p.t.height - a.sy
-    setScroll({ left: el.scrollLeft, top: el.scrollTop })
+    follow(el)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout])
 
@@ -226,7 +227,7 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
     frame.current = requestAnimationFrame(() => {
       const el = box.current
       if (!el) return
-      setScroll({ left: el.scrollLeft, top: el.scrollTop })
+      follow(el)
       capture()
       const { layout, view, paged } = live.current
       if (paged || !layout.pages.length) return
@@ -278,9 +279,10 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
       pan.current = { x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop }
       el.setPointerCapture(e.pointerId)
     } else if (e.button === 0 && !(e.target as Element).closest("[data-page]")) {
+      // First, because deselecting a comment takes the box with its text away.
+      endEditing()
       const t = activeTab()
       if (t && (t.selection || t.selected.length)) patchTab(t.id, { selection: null, selected: [] })
-      endEditing()
     }
   }
   const onPointerMove = (e: React.PointerEvent) => {
@@ -301,9 +303,16 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
       shown.push(p)
     }
   }
-  // The page a selection started on receives the pointer until the drag ends.
-  const start = tab.selection && layout.pages.find((p) => p.page === tab.selection!.anchor[0])
-  if (start && size.width && !shown.includes(start)) shown.push(start)
+  // The page a selection started on receives the pointer until the drag ends, and one that is
+  // being typed on keeps its text.
+  const editing = useStore((s) => s.editing?.page)
+  const field = document.activeElement?.closest<HTMLElement>("[data-page]")
+  const typing = field && box.current?.contains(field) ? Number(field.dataset.page) : undefined
+  if (size.width)
+    for (const page of [tab.selection?.anchor[0], focused ? editing : undefined, typing]) {
+      const p = page != null && layout.pages.find((p) => p.page === page)
+      if (p && !shown.includes(p)) shown.push(p)
+    }
   // While nothing happens: the next zoom step both ways, and without scrolling the next page both ways.
   const hidden = useStore((s) => s.prefs.hide_annots)
   const onScreen = shown.filter((p) => p.y < scroll.top + size.height && p.y + p.h > scroll.top).map((p) => p.page).join()
@@ -333,8 +342,6 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
   }, [onScreen, layout, tab.doc.revision, hidden, focused])
 
   const mid = scroll.top + size.height / 2
-  const selectedAnnots = tab.annots?.filter((a) => tab.selected.includes(a.id)) ?? []
-  const selectionBounds = selectedAnnots.length ? boundsOf(selectedAnnots.flatMap((a) => [[a.rect[0], a.rect[1]], [a.rect[2], a.rect[3]]])) : null
 
   return (
     <PageMenu tab={tab}>
@@ -372,9 +379,8 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
               w={p.w}
               h={p.h}
               visible={on ? v : null}
-              priority={on ? 0 : Math.abs(p.y + p.h / 2 - mid) / size.height}
-              selectionBounds={selectedAnnots.some((a) => a.page === p.page) ? selectionBounds : null}
-              smooth={smooth}
+              // In steps, so that pages out of sight are left alone while scrolling.
+              priority={on ? 0 : Math.ceil(Math.abs(p.y + p.h / 2 - mid) / size.height)}
               focused={focused}
             />
           )

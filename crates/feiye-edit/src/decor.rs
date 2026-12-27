@@ -3,7 +3,8 @@
 //! Each decoration is a form XObject marked in its `/PieceInfo`, drawn inside an
 //! `/Artifact` section. Listing and removing look for that mark, so nothing else is touched.
 
-use crate::content::lexer;
+use feiye_content::lexer;
+use feiye_content::page::enclosed;
 use crate::picture;
 use crate::util::{compressed, content_streams, own_resources, refs, stream_data};
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
@@ -189,7 +190,7 @@ fn cut_out(data: &[u8], names: &HashSet<Vec<u8>>) -> Option<Vec<u8>> {
             a -= 1;
             b += 1;
         }
-        cuts.push((ops[a].start, ops[b].end));
+        cuts.push((ops[a].span.start, ops[b].span.end));
     }
     if cuts.is_empty() {
         return None;
@@ -241,10 +242,9 @@ fn place(tx: &mut Tx, page: ObjectId, form: ObjectId, kind: Kind, layer: Layer) 
             contents.insert(at, draw);
         }
         Layer::Over => {
-            contents = vec![add("q\n".into())];
-            let (close, draw) = (add("\nQ\n".into()), add(draw));
-            contents.extend(content_streams(tx, page));
-            contents.extend([close, draw]);
+            let draw = add(draw);
+            contents = enclosed(tx, page, "");
+            contents.push(draw);
         }
     }
     let d = tx.dict_mut(page)?;

@@ -1,7 +1,7 @@
 //! Plain text and CSV.
 
 use super::Source;
-use crate::docmodel::{Block, Model, Piece, Span};
+use crate::doc_model::{Block, Model, Piece, Span};
 use crate::layout::{self, Detail};
 use crate::Progress;
 use feiye_core::Result;

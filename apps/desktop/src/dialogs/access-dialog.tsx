@@ -8,9 +8,10 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, 
 import { attempt, change, confirm, refresh, runJob } from "@/lib/docs"
 import { PageTransform } from "@/lib/geometry"
 import { call, host } from "@/lib/host"
+import { drawPicture } from "@/lib/pixels"
 import { set, type Tab } from "@/lib/store"
 import type { Rect } from "@/lib/types"
-import { plural } from "@/lib/utils"
+import { plural, stem } from "@/lib/utils"
 import { closeIf, Labelled, Modal } from "./modal"
 
 interface Report {
@@ -41,7 +42,7 @@ export function AccessDialog({ tab }: { tab: Tab }) {
     }
     setReport(r)
     setWas(info.title)
-    setTitle((t) => t || info.title || tab.doc.name.replace(/\.pdf$/i, ""))
+    setTitle((t) => t || info.title || stem(tab.doc.name))
     setLanguage((l) => l || known || navigator.language.split("-")[0])
   })
   useEffect(() => void load(), [tab.id])
@@ -125,10 +126,7 @@ function Glimpse({ tab, page, rect }: { tab: Tab; page: number | null; rect: Rec
     const scale = Math.min(BOX[0] / b.width, BOX[1] / b.height) * 2
     const tile = [b.left, b.top, b.width, b.height].map((v) => Math.max(0, Math.round(v * scale)))
     const buf = await host.bytes("page.render", { doc: tab.id, page, scale, turns: 0, tile })
-    const [x, y] = new Uint32Array(buf, 0, 2)
-    c.width = x
-    c.height = y
-    c.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(buf, 8), x, y), 0, 0)
+    drawPicture(c, buf)
   }), [key])
   return <ItemMedia className="bg-muted h-12 w-18 shrink-0 overflow-hidden rounded-sm"><canvas ref={ref} aria-hidden className="max-h-full max-w-full" /></ItemMedia>
 }

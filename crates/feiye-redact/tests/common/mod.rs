@@ -87,9 +87,9 @@ pub fn contains(hay: &[u8], needle: &str) -> bool {
     [needle.as_bytes(), hex.as_bytes(), hex.to_lowercase().as_bytes()].iter().any(|n| hay.windows(n.len()).any(|w| w == *n))
 }
 
-/// Writes a file for checking with other tools when `FEIYE_TEST_OUT` is set.
+/// Writes a file for checking with other tools when `FEIYE_KEEP` is set.
 pub fn dump(name: &str, w: &WorkingDoc) {
-    if let Ok(dir) = std::env::var("FEIYE_TEST_OUT") {
+    if let Ok(dir) = std::env::var("FEIYE_KEEP") {
         std::fs::write(Path::new(&dir).join(name), w.bytes().as_ref()).unwrap();
     }
 }

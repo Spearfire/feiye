@@ -8,6 +8,7 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { get, set, useTab, type Tab } from "@/lib/store"
 import { cn, formatPages, parsePages, plural } from "@/lib/utils"
+import { viewer } from "@/viewer/api"
 import { selectedPages } from "@/tools/page-selection"
 
 export const close = () => set({ dialog: null })
@@ -52,26 +53,34 @@ export function Modal({ title, note, width = 440, children, action, onAction, di
         // The title bar moves and closes the window; the dialog stays as it is.
         if ((e.target as Element).closest?.("[data-bar=title]")) e.preventDefault()
       }} onOpenAutoFocus={(e) => {
-        // Start at the first thing to fill in, not at an icon whose tooltip would pop up.
+        // Start at the first thing to fill in, not at an icon whose tooltip would pop up. A question
+        // starts at its answer, the harmless one when the other cannot be taken back.
         const el = e.currentTarget as HTMLElement
         e.preventDefault()
         if (el.contains(document.activeElement)) return
-        const first = el.querySelector<HTMLElement>("input:not([type=file]):not(:disabled), textarea, [role=combobox]") ?? el
+        const first = el.querySelector<HTMLElement>("input:not([type=file]):not(:disabled), textarea, [role=combobox]") ?? el.querySelector<HTMLElement>(danger ? "[data-cancel]" : "[type=submit]:not(:disabled)") ?? el
         first.focus()
-      }} className="flex max-h-[calc(100vh-2rem)] flex-col sm:max-w-none" style={{ width: `min(${width}px, calc(100vw - 2rem))` }}
+      }} onCloseAutoFocus={() => {
+        // Whatever opened it may be gone. The keyboard then belongs to the document.
+        setTimeout(() => document.activeElement === document.body && viewer()?.focus())
+      }} className="flex max-h-[calc(100vh-2*var(--bar)-1rem)] flex-col sm:max-w-none" style={{ width: `min(${width}px, calc(100vw - 2rem))` }}
         {...(!note && { "aria-describedby": undefined })}>
         <form className="contents" onSubmit={(e) => (e.preventDefault(), e.stopPropagation(), void run())}>
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
-            {note && <DialogDescription>{note}</DialogDescription>}
+            {note && <DialogDescription className="text-pretty">{note}</DialogDescription>}
           </DialogHeader>
           {children && <ScrollArea className={cn("-mx-4 flex-1", !flush && "-my-2")}>{flush ? children : <div className="grid content-start gap-4 px-4 py-2">{children}</div>}</ScrollArea>}
           {(action || extra) && (
-            <DialogFooter className="flex-row items-center [&_button]:w-words">
+            <DialogFooter className="flex-row items-center [&>button]:w-words">
               {extra}
-              <span className="flex-1" />
-              {action && <Button type="button" variant="outline" className="min-w-20" disabled={busy} onClick={onCancel}>{cancel}</Button>}
-              {action && <Button type="submit" variant={danger ? "destructive" : "default"} className="min-w-20" disabled={busy || disabled}>{action}</Button>}
+              {action && (
+                // Two buttons of one width.
+                <div className="ml-auto grid shrink-0 w-words auto-cols-fr grid-flow-col gap-2">
+                  <Button type="button" variant="outline" className="min-w-20" data-cancel disabled={busy} onClick={onCancel}>{cancel}</Button>
+                  <Button type="submit" variant={danger ? "destructive" : "default"} className="min-w-20" disabled={busy || disabled}>{action}</Button>
+                </div>
+              )}
             </DialogFooter>
           )}
         </form>
@@ -115,12 +124,12 @@ export function usePageRange(tab: Tab, start: "all" | "current" | "some" = "all"
   // With a single page there is nothing to choose.
   const ui = n === 1 ? null : (
     <Radios label="Pages" value={which} onChange={setWhich} options={[
-      ["all", n === 1 ? "Whole document" : `All ${plural(n, "page")}`],
+      ["all", `All ${plural(n, "page")}`],
       ["current", `Current page (${tab.view.page + 1})`],
       ["some", (
         <span className="flex items-center gap-2">
           <span className="w-words">Pages</span>
-          <TextInput aria-label="Page range" aria-invalid={which === "some" && !!text && !some} placeholder={n > 4 ? `1-3, ${n}` : n > 1 ? `1-${n}` : "1"} className="h-6 w-40" value={text}
+          <TextInput aria-label="Page range" aria-invalid={which === "some" && !!text && !some} placeholder={n > 4 ? `1-3, ${n}` : `1-${n}`} className="h-6 w-40" value={text}
             onFocus={() => setWhich("some")} onChange={(e) => setText(e.target.value)} />
         </span>
       )],

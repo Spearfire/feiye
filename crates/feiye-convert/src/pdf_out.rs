@@ -3,7 +3,7 @@
 use crate::export::Source;
 use crate::parallel::{self, ordered};
 use crate::raster::Raster;
-use crate::write::{self, Pixels};
+use crate::encode::{self, Pixels};
 use crate::{files, Progress};
 use lopdf::{dictionary, Document, Object, SaveOptions, Stream};
 use feiye_core::{Error, Result};
@@ -73,6 +73,21 @@ pub fn plain(doc: &Document, pages: &[usize], version: &str) -> Result<Vec<u8>> 
     write_version(&mut d, version)
 }
 
+/// Completes a new document whose pages hang under `tree`.
+pub fn finish(d: &mut Document, tree: lopdf::ObjectId, kids: Vec<Object>, title: Option<&str>) -> Result<Vec<u8>> {
+    d.objects.insert(tree, dictionary! { "Type" => "Pages", "Count" => kids.len() as i64, "Kids" => kids }.into());
+    let root = d.add_object(dictionary! { "Type" => "Catalog", "Pages" => tree });
+    d.trailer.set("Root", root);
+    let mut info = dictionary! {
+    "Producer" => text::string("Feiye"), "CreationDate" => text::string(&text::now()) };
+    if let Some(t) = title {
+        info.set("Title", text::string(t));
+    }
+    let info = d.add_object(info);
+    d.trailer.set("Info", info);
+    save(d)
+}
+
 /// Every page as one JPEG on a page of the same size. Comments and fields are drawn in.
 pub fn pictures(s: &Source, path: &Path, pages: &[usize], dpi: f64, progress: Progress) -> Result<Vec<PathBuf>> {
     let rasters: Vec<Raster> =
@@ -89,7 +104,7 @@ pub fn pictures(s: &Source, path: &Path, pages: &[usize], dpi: f64, progress: Pr
         parallel::cores().min(6),
         |i| {
             let mut data = vec![];
-            write::jpeg(&mut data, &rasters[i].header, 88, rasters[i].rows())?;
+            encode::jpeg(&mut data, &rasters[i].header, 88, rasters[i].rows())?;
             Ok(data)
         },
         |i, data| {
@@ -116,17 +131,7 @@ pub fn pictures(s: &Source, path: &Path, pages: &[usize], dpi: f64, progress: Pr
             progress(i + 1, pages.len())
         },
     )?;
-    d.objects.insert(tree, dictionary! { "Type" => "Pages", "Count" => kids.len() as i64, "Kids" => kids }.into());
-    let root = d.add_object(dictionary! { "Type" => "Catalog", "Pages" => tree });
-    d.trailer.set("Root", root);
-    let mut about =
-        dictionary! { "Producer" => text::string("Feiye"), "CreationDate" => text::string(&text::now()) };
-    if let Some(t) = info(s.doc, "Title") {
-        about.set("Title", text::string(&t));
-    }
-    let about = d.add_object(about);
-    d.trailer.set("Info", about);
-    let bytes = save(&mut d)?;
+    let bytes = finish(&mut d, tree, kids, info(s.doc, "Title").as_deref())?;
     files::write(path, &bytes)?;
     Ok(vec![path.to_path_buf()])
 }

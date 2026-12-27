@@ -321,7 +321,7 @@ impl WorkingDoc {
             trailer: (trailer_before, doc.trailer.clone()),
             max_id: (max_before, doc.max_id),
         };
-        Arc::make_mut(&mut self.bytes).extend_from_slice(&tail);
+        append(&mut self.bytes, &tail);
         self.push(label, change, pages);
         Ok(value)
     }
@@ -367,7 +367,7 @@ impl WorkingDoc {
             trailer: (old.trailer, doc.trailer.clone()),
             max_id: (old.max_id, doc.max_id),
         };
-        Arc::make_mut(&mut self.bytes).extend_from_slice(&tail);
+        append(&mut self.bytes, &tail);
         self.parsed = Some(doc);
         self.purge = true;
         self.residue = true;
@@ -430,7 +430,10 @@ impl WorkingDoc {
         let Some(mut step) = self.undo.pop() else { return Ok(None) };
         match &mut step.change {
             Change::Delta { base_len, objects, trailer, max_id, .. } => {
-                Arc::make_mut(&mut self.bytes).truncate(*base_len);
+                match Arc::get_mut(&mut self.bytes) {
+                    Some(b) => b.truncate(*base_len),
+                    None => self.bytes = Arc::new(self.bytes[..*base_len].to_vec()),
+                }
                 if let Some(doc) = self.parsed.as_mut() {
                     for (id, old, _) in objects.iter() {
                         put(doc, *id, old.clone());
@@ -455,7 +458,7 @@ impl WorkingDoc {
         let Some(mut step) = self.redo.pop() else { return Ok(None) };
         match &mut step.change {
             Change::Delta { tail, objects, trailer, max_id, .. } => {
-                Arc::make_mut(&mut self.bytes).extend_from_slice(tail);
+                append(&mut self.bytes, tail);
                 if let Some(doc) = self.parsed.as_mut() {
                     for (id, _, new) in objects.iter() {
                         put(doc, *id, new.clone());
@@ -549,6 +552,17 @@ fn beside_text(old: &Option<Object>, new: &Option<Object>) -> bool {
     }
     let marks = |d: &Dictionary| d.has(b"Subtype") && d.has(b"Rect") && !d.has(b"FontDescriptor");
     marks(old) && marks(new)
+}
+
+/// Lengthens the file. Whoever is still showing the old one keeps it, and nothing is copied twice.
+fn append(bytes: &mut Arc<Vec<u8>>, tail: &[u8]) {
+    if let Some(b) = Arc::get_mut(bytes) {
+        return b.extend_from_slice(tail);
+    }
+    let mut longer = Vec::with_capacity(bytes.len() + tail.len());
+    longer.extend_from_slice(bytes);
+    longer.extend_from_slice(tail);
+    *bytes = Arc::new(longer);
 }
 
 fn put(doc: &mut Document, id: ObjectId, o: Option<Object>) {

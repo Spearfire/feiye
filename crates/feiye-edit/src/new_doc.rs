@@ -43,7 +43,7 @@ pub fn extract(src: &Source, which: &[usize]) -> Result<WorkingDoc> {
         for (i, p) in which.iter().enumerate() {
             at.entry(*p).or_insert(i);
         }
-        let mut items = outline::remap(outline::get(src.doc), &|p| at.get(&p).copied());
+        let mut items = outline::remap(src.outline.clone(), &|p| at.get(&p).copied());
         outline::detach(&mut items);
         outline::set(tx, &items)?;
         if let Some(r) = labels::ranges(src.doc) {
@@ -79,7 +79,7 @@ pub fn merge(parts: &[Part], bookmarks: bool) -> Result<WorkingDoc> {
                 for (i, p) in part.pages.iter().enumerate() {
                     at.entry(*p).or_insert(start + i);
                 }
-                let mut children = outline::remap(outline::get(part.source.doc), &|p| at.get(&p).copied());
+                let mut children = outline::remap(part.source.outline.clone(), &|p| at.get(&p).copied());
                 outline::detach(&mut children);
                 items.push(Item { title: part.name.clone(), page: Some(start), children, ..Default::default() });
             }
@@ -134,9 +134,9 @@ pub fn split(src: &Source, mode: &SplitMode, mut write: impl FnMut(Piece) -> Res
         }
         SplitMode::Bookmarks(_) => {
             let mut starts: Vec<(usize, Option<String>)> = vec![];
-            for i in outline::get(src.doc) {
-                if let Some(p) = outline::first_page(&i) {
-                    starts.push((p, Some(i.title)));
+            for i in &src.outline {
+                if let Some(p) = outline::first_page(i) {
+                    starts.push((p, Some(i.title.clone())));
                 }
             }
             if starts.is_empty() {
@@ -191,9 +191,8 @@ fn largest_fit(src: &Source, from: usize, limit: usize, guess: usize) -> Result<
         }
         let fits = best.as_ref().map_or(0, |b| b.0);
         if fits + 1 >= too_many {
-            match best {
-                Some(b) => return Ok(b),
-                None => return Ok((1, make(1)?)),
+            if let Some(b) = best {
+                return Ok(b);
             }
         }
         n = if too_many > most { (fits * 2).clamp(fits + 1, most) } else { fits + (too_many - fits) / 2 };

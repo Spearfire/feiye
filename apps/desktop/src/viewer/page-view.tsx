@@ -1,7 +1,7 @@
 import { memo, useEffect, useState } from "react"
 import type { PageTransform } from "@/lib/geometry"
 import { useStore, type Tab, type Tool } from "@/lib/store"
-import type { PageText, Rect } from "@/lib/types"
+import type { PageText, Rect, SearchHit } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { AnnotLayer } from "./annot-layer"
 import { ContentLayer } from "./content-layer"
@@ -26,13 +26,11 @@ interface Props {
   h: number
   visible: { left: number; top: number; right: number; bottom: number } | null
   priority: number
-  selectionBounds: Rect | null
-  smooth: boolean
   /** Belongs to the pane in use. */
   focused: boolean
 }
 
-export const PageView = memo(function PageView({ tab, page, t, x, y, w, h, visible, priority, smooth, focused }: Props) {
+export const PageView = memo(function PageView({ tab, page, t, x, y, w, h, visible, priority, focused }: Props) {
   const text = usePageText(tab.id, tab.doc.revision, page, !!visible)
   const tool = useStore((s) => s.tool)
   const hide = useStore((s) => s.prefs.hide_annots)
@@ -42,7 +40,7 @@ export const PageView = memo(function PageView({ tab, page, t, x, y, w, h, visib
     <section
       data-page={page}
       aria-label={`Page ${page + 1}`}
-      className={cn("absolute bg-white shadow-[0_0_0_1px_var(--page-edge),0_2px_10px_-2px_var(--page-edge)]", !smooth && "[image-rendering:pixelated]", cursorFor(tool))}
+      className={cn("absolute bg-white shadow-[0_0_0_1px_var(--page-edge),0_2px_10px_-2px_var(--page-edge)]", cursorFor(tool))}
       style={{ left: x, top: y, width: w, height: h }}
     >
       <PageCanvas
@@ -60,7 +58,7 @@ export const PageView = memo(function PageView({ tab, page, t, x, y, w, h, visib
       <TextHighlights tab={tab} page={page} t={t} text={text} />
       <ToolLayer tab={tab} page={page} t={t} text={text} focused={focused} />
       {["select", "hand", "link"].includes(tool) && <LinkLayer tab={tab} page={page} t={t} active={!!visible} editing={tool === "link"} />}
-      {tab.fields?.length || designing ? <FormLayer tab={tab} page={page} t={t} designing={designing} /> : null}
+      {designing || (!hide && !!tab.fields?.length) ? <FormLayer tab={tab} page={page} t={t} designing={designing} /> : null}
       {!hide && <AnnotLayer tab={tab} page={page} t={t} interactive={tool === "select"} />}
       {tool === "edit-content" && <ContentLayer tab={tab} page={page} t={t} />}
       {focused && editing?.page === page && <InlineEditor tab={tab} t={t} editing={editing} />}
@@ -81,8 +79,22 @@ function usePageText(doc: number, revision: number, page: number, wanted: boolea
   return text
 }
 
+/** Search hits by page, sorted once for all pages. */
+const byPage = new WeakMap<SearchHit[], Map<number, { hit: SearchHit; i: number }[]>>()
+function hitsOn(hits: SearchHit[], page: number) {
+  let pages = byPage.get(hits)
+  if (!pages) {
+    byPage.set(hits, (pages = new Map()))
+    for (const [i, hit] of hits.entries()) {
+      const list = pages.get(hit.page)
+      if (list) list.push({ hit, i })
+      else pages.set(hit.page, [{ hit, i }])
+    }
+  }
+  return pages.get(page) ?? []
+}
 /** Search hits and the text selection, under everything interactive. */
-function TextHighlights({ tab, page, t, text }: { tab: Tab; page: number; t: PageTransform; text: PageText | null }) {
+const TextHighlights = memo(function TextHighlights({ tab, page, t, text }: { tab: Tab; page: number; t: PageTransform; text: PageText | null }) {
   const { hits, current } = tab.search
   let selected: Rect[] = []
   if (tab.selection && text) {
@@ -91,16 +103,14 @@ function TextHighlights({ tab, page, t, text }: { tab: Tab; page: number; t: Pag
   }
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden mix-blend-multiply" data-testid="highlights">
-      {hits.map((h, i) =>
-        h.page === page
-          ? h.rects.map((r, k) => (
-              <div key={`${i}-${k}`} className={cn("absolute rounded-[2px]", i === current ? "bg-orange-400" : "bg-(--hit-mark)")} style={t.box(r)} />
-            ))
-          : null,
+      {hitsOn(hits, page).map(({ hit, i }) =>
+        hit.rects.map((r, k) => (
+          <div key={`${i}-${k}`} className={cn("absolute rounded-[2px]", i === current ? "bg-orange-400" : "bg-(--hit-mark)")} style={t.box(r)} />
+        )),
       )}
       {selected.map((r, i) => (
         <div key={i} data-testid="selection" className="absolute bg-(--text-mark)" style={t.box(r)} />
       ))}
     </div>
   )
-}
+})

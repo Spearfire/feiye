@@ -2,6 +2,7 @@ import {
   Bookmark, FileOutput, GitCompareArrows, Images, Layers, LayoutGrid, MessageSquare, MessageSquarePlus, Paperclip, PenLine, Ruler,
   Search, ShieldCheck, Signature, SquareDashedMousePointer, SquarePen, TextCursorInput, type LucideIcon,
 } from "lucide-react"
+import { memo } from "react"
 import { IconButton } from "@/components/parts"
 import { byId, toggleLeft, toggleRight } from "@/lib/actions"
 import { useStore, type LeftPanel, type RightPanel } from "@/lib/store"
@@ -15,7 +16,7 @@ const RIGHT: [RightPanel, LucideIcon][] = [
 ]
 const rail = "bg-sidebar flex w-[var(--rail)] shrink-0 flex-col items-center gap-1 overflow-y-auto py-2 [scrollbar-width:none]"
 
-export function LeftRail() {
+export const LeftRail = memo(function LeftRail() {
   const open = useStore((s) => s.prefs.left)
   return (
     <nav aria-label="Navigation" className={`${rail} border-r`} data-rail="left">
@@ -24,8 +25,8 @@ export function LeftRail() {
       ))}
     </nav>
   )
-}
-export function RightRail() {
+})
+export const RightRail = memo(function RightRail() {
   const open = useStore((s) => s.prefs.right)
   return (
     <nav aria-label="Tools" className={`${rail} border-l`} data-rail="right">
@@ -34,4 +35,4 @@ export function RightRail() {
       ))}
     </nav>
   )
-}
+})

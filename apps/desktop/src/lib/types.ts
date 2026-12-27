@@ -102,10 +102,9 @@ export type NewAnnot = Partial<Annot> & {
   image_path?: string
   image_data?: string
   file_path?: string
-  overlay_text?: string
 }
 
-export type FieldKind = "text" | "checkbox" | "radio" | "combo" | "list" | "button" | "signature"
+type FieldKind = "text" | "checkbox" | "radio" | "combo" | "list" | "button" | "signature"
 export interface Field {
   id: string
   name: string

@@ -49,20 +49,23 @@ pub fn erase(tx: &mut Tx, page: usize, path: &[Point], radius: f64) -> Result<Ve
         }
     }
 
+    // Comments stored inside the page's array become objects first: removing one moves the others.
     let mut out = vec![];
+    let mut list = raw_annots(tx, page_id);
+    let mut found = vec![];
     for (index, id, left) in hits {
-        let handle = id.map_or(Handle::Inline { page, index }, Handle::Object);
-        out.push(handle.to_string());
-        let id = match id {
-            Some(id) => id,
-            None => {
-                let mut list = raw_annots(tx, page_id);
-                let id = tx.add(std::mem::replace(&mut list[index], Object::Null));
-                list[index] = Object::Reference(id);
-                set_annots(tx, page_id, list)?;
-                id
-            }
-        };
+        out.push(id.map_or(Handle::Inline { page, index }, Handle::Object).to_string());
+        let id = id.unwrap_or_else(|| {
+            let id = tx.add(std::mem::replace(&mut list[index], Object::Null));
+            list[index] = Object::Reference(id);
+            id
+        });
+        found.push((id, left));
+    }
+    if !found.is_empty() {
+        set_annots(tx, page_id, list)?;
+    }
+    for (id, left) in found {
         if left.is_empty() {
             remove_with_dependents(tx, page_id, vec![id])?;
             continue;

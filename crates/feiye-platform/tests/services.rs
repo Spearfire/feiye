@@ -11,7 +11,6 @@ fn describes_the_system() {
     assert!(!s.font_dirs().is_empty());
     assert!(s.open_url("file:///etc/passwd").is_err() && s.open_url("\\\\server\\share").is_err());
     assert_eq!(s.reveal("no/such/file.pdf".as_ref()).err().unwrap().code(), "not_found");
-    println!("{i:?} {:?}", s.font_dirs());
 }
 
 #[test]

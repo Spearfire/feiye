@@ -5,6 +5,7 @@
 
 use crate::dest::Resolver;
 use crate::fields;
+use crate::outline::{self, Item};
 use crate::tree::{inherited_raw, materialise};
 use crate::util::annots;
 use lopdf::{Dictionary, Document, Object, ObjectId};
@@ -17,11 +18,13 @@ pub struct Source<'a> {
     pub doc: &'a Document,
     pub pages: Vec<ObjectId>,
     resolver: Resolver<'a>,
+    pub(crate) outline: Vec<Item>,
 }
 
 impl<'a> Source<'a> {
     pub fn new(doc: &'a Document) -> Source<'a> {
-        Source { doc, pages: st::pages(doc), resolver: Resolver::new(doc) }
+        let resolver = Resolver::new(doc);
+        Source { doc, pages: st::pages(doc), outline: outline::read(&resolver), resolver }
     }
 }
 
@@ -281,18 +284,8 @@ impl<'s, 'a> Importer<'s, 'a> {
         if let Some(b @ Object::Boolean(true)) = st::get(doc, &form, "NeedAppearances") {
             tx.dict_mut(target)?.set("NeedAppearances", b.clone());
         }
-        fields::register(tx, &new_roots)?;
-        let calculated: Vec<Object> = st::array(doc, &form, "CO")
-            .into_iter()
-            .flatten()
-            .filter_map(|o| self.map.get(&o.as_reference().ok()?).map(|id| Object::Reference(*id)))
-            .collect();
-        if !calculated.is_empty() {
-            let mut order = fields::acro_form(tx).and_then(|f| st::array(tx, f, "CO")).cloned().unwrap_or_default();
-            order.extend(calculated);
-            tx.dict_mut(target)?.set("CO", order);
-        }
-        Ok(())
+        let all: Vec<ObjectId> = self.keep.iter().filter_map(|id| self.map.get(id).copied()).collect();
+        fields::register(tx, &new_roots, &all, calculated(doc, &self.map))
     }
 
     /// Layers only work when the catalog lists them.
@@ -302,6 +295,12 @@ impl<'s, 'a> Importer<'s, 'a> {
         layers.sort_unstable();
         crate::layers::register(tx, self.src.doc, &layers)
     }
+}
+
+/// Copies of the fields that calculate, in the order they do.
+fn calculated(doc: &Document, map: &HashMap<ObjectId, ObjectId>) -> Vec<Object> {
+    let order = fields::acro_form(doc).and_then(|f| st::array(doc, f, "CO"));
+    order.into_iter().flatten().filter_map(|o| Some((*map.get(&o.as_reference().ok()?)?).into())).collect()
 }
 
 /// Copies pages inside one document. Content and resources are shared, annotations are not.
@@ -382,7 +381,10 @@ pub fn duplicate(tx: &mut Tx, which: &[ObjectId]) -> Result<Vec<ObjectId>> {
             tx.dict_mut(*id)?.set("P", *page);
         }
     }
-    fields::register(tx, &roots.iter().map(|r| map[r]).collect::<Vec<_>>())?;
+    let copies = |ids: &[ObjectId]| ids.iter().map(|id| map[id]).collect::<Vec<_>>();
+    let all = copies(&keep.iter().copied().collect::<Vec<_>>());
+    let order = calculated(tx, &map);
+    fields::register(tx, &copies(&roots), &all, order)?;
     Ok(pages.into_iter().map(|(p, _)| p).collect())
 }
 

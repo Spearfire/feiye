@@ -11,7 +11,7 @@ import { set, type Tab } from "@/lib/store"
 import type { Attachment, Layer, Signature } from "@/lib/types"
 import { cn, formatBytes, formatDate } from "@/lib/utils"
 import { reveal } from "@/viewer/api"
-import { PanelFooter } from "./outline"
+import { PanelFooter } from "./panel"
 
 /** Loads a list that depends on the current revision. */
 export function useDocData<T>(tab: Tab, command: string): T | null {
@@ -30,17 +30,17 @@ export function AttachmentsPanel({ tab }: { tab: Tab }) {
   const list = useDocData<Attachment[]>(tab, "attach.list")
   return (
     <>
-      <ScrollArea className="flex-1"><ItemGroup className="gap-0! p-2">
+      <ScrollArea className="flex-1"><ItemGroup className="gap-0! p-1">
         {list?.length === 0 && <div className="flex-none"><EmptyNote>No files are attached to this document.</EmptyNote></div>}
         {list?.map((a) => (
-          <Item key={a.id} size="xs" className="flex-nowrap">
+          <Item key={a.id} size="xs" className="flex-nowrap border-0">
             <ItemMedia variant="icon"><Paperclip /></ItemMedia>
             <ItemContent className="min-w-0">
               <ItemTitle className="block max-w-full truncate" title={a.name}>{a.name}</ItemTitle>
               <ItemDescription className="line-clamp-1">{formatBytes(a.size)}{a.description && `, ${a.description}`}</ItemDescription>
             </ItemContent>
             <ItemActions className="gap-0">
-            <IconButton icon={Download} label="Save" onClick={async () => {
+              <IconButton icon={Download} label="Save" onClick={async () => {
               const path = await host.pickSave({ title: "Save attachment", name: a.name })
               if (path) await attempt(() => call("attach.save", { doc: tab.id, id: a.id, path }))
             }} />
@@ -66,7 +66,7 @@ export function LayersPanel({ tab }: { tab: Tab }) {
       {list?.length === 0 && <EmptyNote>This document has no layers.</EmptyNote>}
       {list?.map((l) => (
         <li key={l.id}>
-          <Button variant="ghost" disabled={l.locked} aria-pressed={l.visible} className="w-full justify-start font-normal" onClick={() => void change("layer.set", { id: l.id, visible: !l.visible })}>
+          <Button variant="ghost" disabled={l.locked} aria-pressed={l.visible} className="w-full justify-start gap-2 font-normal" onClick={() => void change("layer.set", { id: l.id, visible: !l.visible })}>
             {l.visible ? <Eye /> : <EyeOff className="text-muted-foreground" />}
             <span className={cn("min-w-0 flex-1 truncate text-left", !l.visible && "text-muted-foreground")}>{l.name}</span>
             {l.locked && <Lock />}
@@ -86,13 +86,13 @@ export function SignaturesPanel({ tab }: { tab: Tab }) {
   const list = useDocData<Signature[]>(tab, "sign.list")
   return (
     <>
-      <ScrollArea className="flex-1"><div className="p-2">
+      <ScrollArea className="flex-1"><div className="p-1">
         {list?.length === 0 && <EmptyNote>This document has not been signed.</EmptyNote>}
         {list?.map((s) => {
           const [Icon, color, title] = LOOK[s.status]
           return (
             <Collapsible key={s.field} className="data-open:bg-muted rounded-md">
-              <Item asChild size="xs" className="flex-nowrap items-start">
+              <Item asChild size="xs" className="flex-nowrap items-start border-0">
                 <CollapsibleTrigger onClick={() => s.page != null && s.rect && reveal(s.page, s.rect)}>
                   <ItemMedia variant="icon"><Icon className={color} /></ItemMedia>
                   <ItemContent className="min-w-0 text-left">
@@ -102,14 +102,14 @@ export function SignaturesPanel({ tab }: { tab: Tab }) {
                 </CollapsibleTrigger>
               </Item>
               <CollapsibleContent>
-              <dl className="grid gap-2 px-3 pb-3 pl-9 text-xs/relaxed [&_dd]:break-words [&_dt]:text-muted-foreground">
+              <dl className="grid gap-2 px-3 pb-3 pl-10 text-xs/relaxed [&_dd]:break-words [&_dt]:text-muted-foreground">
                 <p>{s.message}</p>
                 {s.changes.map((c) => <p key={c} className="text-amber-700 dark:text-amber-400">{c}</p>)}
                 {([
                   ["Signed", `${formatDate(s.time)}${s.time_source === "claimed" ? " (signer's clock)" : " (timestamped)"}`],
                   ["Reason", s.reason], ["Location", s.location], ["Issued by", s.issuer], ["Email", s.email], ["Algorithm", s.algorithm],
                 ] as const).map(([k, v]) => v && <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-                {s.chain.length > 0 && <div><dt>Certificate</dt>{s.chain.map((c) => <dd key={c.subject + c.from}>{c.subject}, valid {formatDate(c.from)} to {formatDate(c.to)}</dd>)}</div>}
+                {s.chain.length > 0 && <div><dt>Certificate</dt>{s.chain.map((c) => <dd key={c.subject + c.from}>{c.subject}, valid {formatDate(c.from, false)} to {formatDate(c.to, false)}</dd>)}</div>}
                 <Button variant="outline" className="mt-1" onClick={async () => {
                   if (await confirm("Clear this signature?", "The signature is removed from the document. You can undo this.", "Clear signature", true)) await change("sign.clear", { field: s.field })
                 }}>Clear signature</Button>

@@ -1,77 +1,15 @@
 // Replays mistakes that testers once found while reading, typing and drawing.
 // Build first: `npm run build` here and `cargo build -p feiye-devserver` at the root.
 import assert from "node:assert/strict"
-import { spawn } from "node:child_process"
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs"
-import { createRequire } from "node:module"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { start } from "./harness.mjs"
 
-const { chromium } = createRequire(import.meta.url)("playwright")
-const root = fileURLToPath(new URL("../../..", import.meta.url))
-const tmp = mkdtempSync(join(tmpdir(), "feiye-edit-"))
-const shots = process.env.SHOTS
-const port = process.env.PORT ?? "4393"
-const exe = process.env.DEVSERVER ?? join(root, "target/debug/feiye-devserver")
-for (const f of ["report", "form", "rotated", "damaged"]) copyFileSync(join(root, `tests/fixtures/${f}.pdf`), join(tmp, `${f}.pdf`))
-const server = spawn(exe, ["apps/desktop/dist", port], { cwd: root, env: { ...process.env, FEIYE_DATA: join(tmp, "data") }, stdio: "ignore" })
-const browser = await chromium.launch()
-let failed = 0
-const problems = []
-
-const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
-page.setDefaultTimeout(5000)
-page.on("pageerror", (e) => problems.push(e.message))
-page.on("console", (m) => m.type() === "error" && !m.text().includes("Failed to load resource") && problems.push(m.text().slice(0, 400)))
-page.on("response", async (r) => r.status() >= 400 && problems.push(`${r.url().split("/").pop()}: ${await r.text().catch(() => "")}`))
-
-async function test(name, run) {
-  problems.length = 0
-  try {
-    await run()
-    assert.deepEqual([...new Set(problems)], [], "errors in the page")
-    console.log(`ok    ${name}`)
-  } catch (e) {
-    failed++
-    await shot(`fail-${name.slice(0, 20)}`)
-    console.log(`FAIL  ${name}\n      ${e.message.split("\n").slice(0, 12).join("\n      ")}`)
-    await page.keyboard.press("Escape")
-  }
-}
-const shot = (name) => shots && page.screenshot({ path: join(shots, `${name}.png`) })
-const box = (s) => page.locator(s).first().boundingBox()
+const t = await start(["report", "form", "rotated", "damaged"])
+const { page, test, open, state, mouse, command, settled, problems, at } = t
 const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 0.5, `${what}: ${a} and ${b}`)
-const open = async (f) => {
-  await page.evaluate((p) => feiye.open(p), join(tmp, f))
-  await page.locator("main canvas").first().waitFor()
-  await page.waitForTimeout(350)
-}
-const state = () => page.evaluate(() => { const s = feiye.get(); const t = s.tabs.find((t) => t.id === s.active); return { ...t, dialog: s.dialog?.kind, tool: s.tool } })
-const mouse = async (points) => {
-  await page.mouse.move(...points[0])
-  await page.mouse.down()
-  for (const p of points.slice(1)) await page.mouse.move(...p, { steps: 4 })
-  await page.mouse.up()
-}
-
-const command = async (words) => {
-  await page.keyboard.press("Control+k")
-  await page.locator("[cmdk-input]").fill(words)
-  await page.locator("[cmdk-item]").first().waitFor()
-  await page.keyboard.press("Enter")
-  await page.waitForTimeout(150)
-}
-const settled = () => page.waitForTimeout(350)
-const sheet = async (n = 0) => (await page.locator(`[data-page="${n}"]`).boundingBox())
+const sheet = (n = 0) => page.locator(`[data-page="${n}"]`).boundingBox()
 const annots = async () => (await state()).annots
 
 try {
-  for (let i = 0; ; i++) {
-    try { await page.goto(`http://127.0.0.1:${port}`); break } catch (e) { if (i > 40) throw e; await new Promise((r) => setTimeout(r, 100)) }
-  }
-  await page.locator("h1").waitFor()
-
   await test("clicking the page keeps what was typed", async () => {
     await open("report.pdf")
     await page.keyboard.press("t")
@@ -132,23 +70,18 @@ try {
   })
 
   await test("restyling several comments is one step", async () => {
-    const before = (await annots()).map((a) => a.color)
     await page.keyboard.press("Escape")
     const ids = (await annots()).filter((a) => ["square", "polygon"].includes(a.kind)).map((a) => a.id)
-    for (const [i, id] of ids.entries()) {
-      const b = await page.locator(`[data-annot="${id}"]`).boundingBox()
-      await page.mouse.click(b.x + 1, b.y + b.height * (i ? 0.02 : 0.5))
-      if (!i) await page.keyboard.down("Shift")
-    }
-    await page.keyboard.up("Shift")
-    const revision = (await state()).doc.revision
-    await page.evaluate(([doc, ids]) => feiye.call("annot.update", { doc, ids, patch: { color: "#00aa00" } }), [(await state()).doc.id, ids])
+    assert.equal(ids.length, 2)
+    const colors = async () => (await annots()).filter((a) => ids.includes(a.id)).map((a) => a.color)
+    const before = await colors()
+    await page.evaluate(([doc, ids]) => feiye.call("annot.update", { doc, ids, patch: { color: "#00aa00" } }).then(() => feiye.refresh(doc)), [(await state()).doc.id, ids])
+    await settled()
+    assert.deepEqual(await colors(), ["#00aa00", "#00aa00"])
     await page.keyboard.press("Control+z")
     await settled()
-    assert.deepEqual((await annots()).map((a) => a.color), before)
-    assert.ok(revision >= 0)
+    assert.deepEqual(await colors(), before)
   })
-
   await test("stamps keep their own colour", async () => {
     await page.locator("[data-rail=right] button").first().click()
     await page.locator("[data-panel=right] [aria-label=approved i]").first().click()
@@ -336,10 +269,292 @@ try {
     await page.getByRole("button", { name: "Mark matches" }).click()
     await page.waitForTimeout(700)
     assert.equal(await marks(), n)
+    // Saving would ask about them.
+    await page.evaluate(([doc, ids]) => feiye.call("annot.delete", { doc, ids }).then(() => feiye.refresh(doc)), [(await state()).doc.id, (await annots()).filter((a) => a.kind === "redact").map((a) => a.id)])
+    await settled()
+    assert.equal(await marks(), 0)
   })
 
+  const prefs = (p) => page.evaluate((p) => feiye.set({ tool: "select", selected: [], prefs: { ...feiye.get().prefs, ...p } }), p)
+  const view = (v) => page.evaluate((v) => feiye.view(v), v)
+  const focused = () => page.evaluate(() => document.activeElement?.dataset.testid ?? document.activeElement?.closest("[role=dialog]")?.tagName)
+  const top = () => page.getByTestId("viewer").evaluate((e) => e.scrollTop)
+  const afresh = async (...files) => {
+    await page.reload()
+    await page.waitForFunction(() => window.feiye)
+    for (const f of files) await open(f)
+    await prefs({ right: null, left: "pages" })
+    await view({ mode: "continuous", fit: "width", page: 0 })
+    await settled()
+  }
+  const scrolls = async (why) => {
+    await page.keyboard.press("Control+Home")
+    await settled()
+    const from = await top()
+    await page.keyboard.press("PageDown")
+    await settled()
+    assert.ok((await top()) > from, `the keys scroll ${why}`)
+  }
+
+  await test("a note is kept however it is left", async () => {
+    await afresh("report.pdf")
+    const p = await sheet()
+    await page.evaluate(() => feiye.set({ tool: "note" }))
+    await page.mouse.click(p.x + 300, p.y + 200)
+    const note = page.getByRole("textbox", { name: "Comment", exact: true })
+    await note.waitFor()
+    await settled()
+    await page.keyboard.type("one")
+    const contents = async () => (await annots()).find((a) => a.kind === "note")?.contents
+    await page.mouse.click(p.x + 600, p.y + 30)
+    await settled()
+    assert.equal(await contents(), "one")
+    const mark = page.locator(`[data-annot="${(await annots()).find((a) => a.kind === "note").id}"]`)
+    for (const [key, word] of [["Escape", " two"], ["Control+s", " three"]]) {
+      await mark.click()
+      await note.click()
+      await page.keyboard.press("End")
+      await page.keyboard.type(word)
+      await page.keyboard.press(key)
+      await settled()
+      assert.ok((await contents()).endsWith(word), `${key}: ${await contents()}`)
+    }
+    assert.equal((await state()).doc.dirty, false)
+    if (!(await note.count())) await mark.click()
+    await note.click()
+    await page.keyboard.press("End")
+    await page.keyboard.type(" four")
+    await page.keyboard.press("Control+w")
+    const ask = page.getByRole("dialog")
+    await ask.getByRole("button", { name: "Cancel" }).click()
+    await settled()
+    assert.equal(await contents(), "one two three four")
+    await page.keyboard.press("Control+s")
+    await settled()
+  })
+
+  await test("a number box is ready to be typed over", async () => {
+    await page.keyboard.press("Control+m")
+    const box = page.getByRole("dialog").locator("input")
+    await box.waitFor()
+    await page.waitForTimeout(150)
+    await page.keyboard.type("150")
+    assert.equal(await box.inputValue(), "150")
+    await page.keyboard.press("Enter")
+    await settled()
+    assert.match(await page.getByLabel("Zoom", { exact: true }).innerText(), /150/)
+    await view({ fit: "width" })
+  })
+
+  await test("Enter answers a question, and nothing dangerous", async () => {
+    await page.keyboard.press("Control+Home")
+    await settled()
+    const squares = async () => (await annots()).filter((a) => a.kind === "square")
+    const before = (await squares()).length
+    await page.keyboard.press("r")
+    const p = await sheet()
+    await mouse([[p.x + 500, p.y + 60], [p.x + 600, p.y + 120]])
+    await settled()
+    assert.ok((await state()).doc.dirty)
+    const name = (await state()).doc.name
+    await page.keyboard.press("Control+w")
+    await page.getByRole("dialog").waitFor()
+    await page.waitForTimeout(150)
+    await page.keyboard.press("Enter")
+    await page.waitForFunction((n) => !feiye.get().tabs.some((t) => t.doc.name === n), name)
+    await open("report.pdf")
+    assert.equal((await squares()).length, before + 1, "Enter saved")
+    await page.evaluate(() => feiye.set({ ask: { kind: "confirm", title: "Really?", message: "It is gone afterwards.", action: "Do it", danger: true, resolve: (v) => { feiye.set({ ask: null }); window.answer = v } } }))
+    await page.getByRole("dialog").waitFor()
+    await page.waitForTimeout(150)
+    await page.keyboard.press("Enter")
+    await settled()
+    assert.equal(await page.evaluate(() => window.answer), false)
+  })
+
+  await test("the keys turn pages after a click anywhere around the page", async () => {
+    await afresh("form.pdf", "report.pdf")
+    await page.getByRole("tab", { name: "report.pdf" }).click()
+    await scrolls("after a tab")
+    await page.locator("[data-panel=left] [data-thumb]").nth(1).click()
+    await scrolls("after a page picture")
+    await page.keyboard.press("Control+f")
+    await page.locator("#find").fill("the")
+    await settled()
+    await page.keyboard.press("Escape")
+    await scrolls("after Find")
+    await page.keyboard.press("Control+m")
+    await page.getByRole("dialog").waitFor()
+    await page.keyboard.press("Escape")
+    await settled()
+    await scrolls("after a dialog")
+  })
+
+  await test("find: from any state, and right after a page is gone", async () => {
+    await page.keyboard.press("F3")
+    await page.locator("#find").waitFor()
+    await page.locator("#find").fill("Section")
+    await page.keyboard.press("Enter")
+    await page.waitForFunction(() => feiye.get().tabs.at(-1).search.hits.length > 0)
+    const hits = async () => (await state()).search.hits
+    const before = await hits()
+    const id = (await state()).active
+    await page.evaluate((doc) => feiye.call("page.delete", { doc, pages: [0] }).then(() => feiye.refresh(doc)), id)
+    await page.waitForFunction((n) => feiye.get().tabs.at(-1).search.hits.length < n, before.length)
+    assert.ok((await hits()).every((h) => h.page < 5))
+    await page.keyboard.press("Escape")
+    await page.keyboard.press("Control+z")
+    await settled()
+    await page.keyboard.press("Control+h")
+    await settled()
+    await page.keyboard.press("Control+f")
+    await page.locator("#find").waitFor()
+    await page.waitForTimeout(100)
+    assert.equal(await page.evaluate(() => document.activeElement.id), "find")
+    await page.keyboard.press("Escape")
+  })
+
+  await test("Escape calls a drag off", async () => {
+    await afresh("report.pdf")
+    await page.keyboard.press("r")
+    const p = await sheet()
+    await mouse([[p.x + 100, p.y + 300], [p.x + 200, p.y + 360]])
+    await settled()
+    const shape = async () => (await annots()).filter((a) => a.kind === "square").at(-1)
+    const was = (await shape()).rect
+    const b = await page.locator(`[data-annot="${(await shape()).id}"]`).boundingBox()
+    await page.mouse.move(b.x + 2, b.y + 30)
+    await page.mouse.down()
+    await page.mouse.move(b.x + 90, b.y + 90, { steps: 4 })
+    await page.keyboard.press("Escape")
+    await page.mouse.up()
+    await settled()
+    assert.deepEqual((await shape()).rect, was)
+    // The same while pages are put in order.
+    const steps = (await state()).doc.revision
+    await prefs({ right: "pages" })
+    const card = (n) => page.locator("main").getByRole("option", { name: `Page ${n}`, exact: true })
+    const [from, to] = [await card(1).boundingBox(), await card(3).boundingBox()]
+    await page.mouse.move(from.x + 60, from.y + 60)
+    await page.mouse.down()
+    await page.mouse.move(to.x + to.width - 4, to.y + 60, { steps: 5 })
+    await page.keyboard.press("Escape")
+    await page.mouse.up()
+    await settled()
+    assert.equal((await state()).doc.revision, steps)
+    await prefs({ right: null })
+  })
+
+  await test("a nudge and undo at once leave things where they were", async () => {
+    const square = async () => (await annots()).filter((a) => a.kind === "square").at(-1)
+    const was = await square()
+    const b = await page.locator(`[data-annot="${was.id}"]`).boundingBox()
+    await page.mouse.click(b.x + 2, b.y + 30)
+    await page.keyboard.press("Shift+ArrowRight")
+    await page.keyboard.press("Control+z")
+    await page.waitForTimeout(700)
+    assert.deepEqual((await square()).rect, was.rect)
+    await page.keyboard.press("Escape")
+  })
+
+  await test("Escape leaves a bookmark's name alone", async () => {
+    const titles = () => page.evaluate(() => feiye.call("outline.get", { doc: feiye.get().active }).then((l) => l.map((x) => x.title)))
+    const was = await titles()
+    assert.ok(was.length)
+    await prefs({ left: "outline" })
+    await page.locator(`[data-panel=left] li button[title='${was[0]}']`).click({ button: "right" })
+    await page.getByRole("menuitem", { name: "Rename" }).click()
+    await settled()
+    await page.keyboard.type("Oops")
+    await page.keyboard.press("Escape")
+    await settled()
+    assert.deepEqual(await titles(), was)
+  })
+
+  await test("after new text the pointer selects again", async () => {
+    const p = await sheet()
+    await page.keyboard.press("t")
+    await page.mouse.click(p.x + 420, p.y + 500)
+    await page.getByTestId("inline-editor").waitFor()
+    await page.waitForTimeout(80)
+    await page.keyboard.type("Once")
+    await page.mouse.click(p.x + 600, p.y + 560)
+    await settled()
+    assert.equal((await state()).tool, "select")
+    assert.equal(await page.getByTestId("inline-editor").count(), 0)
+  })
+
+  await test("changing the layout keeps the page", async () => {
+    await view({ mode: "continuous", fit: "width", page: 3 })
+    await settled()
+    assert.equal((await state()).view.page, 3)
+    for (const name of ["Single page", "Scrolling"]) {
+      await page.getByRole("button", { name: "Page layout" }).click()
+      await page.getByRole("menuitemcheckbox", { name, exact: true }).click()
+      await settled()
+      assert.equal((await state()).view.page, 3, name)
+    }
+  })
+
+  await test("dragging across a link selects, and does not follow it", async () => {
+    await view({ mode: "continuous", page: 0 })
+    await page.keyboard.press("Control+Home")
+    await settled()
+    const b = await page.getByTestId("link").first().boundingBox()
+    await mouse([[b.x + 3, b.y + b.height / 2], [b.x + b.width - 3, b.y + b.height / 2]])
+    await settled()
+    assert.equal(await page.getByRole("dialog").count(), 0)
+    assert.equal((await state()).view.page, 0)
+  })
+
+  await test("form: quick clicks, arrows, typing far away, hiding", async () => {
+    await afresh("form.pdf")
+    await page.evaluate((doc) => feiye.call("page.insert_blank", { doc, at: 1, width: 595, height: 842, count: 11 }).then(() => feiye.refresh(doc)), (await state()).doc.id)
+    await settled()
+    const fields = async () => (await state()).fields
+    const tick = page.locator("main [role=checkbox]").first()
+    const checked = await tick.getAttribute("aria-checked")
+    await tick.dblclick()
+    await settled()
+    assert.equal(await tick.getAttribute("aria-checked"), checked, "two clicks undo each other")
+    const radios = page.locator("main [role=radio]")
+    await radios.first().click()
+    await settled()
+    await page.keyboard.press("ArrowDown")
+    await settled()
+    assert.equal(await radios.nth(1).getAttribute("aria-checked"), "true")
+    const input = page.locator("main input[data-field=city]")
+    await input.click()
+    await page.keyboard.press("Control+a")
+    await page.keyboard.type("Far away")
+    await page.mouse.move(700, 500)
+    await page.mouse.wheel(0, 9000)
+    await settled()
+    assert.ok((await state()).view.page > 5)
+    await page.keyboard.type(", still")
+    await page.keyboard.press("Enter")
+    await settled()
+    assert.ok((await fields()).some((f) => f.value === "Far away, still"), "what is typed out of sight counts")
+    await page.keyboard.press("Control+Home")
+    await settled()
+    await command("Hide comments and fields")
+    await settled()
+    assert.equal(await page.locator("main [data-field]").count(), 0)
+    await command("Hide comments and fields")
+    await settled()
+    assert.ok(await page.locator("main [data-field]").count())
+  })
+
+  await test("Ctrl+Tab goes through the tabs from the start screen too", async () => {
+    await afresh("form.pdf", "report.pdf")
+    await page.evaluate(() => feiye.set({ active: null }))
+    await page.locator("h1").waitFor()
+    await page.keyboard.press("Control+Tab")
+    await settled()
+    assert.equal((await state()).doc?.name, "form.pdf")
+  })
   await test("a damaged file still opens", async () => {
-    await page.evaluate((p) => feiye.open(p), join(tmp, "damaged.pdf"))
+    await page.evaluate((p) => feiye.open(p), at("damaged.pdf"))
     await settled()
     assert.match((await state()).doc.name, /damaged/)
     assert.ok(await page.locator("[data-bar=tools]").count())
@@ -347,9 +562,5 @@ try {
     problems.length = 0
   })
 } finally {
-  await browser.close()
-  server.kill()
-  rmSync(tmp, { recursive: true, force: true })
+  await t.finish()
 }
-console.log(failed ? `\n${failed} failed` : "\nall passed")
-process.exit(failed ? 1 : 0)

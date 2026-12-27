@@ -1,7 +1,6 @@
 //! Optional content groups.
 
-use crate::fields::object;
-use crate::util::id_string;
+use crate::util::{id_string, parse_id};
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId};
 use serde::Serialize;
 use feiye_core::{Error, Result};
@@ -104,7 +103,7 @@ fn walk_order(
 }
 
 pub fn set(tx: &mut Tx, id: &str, visible: bool) -> Result<()> {
-    let id = object(tx, id, "layer")?;
+    let id = parse_id(id).filter(|id| tx.has_object(*id)).ok_or_else(|| Error::NotFound("That layer no longer exists.".into()))?;
     let props = properties(tx).cloned().unwrap_or_default();
     if !ids(tx, &props, "OCGs").contains(&id) {
         return Err(Error::NotFound("That layer no longer exists.".into()));

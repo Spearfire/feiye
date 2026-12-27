@@ -54,7 +54,8 @@ impl SearchQuery {
             self.text.split_whitespace().map(regex::escape).collect::<Vec<_>>().join(r"\s+")
         };
         if self.whole_word {
-            pattern = format!(r"\b(?:{pattern})\b");
+            // Only the outside counts, so that "C++" and ".NET" are words too.
+            pattern = format!(r"\b{{start-half}}(?:{pattern})\b{{end-half}}");
         }
         RegexBuilder::new(&pattern)
             .case_insensitive(!self.match_case)

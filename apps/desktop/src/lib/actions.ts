@@ -3,7 +3,7 @@
  * keyboard shortcuts are all generated from this table.
  */
 import { selectAllPages } from "@/tools/page-selection"
-import { copySelection, endEditing, goTo, selectAll, travel, turnPage, viewer, zoomStep, zoomTo } from "@/viewer/api"
+import { copySelection, endEditing, goTo, selectAll, selectedText, travel, turnPage, viewer, zoomStep, zoomTo } from "@/viewer/api"
 import { canCopyItems, canPasteItems, copyItems, duplicateItems, nudgeItems, pasteItems } from "./clipboard"
 import { adopt, attempt, change, closeTabs, confirm, openFiles, save, setPrefs, settle, undo } from "./docs"
 import { call, host } from "./host"
@@ -53,6 +53,20 @@ export async function leaveReading() {
   if (get().fullscreen) await setFullscreen(false)
   set({ reading: false })
 }
+export async function openFind() {
+  // Its panel is hidden while reading.
+  await leaveReading()
+  setPrefs({ left: "search" })
+  requestAnimationFrame(() => document.querySelector<HTMLInputElement>("#find")?.select())
+}
+/** Looks for the selected words. */
+export async function findSelected() {
+  const words = (await selectedText()).replace(/\s+/g, " ").trim()
+  await leaveReading()
+  setPrefs({ left: "search" })
+  await startSearch({ text: words.slice(0, 200) })
+}
+const findStep = (dir: 1 | -1) => (activeTab()!.search.hits.length ? stepHit(dir) : openFind())
 export async function deleteSelected() {
   const t = activeTab()
   if (!t?.selected.length) return
@@ -118,15 +132,9 @@ export const actions: Action[] = [
   { id: "edit.duplicate", label: "Duplicate", group: "Edit", keys: ["Ctrl+Shift+V"], enabled: canCopyItems, run: duplicateItems },
   { id: "edit.select_all", label: "Select all text", group: "Edit", keys: ["Ctrl+A"], run: () => (get().prefs.right === "pages" ? selectAllPages() : selectAll()) },
   { id: "edit.delete", label: "Delete selected item", group: "Edit", keys: ["Delete", "Backspace"], enabled: () => !!activeTab()?.selected.length, run: deleteSelected },
-  {
-    id: "edit.find", label: "Find…", group: "Edit", keys: ["Ctrl+F", "Ctrl+Shift+F"],
-    run: () => {
-      setPrefs({ left: "search" })
-      requestAnimationFrame(() => document.querySelector<HTMLInputElement>("#find")?.select())
-    },
-  },
-  { id: "edit.find_next", label: "Find next", group: "Edit", keys: ["F3", "Ctrl+G"], run: () => stepHit(1) },
-  { id: "edit.find_prev", label: "Find previous", group: "Edit", keys: ["Shift+F3", "Ctrl+Shift+G"], run: () => stepHit(-1) },
+  { id: "edit.find", label: "Find…", group: "Edit", keys: ["Ctrl+F", "Ctrl+Shift+F"], run: openFind },
+  { id: "edit.find_next", label: "Find next", group: "Edit", keys: ["F3", "Ctrl+G"], run: () => findStep(1) },
+  { id: "edit.find_prev", label: "Find previous", group: "Edit", keys: ["Shift+F3", "Ctrl+Shift+G"], run: () => findStep(-1) },
   dialog("edit.settings", "Settings…", { kind: "settings" }, "Edit", { keys: ["Ctrl+,"], always: true }),
 
   { id: "view.zoom_in", label: "Zoom in", group: "View", keys: ["Ctrl+=", "Ctrl++"], run: () => zoomStep(1) },
@@ -282,10 +290,9 @@ export function installShortcuts() {
     const el = e.target as HTMLElement
     const typing = el.matches("input, textarea, select, [contenteditable]")
     const c = chord(e)
-    if (get().dialog || get().ask || el.closest("[role=menu], [role=dialog], [role=listbox]:not([data-shortcuts])")) {
-      if (/^(Ctrl\+(P|F|S|O|R|G)|F3|F5)$/.test(c)) e.preventDefault()
-      return
-    }
+    // Never let the web view reload, zoom, print or search on its own.
+    if (/^(Ctrl\+([RPFGSONDHLJUBMEK0=+-]|F5)|Ctrl\+Shift\+[RIDPGSFN=+-]|(Shift\+)?F5|F3|F7)$/.test(c)) e.preventDefault()
+    if (get().dialog || get().ask || el.closest("[role=menu], [role=dialog], [role=listbox]:not([data-shortcuts])")) return
     if (e.key === "Escape") {
       const s = get()
       if (s.tool !== "select" || s.pending) set({ tool: "select", pending: null })
@@ -297,16 +304,15 @@ export function installShortcuts() {
     if (e.ctrlKey && e.key === "Tab") {
       e.preventDefault()
       const { tabs, active } = get()
-      const i = tabs.findIndex((t) => t.id === active)
+      // From the start page, forward is the first document and backward the last.
+      const i = active == null ? (e.shiftKey ? 0 : -1) : tabs.findIndex((t) => t.id === active)
       endEditing()
-      if (tabs.length > 1) set({ active: tabs[(i + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length].id })
+      if (tabs.length > (active == null ? 0 : 1)) set({ active: tabs[(i + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length].id })
       return
     }
-    // Never let the web view reload, print or search on its own.
-    if (/^(Ctrl\+(R|P|F|G|S|O|N|D|H|L|J|U|B|M|E|K)|Ctrl\+Shift\+(R|I|D)|F5|F3|F7)$/.test(c)) e.preventDefault()
     const a = keymap.get(c)
     if (a) {
-      const editing = /^(Ctrl\+(C|A|Z|Y|X|V)|Delete|Backspace|Home|End|Ctrl\+Arrow.*|Ctrl\+Shift\+Z)$/.test(c)
+      const editing = /^(Ctrl\+(C|A|Z|Y|X|V|B)|Delete|Backspace|Home|End|Ctrl\+Arrow.*|Ctrl\+Shift\+Z)$/.test(c)
       if (typing && editing) return
       e.preventDefault()
       return runAction(a.id)
@@ -345,4 +351,3 @@ export function installShortcuts() {
     if (!(e.target as Element).closest("input, textarea, [data-context]")) e.preventDefault()
   })
 }
-export { startSearch }

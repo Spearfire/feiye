@@ -1,6 +1,6 @@
 //! Markdown with pictures in a folder next to the file.
 
-use crate::docmodel::{Block, Model, Span};
+use crate::doc_model::{Block, Model, Span};
 use crate::files;
 use feiye_core::Result;
 use std::path::{Path, PathBuf};

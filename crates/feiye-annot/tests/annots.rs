@@ -154,7 +154,7 @@ fn locked_comments_resist() {
     let mut w = fixture("report.pdf");
     let a = add_one(&mut w, json!({"page": 0, "kind": "square", "rect": [10, 10, 50, 50], "locked": true}));
     assert!(w.edit("x", |tx| delete(tx, &[a.id.clone()])).is_err());
-    assert!(w.edit("x", |tx| update(tx, &a.id, props(json!({"color": "#000000"})))).is_err());
+    assert!(w.edit("x", |tx| update(tx, &[a.id.clone()], &props(json!({"color": "#000000"})))).is_err());
     assert_eq!(change(&mut w, &a.id, json!({"contents": "still fine"})).contents, "still fine");
     assert!(!change(&mut w, &a.id, json!({"locked": false})).locked);
     w.edit("x", |tx| delete(tx, &[a.id.clone()])).unwrap();
@@ -300,4 +300,41 @@ fn flattening_a_form_removes_its_fields() {
     keep("flat-form.pdf", &w.bytes());
     assert!(difference(&before, &render(&w.bytes(), 0, true)) < 0.01);
     assert_eq!(w.edit("Flatten", |tx| flatten(tx, None, true)).unwrap(), 0);
+}
+
+#[test]
+fn erasing_several_strokes_written_into_the_page() {
+    let mut w = fixture("report.pdf");
+    let page = 1;
+    w.edit("Foreign", |tx| {
+        let id = st::page(tx, page)?;
+        let ink = |y: i64| {
+            let line = vec![100.into(), y.into(), 200.into(), y.into()];
+            dictionary! { "Type" => "Annot", "Subtype" => "Ink", "Rect" => vec![100.into(), (y - 2).into(), 200.into(), (y + 2).into()],
+                "InkList" => vec![Object::Array(line)] }
+        };
+        let list: Vec<Object> = [100, 110, 120].map(|y| ink(y).into()).into();
+        tx.dict_mut(id)?.set("Annots", list);
+        Ok(())
+    })
+    .unwrap();
+    // The first two go altogether, the third loses its middle.
+    let along = |y: f64| vec![[90.0, y], [210.0, y]];
+    assert_eq!(w.edit("Erase", |tx| erase(tx, page, &along(105.0), 8.0)).unwrap().len(), 2);
+    assert_eq!(w.edit("Erase", |tx| erase(tx, page, &[[150.0, 120.0]], 10.0)).unwrap().len(), 1);
+    let left = reread(&w);
+    assert_eq!(left.iter().filter(|a| a.page == page).count(), 1);
+    assert_eq!(left.iter().find(|a| a.page == page).unwrap().strokes.as_ref().unwrap().len(), 2);
+}
+
+#[test]
+fn a_copied_text_replacement_keeps_its_struck_out_words() {
+    let mut w = fixture("report.pdf");
+    let q = json!([[[60, 640], [160, 640], [60, 626], [160, 626]]]);
+    let a = add_one(&mut w, json!({"page": 1, "kind": "replace", "quads": q, "contents": "x"}));
+    let before = annots_on(&mut w, 1);
+    let made = w.edit("Copy", |tx| duplicate(tx, &[a.id.clone()], 1, 0.0, -100.0)).unwrap().pop().unwrap();
+    assert_eq!(annots_on(&mut w, 1), before + 2);
+    let copy = reread(&w).into_iter().find(|x| x.id == made.id).unwrap();
+    assert_eq!((copy.kind, copy.quads.unwrap()[0][0]), (Kind::Replace, [60.0, 540.0]));
 }

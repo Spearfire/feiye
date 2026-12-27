@@ -4,7 +4,7 @@ use lopdf::Document;
 use feiye_convert::create::{self, ImagePages, PageSize};
 use feiye_convert::export::{export_file, Format, Options, Source};
 use feiye_convert::{compare, export_images, optimize, ImageColor, ImageExport, ImageFormat};
-use feiye_core::{Error, Result};
+use feiye_core::Result;
 use feiye_doc::structure as st;
 use std::path::{Path, PathBuf};
 
@@ -75,14 +75,50 @@ fn pdf_copies_open_and_archives_are_honest() {
     let e = export(&pdf, &dir.join("no.pdf"), Format::Pdfa2b).unwrap_err();
     assert!(e.to_string().contains("Helvetica"), "{e}");
     assert!(!dir.join("no.pdf").exists());
-    for format in [Format::PdfLinear, Format::Ps] {
-        assert!(matches!(export(&pdf, &dir.join("no.pdf"), format), Err(Error::Unsupported(_))));
-    }
+
     photo(&dir.join("p.png"), 60, 40);
     let scan = create::from_images(&[dir.join("p.png")], &layout(PageSize::A4)).unwrap();
     let files = export(&scan, &dir.join("a.pdf"), Format::Pdfa2b).unwrap();
     let text = std::fs::read(&files[0]).unwrap();
     assert!(text.windows(11).any(|w| w == b"pdfaid:part"));
+}
+
+#[test]
+fn archives_are_complete_all_the_way_down() {
+    use lopdf::{dictionary, Object, Stream};
+    let dir = Dir::new("nested");
+    photo(&dir.join("p.png"), 60, 40);
+    let scan = create::from_images(&[dir.join("p.png")], &layout(PageSize::A4)).unwrap();
+    let mut d = Document::load_mem(&scan).unwrap();
+    let page = st::pages(&d)[0];
+    let form = |more: lopdf::Dictionary| {
+        let mut dict = dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 9.into(), 9.into()] };
+        more.into_iter().for_each(|(k, v)| dict.set(k, v));
+        Stream::new(dict, b"0 0 5 5 re f".to_vec())
+    };
+    let inner = d.add_object(form(dictionary! { "Inner" => true }));
+    let outer = d.add_object(form(dictionary! { "Resources" => dictionary! { "XObject" => dictionary! { "B" => inner } } }));
+    let mut res = st::inherited(&d, page, "Resources").and_then(st::as_dict).cloned().unwrap();
+    let mut x = st::dict(&d, &res, "XObject").cloned().unwrap();
+    x.set("A", outer);
+    res.set("XObject", x);
+    let link = |name: &str| -> Object {
+        dictionary! { "Type" => "Annot", "Subtype" => "Link", "Rect" => vec![0.into(), 0.into(), 9.into(), 9.into()],
+            "A" => dictionary! { "S" => "Named", "N" => name } }
+        .into()
+    };
+    let p = d.get_dictionary_mut(page).unwrap();
+    p.set("Resources", res);
+    p.set("Annots", vec![link("Print"), link("NextPage")]);
+    let mut bytes = vec![];
+    d.save_to(&mut bytes).unwrap();
+    let files = export(&bytes, &dir.join("a.pdf"), Format::Pdfa2b).unwrap();
+    let d = Document::load(&files[0]).unwrap();
+    let inner = d.objects.values().filter_map(st::as_dict).find(|d| d.has(b"Inner")).unwrap();
+    assert!(inner.has(b"Resources"));
+    let links = st::array(&d, d.get_dictionary(st::pages(&d)[0]).unwrap(), "Annots").unwrap();
+    let kept: Vec<bool> = links.iter().map(|l| st::as_dict(st::resolve(&d, l)).unwrap().has(b"A")).collect();
+    assert_eq!(kept, [false, true], "an archive may turn pages but not print");
 }
 
 #[test]

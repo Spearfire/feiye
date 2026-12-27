@@ -4,8 +4,8 @@ import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { pageLabel } from "@/lib/pages"
 import { change } from "@/lib/docs"
 import { useStore, type Tab } from "@/lib/store"
-import { clamp, cn } from "@/lib/utils"
-import { goTo } from "@/viewer/api"
+import { clamp, cn, onEscape } from "@/lib/utils"
+import { goTo, viewer } from "@/viewer/api"
 import { Menu, PageItems } from "@/viewer/page-menu"
 
 /** The panel less a scrollbar's width on either side. */
@@ -13,7 +13,7 @@ const INNER = 300 - 2 * 12
 const BOX = 168
 const ROW = BOX + 40
 
-export function ThumbsPanel({ tab }: { tab: Tab }) {
+export function PagesPanel({ tab }: { tab: Tab }) {
   const ref = useRef<HTMLDivElement>(null)
   const [view, setView] = useState({ top: 0, height: 800 })
   useLayoutEffect(() => {
@@ -57,7 +57,7 @@ export function ThumbsPanel({ tab }: { tab: Tab }) {
       removeEventListener("pointermove", move)
       removeEventListener("pointerup", drop)
       removeEventListener("pointercancel", stop)
-      removeEventListener("keydown", key, true)
+      forget()
       setDrag(null)
     }
     const drop = async () => {
@@ -65,15 +65,10 @@ export function ThumbsPanel({ tab }: { tab: Tab }) {
       if (!moved.current || to === page || to === page + 1) return
       if ((await change("page.move", { pages: [page], to })) !== undefined) goTo(to > page ? to - 1 : to)
     }
-    const key = (ev: KeyboardEvent) => {
-      if (ev.key !== "Escape") return
-      ev.stopPropagation()
-      stop()
-    }
+    const forget = onEscape(stop)
     addEventListener("pointermove", move)
     addEventListener("pointerup", drop)
     addEventListener("pointercancel", stop)
-    addEventListener("keydown", key, true)
   }
   const first = Math.max(0, Math.floor(view.top / ROW) - 2)
   const last = Math.min(tab.doc.page_count, Math.ceil((view.top + view.height) / ROW) + 2)
@@ -87,7 +82,12 @@ export function ThumbsPanel({ tab }: { tab: Tab }) {
             aria-label={`Page ${p + 1}`}
             aria-current={p === tab.view.page ? "page" : undefined}
             onPointerDown={(e) => grab(p, e)}
-            onClick={() => moved.current || goTo(p)}
+            onClick={(e) => {
+              if (moved.current) return
+              goTo(p)
+              // The arrow keys and Space go on in the document.
+              if (e.detail) viewer()?.focus()
+            }}
             className={cn("group absolute inset-x-0 flex flex-col items-center justify-end gap-2 pb-2 outline-none", drag?.page === p && "opacity-40")}
             style={{ top: p * ROW + 4, height: ROW }}
           >

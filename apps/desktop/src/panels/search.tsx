@@ -5,7 +5,7 @@ import { EmptyNote, IconButton } from "@/components/parts"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
 import { Item } from "@/components/ui/item"
 import { Progress } from "@/components/ui/progress"
-import { clearSearch, show, startSearch, stepHit } from "@/lib/search"
+import { clearSearch, leaveSearch, show, startSearch, stepHit } from "@/lib/search"
 import type { Tab } from "@/lib/store"
 import { cn, plural } from "@/lib/utils"
 
@@ -37,7 +37,10 @@ export function SearchPanel({ tab }: { tab: Tab }) {
                 if (text !== s.text) void startSearch({ text })
                 else stepHit(e.shiftKey ? -1 : 1)
               }
-              if (e.key === "Escape") clearSearch()
+              if (e.key === "Escape") {
+                setText("")
+                leaveSearch()
+              }
             }} />
           {text && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-xs" aria-label="Clear search" onClick={() => (setText(""), clearSearch())}><X /></InputGroupButton></InputGroupAddon>}
         </InputGroup>
@@ -60,14 +63,14 @@ export function SearchPanel({ tab }: { tab: Tab }) {
       <ScrollArea className="flex-1" onScroll={(e) => {
         const el = e.currentTarget
         if (el.scrollTop + el.clientHeight > el.scrollHeight - 400 && limit < s.hits.length) setLimit((l) => l + PAGE)
-      }}><div className="p-2">
+      }}><div className="p-1">
         {s.hits.slice(0, limit).map((h, i) => {
           const header = h.page !== page
           page = h.page
           return (
             <div key={i}>
               {header && <h3 className="text-muted-foreground px-3 pt-3 pb-1 text-xs font-medium">Page {h.page + 1}</h3>}
-              <Item asChild size="xs" className={cn("hover:bg-muted", i === s.current && "bg-background ring-border ring-1")}>
+              <Item asChild size="xs" className={cn("hover:bg-muted border-0", i === s.current && "bg-background ring-border ring-1")}>
               <button onClick={() => show(i)} aria-current={i === s.current}>
                 <span className="min-w-0 text-left leading-snug break-words">
                 <span className="text-muted-foreground">{h.before}</span>

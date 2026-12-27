@@ -1,6 +1,8 @@
 //! One file per feature area. Each exposes `register(&mut Registry)`.
 
-use crate::Registry;
+use crate::{App, Registry};
+use feiye_core::{Error, Result};
+use std::path::Path;
 
 mod document;
 mod access;
@@ -28,11 +30,19 @@ pub(crate) fn register(r: &mut Registry) {
     view::register(r);
 }
 
+/// Copies must not replace a file that is open: its tab would go on with something else.
+pub(crate) fn not_open(app: &App, path: &Path) -> Result<()> {
+    if app.sessions().iter().any(|s| s.origin.read().path.as_deref() == Some(path)) {
+        return Err(Error::Invalid("Choose another name. This would replace a document that is open.".into()));
+    }
+    Ok(())
+}
+
 /// Final bytes for a save. Files that were opened with a password get their protection back,
 /// and are never written in the clear.
 pub(crate) fn finish_for_disk(
     w: &mut feiye_doc::WorkingDoc,
     style: feiye_doc::SaveStyle,
-) -> feiye_core::Result<Vec<u8>> {
+) -> Result<Vec<u8>> {
     feiye_security::protect::seal(w, style)
 }

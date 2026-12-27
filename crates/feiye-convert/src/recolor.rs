@@ -3,11 +3,11 @@
 //! The caller says what a colour becomes; this module finds every place a PDF keeps one:
 //! drawing operators, gradients, pictures, patterns, comment appearances and Type 3 glyphs.
 
-use crate::color::{Function, Space};
+use crate::colorspace::{Function, Space};
 use crate::interpret::expand_inline;
 use crate::optimize::images;
 use crate::picture;
-use crate::write::{Header, Pixels};
+use crate::encode::{Header, Pixels};
 use feiye_core::{Color, Error, Matrix, Result};
 use feiye_doc::structure as st;
 use feiye_render::{Engine, RenderOptions};
@@ -635,7 +635,7 @@ fn image(
 pub fn gray(doc: &mut Document) -> Result<()> {
     let masks = soft_masks(doc);
     let to_gray = |c: Color, _: Use| {
-        let v = crate::write::luma(c.r, c.g, c.b);
+        let v = crate::encode::luma(c.r, c.g, c.b);
         Color { r: v, g: v, b: v }
     };
     drawing(doc, &to_gray, &masks, None).map(|_| ())

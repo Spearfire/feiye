@@ -4,10 +4,10 @@
 //! transaction: the caller decides whether a result becomes a file, a new session or an
 //! undoable step. Long jobs report through [`Progress`], which may also cancel them.
 
-mod color;
+mod colorspace;
 pub mod compare;
 pub mod create;
-mod docmodel;
+mod doc_model;
 mod drawings;
 pub mod export;
 mod extract;
@@ -18,15 +18,15 @@ mod layout;
 pub mod optimize;
 mod parallel;
 mod pdfa;
-mod pdfout;
+mod pdf_out;
 mod picture;
 mod raster;
 pub mod recolor;
 pub mod tagging;
-mod write;
+mod encode;
 
 pub use extract::extract_images;
-pub use pdfout::{keep_pages, write_version};
+pub use pdf_out::write_version;
 pub use raster::{export_images, ImageColor, ImageExport, ImageFormat};
 
 /// Called with `(done, total)`. Returning an error (usually `Cancelled`) stops the job.

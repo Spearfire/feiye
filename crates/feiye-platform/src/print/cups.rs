@@ -100,7 +100,7 @@ impl PrintBackend for Cups {
         Ok([EDGE; 4])
     }
 
-    fn properties(&self, _: &str, _: Option<isize>, _: Option<&[u8]>) -> Result<Option<Vec<u8>>> {
+    fn properties(&self, _: &str, _: Option<&[u8]>) -> Result<Option<Vec<u8>>> {
         Err(Error::Unsupported("Printer drivers have no settings window on this system.".into()))
     }
 

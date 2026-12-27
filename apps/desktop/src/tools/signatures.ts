@@ -20,10 +20,10 @@ async function store(signatures: SavedSignature[]) {
 export const addSignature = async (s: Omit<SavedSignature, "id">) => {
   const made = { ...s, id: crypto.randomUUID() }
   await store([...(await loadSignatures()), made])
-  useSignature(made)
+  placeSignature(made)
 }
 export const removeSignature = async (id: string) => store((await loadSignatures()).filter((s) => s.id !== id))
-export function useSignature(s: SavedSignature) {
+export function placeSignature(s: SavedSignature) {
   set({ tool: s.kind, pending: { image_data: s.image, aspect: s.aspect } })
 }
 /** Width / height of an image file. The web view cannot read local paths, so the engine opens it. */

@@ -14,8 +14,9 @@ Conventions
   after each mutating command, so mutating commands only return what is stated here.
 - Long jobs accept `job?: string`; they emit `job {id,done,total}` events and can be cancelled with `job.cancel`.
 
-## Core (done): doc.*, page.sizes/geometry/render/text/web_links, text.*, search.pages, settings.*, recent.*,
-image.size {path} -> {width,height}
+## Core: doc.*, page.sizes/geometry/render/text/web_links, text.*, search.pages, settings.*, recent.*, image.size {path} -> {width,height}
+
+Their arguments are the structs in `commands/document.rs` and `commands/view.rs` of feiye-app.
 
 ## annot (crate feiye-annot)
 ```
@@ -108,7 +109,7 @@ security.remove {doc}
 sign.identities {} -> {id,name,issuer,email,expires,source:"file"|"windows",path?,expired}[]
 sign.create_identity {name,organization?,unit?,email?,country?,path (.p12),password,bits?=2048,years?=5} -> identity
 sign.add_identity {path,password} -> identity (path remembered, password never stored)
-sign.apply {doc, identity:id, password?, path (output file), page?, rect?, field?, reason?, location?, contact?,
+sign.apply {doc, identity:id, password?, path (output file), page?, rect?, field?, reason?, location?,
   certify?:1|2|3, timestamp_url?, lock?:bool, appearance?:{show_name,show_date,show_reason,show_location,show_dn,show_labels:bool,image_path?,image_data?}} -> State
 sign.timestamp {doc, path (output file), url} -> State   (document timestamp, RFC 3161; sends only a checksum)
 sign.list {doc} -> Signature[]
@@ -164,7 +165,7 @@ PrintSettings = {printer,copies=1,collate=true,color:"color"|"gray"|"mono"="colo
   content:"document"|"markups"|"stamps"|"forms_only"="markups",as_image=true,dpi=300,output?:path (for "pdf"),job_name?}
 print.layout {doc,settings} -> {sheets,sides,paper:{width,height},margins,scale? (percent),sheet_pages:number[][]}
 print.preview {doc,settings,side,width} -> bytes (u32 w, u32 h, RGBA)   exactly what will print, incl. save-ink and grayscale
-print.run {doc,settings,job?} -> {sides,pictures:bool (pages became pictures)} ; print.properties {printer,window?} -> bool (opens the driver's own dialog and remembers the result)
+print.run {doc,settings,job?} -> {sides,pictures:bool (pages became pictures)} ; print.properties {printer} -> bool (opens the driver's own dialog and remembers the result)
 platform.info {} -> {os,version,default_pdf_app:bool,scale?} ; platform.reveal {path} ; platform.open_url {url} (http/https/mailto only)
 platform.set_default_app {} ; ocr.languages {} -> {id,name}[] ; ocr.run {doc,pages?,language?,skip_text_pages?=true,job?} -> {pages} (adds an invisible, searchable text layer)
 ```

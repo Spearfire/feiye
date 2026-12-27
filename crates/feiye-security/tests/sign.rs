@@ -6,7 +6,7 @@ use feiye_doc::{structure as st, text, SaveStyle, WorkingDoc};
 use feiye_security::identity::{create, FileIdentity, NewIdentity};
 use feiye_security::protect::{self, Algorithm, Permissions, Request};
 use feiye_security::trust::{NoStore, Trust, TrustStore};
-use feiye_security::{clear, list, sign, Format, Options, Signature, Status, TimeSource};
+use feiye_security::{clear, list, sign, Options, Signature, Status, TimeSource};
 use std::path::Path;
 
 /// Trusts whatever the test root issued.
@@ -66,14 +66,9 @@ fn comment(w: &mut WorkingDoc) {
 }
 
 #[test]
-fn signs_with_every_key_type_and_format() {
-    for (name, who, format) in [
-        ("rsa", rsa(), Format::Cades),
-        ("ec", ec(), Format::Cades),
-        ("p384", id("p384-nopass.p12", ""), Format::Cades),
-        ("pkcs7", rsa(), Format::Pkcs7),
-    ] {
-        let out = sign(&mut open("report.pdf"), &who, &Options { format, ..visible() }).unwrap();
+fn signs_with_every_key_type() {
+    for (name, who) in [("rsa", rsa()), ("ec", ec()), ("p384", id("p384-nopass.p12", ""))] {
+        let out = sign(&mut open("report.pdf"), &who, &visible()).unwrap();
         dump(&format!("signed-{name}.pdf"), &out);
         assert!(out.starts_with(&fixture("report.pdf")), "the original must stay untouched");
         let s = check(&out);
@@ -305,4 +300,5 @@ fn timestamps_are_verified() {
     assert_eq!((s.status, s.time_source), (Status::Valid, TimeSource::Timestamp), "{}", s.message);
     let s = &list(&file, None, &NoStore).unwrap()[0];
     assert!(s.message.contains("timestamp authority is not known"), "{}", s.message);
+    assert_eq!(s.time_source, TimeSource::Claimed, "an unknown authority confirms nothing");
 }

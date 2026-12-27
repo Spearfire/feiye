@@ -1,6 +1,6 @@
 //! Glyph positions: how a string splits into character codes and how far each one advances.
 
-use crate::lexer::Lexer;
+use feiye_content::lexer::Lexer;
 use feiye_content::Font;
 use feiye_doc::lopdf::{Dictionary, Document, Object};
 use feiye_doc::structure as st;

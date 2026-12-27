@@ -1,9 +1,10 @@
 import { openDialog } from "@/lib/actions"
-import { useEffect, useRef, useState } from "react"
+import { memo, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { addAnnots, attempt, change, confirm } from "@/lib/docs"
+import { addAnnots, attempt, change, confirm, setPrefs } from "@/lib/docs"
 import { boundsOf, normRect, quadOf, type PageTransform } from "@/lib/geometry"
 import { host } from "@/lib/host"
+import { drawPicture } from "@/lib/pixels"
 import { get, patchTab, set, styleFor, useStore, type Style, type Tab, type Tool } from "@/lib/store"
 import type { NewAnnot, PageText, Point, Rect } from "@/lib/types"
 import { endEditing, markSelection, viewer, zoomStep } from "./api"
@@ -29,11 +30,14 @@ const CLICK_SIZE: Partial<Record<Tool, [number, number]>> = {
   "signature-field": [180, 60], "add-image": [200, 150],
 }
 
-export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; tab: Tab; page: number; t: PageTransform; text: PageText | null }) {
+export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; tab: Tab; page: number; t: PageTransform; text: PageText | null }) {
   const tool = useStore((s) => s.tool)
   const prefs = useStore((s) => s.prefs)
   const layer = useRef<HTMLDivElement>(null)
-  const [draft, setDraft] = useState<Point[]>([])
+  const [draft, showDraft] = useState<Point[]>([])
+  /** Ahead of what is shown: several movements may come before the next frame. */
+  const drawn = useRef(draft)
+  const setDraft = (d: Point[]) => showDraft((drawn.current = d))
   /** Drawn and on their way into the document. The next one can be drawn meanwhile. */
   const [sent, setSent] = useState<Sent[]>([])
   const [hover, setHover] = useState<Point | null>(null)
@@ -41,7 +45,10 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
   const origin = useRef<Point>([0, 0])
   const pulling = useRef(0)
   const latest = useRef((_x: number, _y: number) => {})
-  useEffect(() => () => clearInterval(pulling.current), [])
+  useEffect(() => () => {
+    clearInterval(pulling.current)
+    pageHooks.delete(page)
+  }, [page])
   const clicks = useRef({ time: 0, count: 0, at: [0, 0] as Point })
   const style = styleFor(prefs, tool)
 
@@ -57,7 +64,7 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
     const key = (e: KeyboardEvent) => {
       if (e.key === "Enter") void finishPoly()
       if (e.key === "Escape") setDraft([])
-      if (e.key === "Backspace") setDraft((d) => d.slice(0, -1))
+      if (e.key === "Backspace") setDraft(drawn.current.slice(0, -1))
     }
     addEventListener("keydown", key, true)
     return () => removeEventListener("keydown", key, true)
@@ -164,7 +171,8 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
       }
     }
     if (POLYS.includes(tool)) {
-      return setDraft((d) => [...d, e.shiftKey && d.length ? snap(d[d.length - 1], p) : p])
+      const last = drawn.current.at(-1)
+      return setDraft([...drawn.current, e.shiftKey && last ? snap(last, p) : p])
     }
     if (CLICKS.includes(tool)) return void click(p)
     if (tool === "ink" || tool === "eraser") mode.current = tool === "ink" ? "ink" : "erase"
@@ -188,19 +196,22 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
     layer.current!.toggleAttribute("data-away", p[0] < 0 || p[1] < 0 || p[0] > t.width || p[1] > t.height)
     if (mode.current === "ink" || mode.current === "erase") {
       const more = e.nativeEvent.getCoalescedEvents?.().map(at) ?? []
-      return setDraft((d) => [...d, ...(more.length ? more : [p]).map(inside)])
+      return setDraft([...drawn.current, ...(more.length ? more : [p]).map(inside)])
     }
     const from = origin.current
-    setDraft(([a = from]) => [a, inside(mode.current === "line" ? (e.shiftKey ? snap(a, p) : p) : e.shiftKey ? square(a, p) : p)])
+    setDraft([from, inside(e.shiftKey ? (mode.current === "line" ? snap(from, p) : square(from, p)) : p)])
   }
 
-  const up = async () => {
+  const up = async (e: React.PointerEvent) => {
     const m = mode.current
+    // Where the button was let go counts, even without a movement before it.
+    if (m === "text") clicks.current.count === 1 && extend(e.clientX, e.clientY)
+    else if (m) move(e)
     mode.current = null
     layer.current?.removeAttribute("data-away")
     clearInterval(pulling.current)
     if (!m) return
-    const d = draft
+    const d = drawn.current
     if (m === "text") {
       const sel = get().tabs.find((x) => x.id === tab.id)?.selection
       if (sel) {
@@ -258,7 +269,7 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
 
   async function finishPoly() {
     // The two clicks of a double click both leave a point.
-    const d = draft.filter((p, i) => !i || Math.hypot(p[0] - draft[i - 1][0], p[1] - draft[i - 1][1]) > 3)
+    const d = drawn.current.filter((p, i, all) => !i || Math.hypot(p[0] - all[i - 1][0], p[1] - all[i - 1][1]) > 3)
     setDraft([])
     const closed = tool === "polygon" || tool === "area"
     if (d.length < (closed ? 3 : 2)) return
@@ -280,7 +291,6 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
     }
     if (tool === "note") {
       await addAnnots([{ page, kind: "note", rect: normRect(u, [u[0] + 20, u[1] - 20]), color: style.color, icon: "Comment", contents: "" }], true)
-      const { setPrefs } = await import("@/lib/docs")
       setPrefs({ left: "comments" })
     } else if (tool === "file") {
       const [file] = await host.pickOpen({ title: "Attach a file" })
@@ -371,7 +381,7 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
       style={{ cursor: selecting ? "text" : tool === "eraser" ? "none" : undefined }}
       onPointerDown={down}
       onPointerMove={move}
-      onPointerUp={() => void up()}
+      onPointerUp={(e) => void up(e)}
       onPointerLeave={() => setHover(null)}
       onPointerCancel={() => {
         mode.current = null
@@ -386,7 +396,7 @@ export function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; t
       {tool === "select" && focused && <SelectionMenu tab={tab} page={page} t={t} text={text} />}
     </div>
   )
-}
+})
 
 interface Sent {
   id: number
@@ -443,9 +453,8 @@ async function snapshot(doc: number, page: number, t: PageTransform, turns: numb
     const k = 3
     const tile = [b.left, b.top, b.width, b.height].map((v) => Math.round(v * k))
     const buf = await host.bytes("page.render", { doc, page, scale: t.scale * k, turns, tile })
-    const [w, h] = new Uint32Array(buf, 0, 2)
-    const c = new OffscreenCanvas(w, h)
-    c.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(buf, 8), w, h), 0, 0)
+    const c = new OffscreenCanvas(1, 1)
+    drawPicture(c, buf)
     await navigator.clipboard.write([new ClipboardItem({ "image/png": await c.convertToBlob({ type: "image/png" }) })])
     toast.success("Snapshot copied to the clipboard")
   })

@@ -1,7 +1,7 @@
 //! Picture files as PDF image objects.
 
 use super::jpeg::Info;
-use crate::write::{self, Header, Pixels};
+use crate::encode::{self, Header, Pixels};
 use image::{DynamicImage, ImageDecoder};
 use lopdf::{dictionary, Dictionary, Object};
 use feiye_core::{Error, Result};
@@ -91,7 +91,7 @@ pub fn pack(h: &Header, data: Vec<u8>) -> Result<(Dictionary, Vec<u8>)> {
         _ => ("DeviceRGB", 3, 8),
     };
     let mut png = vec![];
-    write::png(&mut png, h, Box::new(std::iter::once(Ok(data))))?;
+    encode::png(&mut png, h, Box::new(std::iter::once(Ok(data))))?;
     let (mut out, mut at) = (vec![], 8);
     while let Some(head) = png.get(at..at + 8) {
         let len = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
@@ -221,7 +221,7 @@ fn tiff(bytes: &[u8]) -> Result<Vec<Embedded>> {
                     ColorType::CMYK(8) => {
                         let rgb = data.chunks_exact(4).flat_map(|p| {
                             let v = |i: usize| p[i] as f64 / 255.0;
-                            let c = crate::color::cmyk(v(0), v(1), v(2), v(3));
+                            let c = crate::colorspace::cmyk(v(0), v(1), v(2), v(3));
                             [c.r, c.g, c.b]
                         });
                         image::RgbImage::from_raw(width, height, rgb.collect()).map(DynamicImage::from)

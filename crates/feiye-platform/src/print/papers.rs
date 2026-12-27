@@ -4,7 +4,7 @@ use super::Paper;
 
 const MM: f64 = 72.0 / 25.4;
 
-/// id, name, portrait size in millimetres. Ids are the PWG names CUPS understands.
+/// id, name, portrait size in millimetres. Ids are the names CUPS drivers use.
 const TABLE: [(&str, &str, f64, f64); 16] = [
     ("A4", "A4", 210.0, 297.0),
     ("Letter", "Letter", 215.9, 279.4),

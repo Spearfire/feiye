@@ -45,7 +45,7 @@ export function StatusBar({ tab }: { tab: Tab }) {
             {tab.doc.security.owner ? <Lock className="size-3" /> : <ShieldAlert className="size-3" />}Protected
           </span>
         )}
-        {g && <span className="tabular-nums">{f(g.width)} × {f(g.height)} {units}</span>}
+        {g && <span className="w-words text-right tabular-nums">{f(g.width)} × {f(g.height)} {units}</span>}
       </div>
     </footer>
   )

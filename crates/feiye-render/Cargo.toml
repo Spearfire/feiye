@@ -11,3 +11,7 @@ libloading.workspace = true
 parking_lot.workspace = true
 regex.workspace = true
 serde.workspace = true
+
+[dev-dependencies]
+feiye-content.workspace = true
+feiye-doc.workspace = true

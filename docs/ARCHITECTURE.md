@@ -18,7 +18,7 @@ crates/feiye-app        sessions, settings, command table (docs/COMMANDS.md)
 
 Rules
 1. Dependencies point downwards only. Feature crates do not depend on each other or on `feiye-app`.
-2. Only `feiye-platform` (and `feiye-print`'s backend, which goes through it) contains `#[cfg(windows)]` code or calls Win32.
+2. Only `feiye-platform` calls Win32, and `feiye-security` for the Windows certificate store.
    Every OS service is a trait with a Windows implementation and a portable fallback that returns `Error::Unsupported`
    or something useful. Porting = implementing those traits + adding a PDFium library + a Tauri bundle target.
 3. Feature crates take `&lopdf::Document` to read and `&mut feiye_doc::Tx` to change. They never see files being edited in place.

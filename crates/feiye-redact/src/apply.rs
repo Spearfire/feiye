@@ -2,7 +2,7 @@
 
 use crate::fonts::MAX_STREAM;
 use crate::images::references;
-use crate::scrub::{prune, Scrubber};
+use crate::scrub::{prune, Scrubber, PRUNED};
 use crate::{remains, tags};
 use feiye_core::{Color, Error, Matrix, Rect, Result};
 use feiye_content::{append_to_page, Align, Canvas, Font, Layer, Paint};
@@ -24,7 +24,7 @@ pub struct Applied {
 /// One area with the box that will stand in for its content.
 struct Marked {
     area: Rect,
-    color: Option<Color>,
+    color: Color,
     overlay: Option<Overlay>,
 }
 
@@ -78,8 +78,9 @@ fn marked(doc: &Document, a: &Dictionary, fallback: Color) -> Vec<Marked> {
     let quads = st::get(doc, a, "QuadPoints").map(|o| st::numbers(doc, o)).unwrap_or_default();
     let mut areas: Vec<Rect> =
         quads.chunks_exact(8).filter_map(|q| Rect::bounding(q.chunks_exact(2).map(|p| [p[0], p[1]]))).collect();
+    areas.retain(|r| !r.is_empty());
     if areas.is_empty() {
-        areas.extend(st::rect(doc, a, "Rect"));
+        areas.extend(st::rect(doc, a, "Rect").filter(|r| !r.is_empty()));
     }
     let color = |k| st::get(doc, a, k).and_then(|o| Color::from_components(&st::numbers(doc, o)));
     let overlay = st::text(doc, a, "OverlayText").filter(|t| !t.trim().is_empty()).map(|text| {
@@ -99,17 +100,14 @@ fn marked(doc: &Document, a: &Dictionary, fallback: Color) -> Vec<Marked> {
         }
     });
     let color = color("IC").unwrap_or(fallback);
-    areas
-        .into_iter()
-        .filter(|r| !r.is_empty())
-        .map(|area| Marked { area, color: Some(color), overlay: overlay.clone() })
-        .collect()
+    areas.into_iter().map(|area| Marked { area, color, overlay: overlay.clone() }).collect()
+
 }
 
 /// Font, size and colour from a default appearance string.
 fn appearance(da: &str) -> (Font, f64, Color) {
     let (mut font, mut size, mut color) = (Font::SANS, 0.0, Color::WHITE);
-    for op in crate::lexer::Lexer::new(da.as_bytes()) {
+    for op in feiye_content::lexer::Lexer::new(da.as_bytes()) {
         let v: Vec<f64> = op.args.iter().filter_map(st::number).collect();
         match op.name.as_slice() {
             b"Tf" => {
@@ -127,9 +125,8 @@ fn appearance(da: &str) -> (Font, f64, Color) {
 
 fn draw(c: &mut Canvas, m: &Marked) {
     const LEADING: f64 = 1.18;
-    if let Some(color) = m.color {
-        c.fill_color(color).rect(&m.area).paint(Paint::Fill);
-    }
+    c.fill_color(m.color).rect(&m.area).paint(Paint::Fill);
+
     let Some(o) = &m.overlay else { return };
     let area = m.area.inflate(-(m.area.height() * 0.05).min(2.0));
     let lines = |size: f64, text: &str| o.font.wrap(size, text, area.width()).len() as f64;
@@ -393,7 +390,7 @@ pub(crate) fn forget(doc: &mut Document, pages: &[ObjectId], retired: HashSet<Ob
     // Pages and forms often share one resource list that names every picture in the file.
     let named = |doc: &Document, res: &Dictionary| {
         let mut v = vec![];
-        for k in ["XObject", "Pattern", "ExtGState"] {
+        for k in PRUNED {
             if let Some(d) = st::dict(doc, res, k) {
                 d.iter().for_each(|(_, o)| references(o, &mut v, 0));
             }

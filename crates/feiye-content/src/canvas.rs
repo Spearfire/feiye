@@ -1,6 +1,6 @@
 use crate::font::{compressed, embed, segments, Align, Face, Font, Glyph, Segment};
-use feiye_core::{Color, Matrix, Point, Rect, Result};
-use feiye_doc::lopdf::{dictionary, Dictionary, Object, ObjectId, Stream};
+use feiye_core::{Color, Matrix, Point, Rect};
+use feiye_doc::lopdf::{dictionary, Dictionary, ObjectId};
 use feiye_doc::structure as st;
 use feiye_doc::Tx;
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,15 +19,6 @@ pub enum Paint {
     Stroke,
     Fill,
     FillStroke,
-    /// Even-odd fill.
-    FillEvenOdd,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Layer {
-    /// Behind the existing page content.
-    Under,
-    Over,
 }
 
 enum Op {
@@ -177,7 +168,6 @@ impl Canvas {
             Paint::Stroke => "S",
             Paint::Fill => "f",
             Paint::FillStroke => "B",
-            Paint::FillEvenOdd => "f*",
         })
     }
     /// Clip to the current path.
@@ -193,7 +183,8 @@ impl Canvas {
     /// Text with an arbitrary text matrix (rotation etc.).
     pub fn text_at(&mut self, font: Font, size: f64, m: &Matrix, text: &str) -> &mut Self {
         let mut x = 0.0;
-        for seg in segments(font, text) {
+        for seg in segments(text) {
+            let advance = seg.advance(font) * size / 1000.0;
             let at = Matrix::translate(x, 0.0).then(m);
             match seg {
                 Segment::Standard(bytes) => {
@@ -208,8 +199,6 @@ impl Canvas {
                     }
                     s.push_str("> Tj ET");
                     self.raw(s);
-                    let shown: String = bytes.iter().map(|&b| ansi_char(b)).collect();
-                    x += font.width(size, &shown);
                 }
                 Segment::Fallback(face, glyphs) => {
                     let key = face.key.clone();
@@ -220,11 +209,10 @@ impl Canvas {
                             t.clone_from(&g.text);
                         }
                     }
-                    let width: f64 = glyphs.iter().map(|g| g.advance).sum();
                     self.ops.push(Op::Glyphs { face: key, size, at, glyphs });
-                    x += width * size / 1000.0;
                 }
             }
+            x += advance;
         }
         self
     }
@@ -340,62 +328,12 @@ impl Canvas {
     }
 }
 
-fn ansi_char(b: u8) -> char {
-    (0x80..0xA0u8)
-        .contains(&b)
-        .then(|| "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ".chars().find(|c| crate::font::win_ansi(*c) == Some(b)))
-        .flatten()
-        .unwrap_or(b as char)
-}
 fn font_name(f: Font) -> String {
     format!("Sg{}", f.base_name().replace('-', ""))
 }
 fn state_name(a: u16, b: Blend) -> String {
     format!("SgG{a}{}", if b == Blend::Multiply { "M" } else { "" })
 }
-fn x_name(id: ObjectId) -> String {
+pub(crate) fn x_name(id: ObjectId) -> String {
     format!("SgX{}", id.0)
-}
-
-/// Adds a drawing to a page, isolated from whatever graphics state the page leaves behind.
-/// The drawing goes into one form XObject whose resources cannot clash with the page's.
-/// Returns that form's id so callers can tag it and find it again.
-pub fn append_to_page(tx: &mut Tx, page: ObjectId, canvas: Canvas, layer: Layer) -> Result<ObjectId> {
-    let geometry = st::geometry(tx, page);
-    let form = canvas.into_form(tx, &geometry.crop, &Matrix::IDENTITY);
-    let name = x_name(form);
-
-    // Resources may be inherited or shared between pages: give this page its own copy.
-    let mut res = st::inherited(tx, page, "Resources").and_then(st::as_dict).cloned().unwrap_or_default();
-    let mut xobjects = st::dict(tx, &res, "XObject").cloned().unwrap_or_default();
-    xobjects.set(name.as_str(), form);
-    res.set("XObject", xobjects);
-
-    let old: Vec<Object> = match tx.get_dictionary(page).ok().and_then(|p| p.get(b"Contents").ok()) {
-        Some(Object::Array(a)) => a.clone(),
-        Some(Object::Reference(id)) => match tx.get_object(*id) {
-            Ok(Object::Array(a)) => a.clone(),
-            Ok(Object::Stream(_)) => vec![Object::Reference(*id)],
-            _ => vec![],
-        },
-        _ => vec![],
-    };
-    let mut stream = |s: String| Object::Reference(tx.add(Stream::new(Dictionary::new(), s.into_bytes())));
-    let contents = match layer {
-        Layer::Under => {
-            let mut v = vec![stream(format!("q /{name} Do Q\n"))];
-            v.extend(old);
-            v
-        }
-        Layer::Over => {
-            let mut v = vec![stream("q\n".into())];
-            v.extend(old);
-            v.push(stream(format!("\nQ q /{name} Do Q\n")));
-            v
-        }
-    };
-    let d = tx.dict_mut(page)?;
-    d.set("Resources", res);
-    d.set("Contents", contents);
-    Ok(form)
 }

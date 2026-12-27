@@ -4,8 +4,9 @@ import { Check, Choice, NumberInput, Row } from "@/components/parts"
 import { Button } from "@/components/ui/button"
 import { FieldDescription } from "@/components/ui/field"
 import { pickTool } from "@/lib/actions"
-import { change, PDF, setPrefs, withPassword } from "@/lib/docs"
+import { change, PDF, probe, setPrefs } from "@/lib/docs"
 import { host } from "@/lib/host"
+import { PAPERS } from "@/lib/pages"
 import { get, useStore, type Tab } from "@/lib/store"
 import { UNITS } from "@/panels/markup-tools"
 import { viewer, zoomTo } from "@/viewer/api"
@@ -35,7 +36,7 @@ export function CropDialog({ tab }: { tab: Tab }) {
   )
 }
 
-const PAPER = { a4: ["A4", 595.28, 841.89], letter: ["Letter", 612, 792], legal: ["Legal", 612, 1008], a3: ["A3", 841.89, 1190.55], a5: ["A5", 419.53, 595.28], custom: ["Custom", 0, 0] } as const
+const PAPER = { ...PAPERS, custom: ["Custom", 0, 0] } as const
 export function ResizeDialog({ tab }: { tab: Tab }) {
   const units = useStore((s) => s.prefs.units)
   const range = usePageRange(tab)
@@ -70,12 +71,10 @@ export function ReplaceDialog({ tab }: { tab: Tab }) {
     <Modal title="Replace pages" note="Swaps the pages for those of another PDF. Comments and links stay." action="Choose file" disabled={!range.ok} onAction={async () => {
       const [path] = await host.pickOpen({ title: "Replace with pages from", filters: PDF })
       if (!path) return
+      const found = await probe(path)
+      if (!found) return
       const pages = range.pages ?? Array.from({ length: tab.doc.page_count }, (_, i) => i)
-      const { call } = await import("@/lib/host")
-      const password = await withPassword(path, async (password) => (await call("doc.probe", { path, password }), password ?? "")).catch((e) => (void import("sonner").then((s) => s.toast.error(e.message)), null))
-      if (password == null) return
-      await change("page.replace", { pages, path, password: password || undefined, from: from - 1 })
-      close()
+      closeIf(await change("page.replace", { pages, path, password: found.password, from: from - 1 }))
     }}>
       {range.ui && <Labelled label="Replace">{range.ui}</Labelled>}
       <Row label="Start with its page"><NumberInput label="Start with its page" min={1} value={from} onChange={(v) => setFrom(Math.round(v))} /></Row>

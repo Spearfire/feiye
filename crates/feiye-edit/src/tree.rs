@@ -54,7 +54,17 @@ impl Tree {
         let kids = tx.get_dictionary(id).ok().and_then(|d| st::array(tx, d, "Kids")).cloned().unwrap_or_default();
         for kid in kids {
             let Ok(kid) = kid.as_reference() else { continue };
-            let kind = tx.get_dictionary(kid).ok().and_then(|d| d.get_type().ok().map(<[u8]>::to_vec));
+            let found = tx.get_dictionary(kid).ok();
+            let kind = found.and_then(|d| d.get_type().ok().map(<[u8]>::to_vec));
+            let kind = match (kind, found.map(|d| d.has(b"Kids"))) {
+                // Some writers forget to say what a node is.
+                (None, Some(has_kids)) => {
+                    let kind = if has_kids { "Pages" } else { "Page" };
+                    tx.dict_mut(kid)?.set("Type", st::name_object(kind));
+                    Some(kind.as_bytes().to_vec())
+                }
+                (kind, _) => kind,
+            };
             match kind.as_deref() {
                 Some(b"Pages") => {
                     if depth < MAX_DEPTH && !seen.contains(&kid) {

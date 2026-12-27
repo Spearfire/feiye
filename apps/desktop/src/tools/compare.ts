@@ -14,7 +14,7 @@ export interface ComparePage {
   b?: number | null
   changes: Change[]
 }
-export interface Comparison {
+interface Comparison {
   a: number
   b: number
   data: { summary: Record<"added" | "removed" | "changed" | "pages_added" | "pages_removed", number>; pages: ComparePage[] }

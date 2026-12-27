@@ -9,7 +9,7 @@ mod show;
 
 use crate::fonts::{FontInfo, MAX_STREAM};
 use crate::images::{self, Erased};
-use crate::lexer::{Lexer, Op};
+use feiye_content::lexer::{Lexer, Op};
 use paths::Path;
 use show::{Line, TextState};
 use feiye_core::{Error, Matrix, Rect, Result};
@@ -86,6 +86,8 @@ struct Mark {
     removals: usize,
     tag: Vec<u8>,
     properties: Option<Dictionary>,
+    /// Where they are stored, unless in the content itself.
+    source: Option<ObjectId>,
     id: Option<i64>,
     /// Belongs to a layer that is being removed.
     off: bool,
@@ -292,25 +294,20 @@ impl<'d> Scrubber<'d> {
                 }
             }
             b"BMC" | b"BDC" => {
-                let properties = match op.args.get(1) {
-                    Some(Object::Dictionary(d)) => Some(d.clone()),
-                    Some(Object::Name(n)) => st::dict(self.doc, r.res, "Properties")
-                        .and_then(|p| st::as_dict(st::resolve(self.doc, p.get(n).ok()?)))
-                        .cloned(),
-                    _ => None,
-                };
-                let id = properties.as_ref().and_then(|p| st::int(self.doc, p, "MCID"));
-                let layer = match op.args.get(1) {
+                let named = match op.args.get(1) {
                     Some(Object::Name(n)) => st::dict(self.doc, r.res, "Properties").and_then(|p| p.get(n).ok()),
                     _ => None,
                 };
-                let off = layer.is_some_and(|l| self.is_off(l));
+                let properties = named.map(|o| st::resolve(self.doc, o)).or(op.args.get(1)).and_then(st::as_dict).cloned();
+                let source = named.and_then(|o| o.as_reference().ok());
+                let id = properties.as_ref().and_then(|p| st::int(self.doc, p, "MCID"));
+                let off = named.is_some_and(|l| self.is_off(l));
                 if off {
                     // The mark has to stay balanced, but no longer names the layer.
                     r.last().text = Some(b"/Span BMC".to_vec());
                 }
                 let tag = op.args.first().and_then(|o| o.as_name().ok()).unwrap_or(b"Span").to_vec();
-                r.marks.push(Mark { segment: r.out.len() - 1, removals: r.removals, tag, properties, id, off });
+                r.marks.push(Mark { segment: r.out.len() - 1, removals: r.removals, tag, properties, source, id, off });
             }
             b"EMC" => self.end_mark(r),
             _ => {}
@@ -335,6 +332,7 @@ impl<'d> Scrubber<'d> {
         for k in secrets {
             p.remove(k);
         }
+        self.retired.extend(m.source);
         let id = self.doc.add_object(p);
         let name = r.name("Properties", id);
         let mut text = vec![];
@@ -382,11 +380,10 @@ impl<'d> Scrubber<'d> {
     fn shading(&mut self, r: &mut Run, name: Option<&[u8]>) {
         let clip = r.state.clip.unwrap_or(Rect::new(-1e6, -1e6, 1e6, 1e6));
         let covered = self.regions.iter().any(|x| x.inflate(0.5).intersect(&clip) == Some(clip));
-        let mesh = || {
-            let s = st::dict(self.doc, r.res, "Shading")?.get(name?).ok()?;
-            Some(is_mesh(self.doc, st::as_dict(st::resolve(self.doc, s))?))
-        };
+        let found = name.and_then(|n| st::dict(self.doc, r.res, "Shading")?.get(n).ok());
+        let mesh = || Some(is_mesh(self.doc, st::as_dict(st::resolve(self.doc, found?))?));
         if covered || self.touches(&clip) && mesh().unwrap_or(true) {
+            self.retired.extend(found.and_then(|o| o.as_reference().ok()));
             r.replace(vec![]);
         }
     }
@@ -558,7 +555,8 @@ fn is_mesh(doc: &Document, shading: &Dictionary) -> bool {
     !matches!(st::int(doc, shading, "ShadingType"), Some(1..=3))
 }
 
-const PRUNED: [&str; 4] = ["XObject", "Pattern", "ExtGState", "Properties"];
+/// Kinds of resources that can hold what was removed.
+pub const PRUNED: [&str; 5] = ["XObject", "Pattern", "ExtGState", "Properties", "Shading"];
 
 /// Removes resources the content no longer mentions, so nothing keeps the originals alive.
 pub fn prune(doc: &Document, content: &[u8], res: &mut Dictionary) {
@@ -581,6 +579,7 @@ fn names(doc: &Document, content: &[u8], res: &Dictionary, used: &mut HashSet<(&
             b"Do" => "XObject",
             b"scn" | b"SCN" => "Pattern",
             b"gs" => "ExtGState",
+            b"sh" => "Shading",
             b"BDC" | b"DP" => "Properties",
             _ => continue,
         };

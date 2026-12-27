@@ -1,6 +1,6 @@
 //! Turns fields into ordinary page content.
 
-use crate::appearance::{self, icon_box};
+use crate::appearance::{self, form_bounds};
 use crate::author::{annots, remove_widgets, unsigned};
 use crate::fill::{fillable, settle};
 use crate::tree::{Form, Widget};
@@ -47,7 +47,7 @@ pub fn flatten(tx: &mut Tx, pages: Option<&[usize]>) -> Result<usize> {
             }
             count += 1;
             let Some(ap) = current_appearance(tx, w.id) else { continue };
-            let Some(from) = icon_box(tx, ap) else { continue };
+            let Some(from) = form_bounds(tx, ap) else { continue };
             complete(tx, ap)?;
             c.save().transform(&onto(&from, &w.rect)).xobject(ap).restore();
         }

@@ -190,7 +190,6 @@ fn save_ink_lightens_areas_but_not_text() {
         assert!(share < last - 0.05 && all <= share, "{report:?}");
         last = share;
     }
-    println!("{report:#?}");
     assert!(last < 0.7, "the strongest level must be worth it: {last}");
 
     // Darkest pixel of small text, and the middle of the black bar.

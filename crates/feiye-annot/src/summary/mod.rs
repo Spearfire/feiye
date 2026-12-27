@@ -6,8 +6,9 @@ use crate::exchange::escape;
 use crate::model::Annot;
 use crate::read;
 use serde::Deserialize;
-use feiye_core::Result;
+use feiye_core::{Matrix, Result};
 use feiye_doc::lopdf::Document;
+use feiye_doc::structure as st;
 use std::collections::HashMap;
 use std::fmt::Write;
 
@@ -111,9 +112,14 @@ fn collect(doc: &Document, o: &Options) -> Result<Vec<Item>> {
         }
     }
     let when = |a: &Annot| read::sortable(if a.modified.is_empty() { &a.created } else { &a.modified });
+    let shown: Vec<Matrix> = st::pages(doc).into_iter().map(|p| st::geometry(doc, p).to_display()).collect();
+    let place = |a: &Annot| shown.get(a.page).map_or(a.rect, |m| m.apply_rect(&a.rect));
     match o.sort {
-        // Reading order: down the page, then across.
-        Sort::Page => tops.sort_by(|a, b| a.page.cmp(&b.page).then(b.rect.y1.total_cmp(&a.rect.y1)).then(a.rect.x0.total_cmp(&b.rect.x0))),
+        // Reading order as the page is displayed: down, then across.
+        Sort::Page => tops.sort_by(|a, b| {
+            let (p, q) = (place(a), place(b));
+            a.page.cmp(&b.page).then(q.y1.total_cmp(&p.y1)).then(p.x0.total_cmp(&q.x0))
+        }),
         Sort::Author => tops.sort_by_cached_key(|a| (a.author.to_lowercase(), a.page)),
         Sort::Date => tops.sort_by_cached_key(when),
         Sort::Kind => tops.sort_by_key(|a| (a.kind.label(), a.page)),

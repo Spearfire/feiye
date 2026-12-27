@@ -4,7 +4,7 @@
 //! soft masks, CMYK...) is drawn by the engine at exactly one pixel per sample, which keeps
 //! a second set of decoders and colour conversions out of the app.
 
-use crate::write::{self, Header, Pixels};
+use crate::encode::{self, Header, Pixels};
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
 use feiye_core::{Color, Error, Result};
 use feiye_doc::structure as st;
@@ -47,8 +47,8 @@ pub fn is_plain_jpeg(doc: &Document, image: &Stream) -> bool {
     if !only_dct || ["SMask", "Mask", "Decode", "DecodeParms", "ImageMask"].iter().any(|k| has(doc, d, k)) {
         return false;
     }
-    let components = st::get(doc, d, "ColorSpace").map(|o| crate::color::Space::parse(doc, d, o, 0));
-    matches!(components, Some(crate::color::Space::Gray | crate::color::Space::Rgb))
+    let components = st::get(doc, d, "ColorSpace").map(|o| crate::colorspace::Space::parse(doc, d, o, 0));
+    matches!(components, Some(crate::colorspace::Space::Gray | crate::colorspace::Space::Rgb))
         && jpeg_components(&image.content).is_some_and(|n| n != 4)
 }
 
@@ -150,7 +150,7 @@ fn pixels(doc: &Document, image: &Stream) -> Pixels {
         return Pixels::Rgba;
     }
     let gray = st::get(doc, &image.dict, "ColorSpace")
-        .is_some_and(|o| matches!(crate::color::Space::parse(doc, &image.dict, o, 0), crate::color::Space::Gray));
+        .is_some_and(|o| matches!(crate::colorspace::Space::parse(doc, &image.dict, o, 0), crate::colorspace::Space::Gray));
     if gray {
         Pixels::Gray
     } else {
@@ -169,7 +169,7 @@ fn to_png(
 ) -> Result<Header> {
     let page = as_page(engine, doc, image, true, ink)?;
     let r = crate::raster::Raster::new(&page, 0, 72.0 * scale, pixels(doc, image), false)?;
-    write::png(w, &r.header, r.rows())?;
+    encode::png(w, &r.header, r.rows())?;
     Ok(r.header)
 }
 
@@ -201,5 +201,5 @@ pub fn samples(engine: &Arc<Engine>, doc: &Document, image: &Stream, gray: bool)
     let bmp = page.render(0, &RenderOptions { annotations: false, ..Default::default() })?;
     let pixels = if gray { Pixels::Gray } else { Pixels::Rgb };
     let header = Header { width: bmp.width, height: bmp.height, pixels, dpi: 72.0 };
-    Ok((header, if gray { write::rgba_to_gray(bmp.data) } else { write::rgba_to_rgb(bmp.data) }))
+    Ok((header, if gray { encode::rgba_to_gray(bmp.data) } else { encode::rgba_to_rgb(bmp.data) }))
 }

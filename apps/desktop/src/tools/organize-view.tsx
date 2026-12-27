@@ -5,10 +5,10 @@ import { IconButton } from "@/components/parts"
 import { Thumb } from "@/components/thumb"
 import { Button } from "@/components/ui/button"
 import { toggleRight, openDialog } from "@/lib/actions"
-import { change, confirm } from "@/lib/docs"
-import { pageLabel } from "@/lib/pages"
+import { change } from "@/lib/docs"
+import { deletePages, duplicatePages, pageLabel, rotatePages } from "@/lib/pages"
 import type { Tab } from "@/lib/store"
-import { clamp, cn, plural } from "@/lib/utils"
+import { clamp, cn, onEscape, plural } from "@/lib/utils"
 import { goTo } from "@/viewer/api"
 import { useSelectedPages } from "./page-selection"
 
@@ -66,10 +66,16 @@ export function OrganizeView({ tab }: { tab: Tab }) {
       at = clamp(row * cols + col, 0, n)
       setDrop(at)
     }
-    const up = async () => {
+    const stop = () => {
       removeEventListener("pointermove", move)
       removeEventListener("pointerup", up)
+      removeEventListener("pointercancel", stop)
+      forget()
       setDrop(null)
+    }
+    const forget = onEscape(stop)
+    const up = async () => {
+      stop()
       if (at == null) return
       const start = at - moving.filter((x) => x < at!).length
       if (moving.every((x, i) => x === start + i)) return
@@ -78,11 +84,7 @@ export function OrganizeView({ tab }: { tab: Tab }) {
     }
     addEventListener("pointermove", move)
     addEventListener("pointerup", up)
-  }
-  const remove = async () => {
-    if (picked.length === n) return void confirm("A document needs at least one page", "Leave one page out of the selection.", "OK")
-    await change("page.delete", { pages: picked })
-    pick([])
+    addEventListener("pointercancel", stop)
   }
   const none = !picked.length
   return (
@@ -92,12 +94,12 @@ export function OrganizeView({ tab }: { tab: Tab }) {
         <div className="centre-line h-[calc(var(--bar)-var(--hair))] px-2 [--mid:188px] @max-[440px]:h-auto @max-[440px]:grid-cols-[1fr_auto]! @max-[440px]:py-1 @max-[440px]:gap-y-1" data-center-of="">
         <span className="text-muted-foreground min-w-0 truncate px-2 text-xs/relaxed">{none ? plural(n, "page") : `${picked.length.toLocaleString()} of ${n.toLocaleString()} selected`}</span>
         <div className="flex justify-center gap-1 @max-[440px]:order-last @max-[440px]:col-span-2" data-center>
-          <IconButton icon={RotateCcw} label="Rotate left" disabled={none} onClick={() => void change("page.rotate", { pages: picked, degrees: -90 })} />
-          <IconButton icon={RotateCw} label="Rotate right" disabled={none} onClick={() => void change("page.rotate", { pages: picked, degrees: 90 })} />
-          <IconButton icon={CopyPlus} label="Duplicate" disabled={none} onClick={() => void change("page.duplicate", { pages: picked })} />
+          <IconButton icon={RotateCcw} label="Rotate left" disabled={none} onClick={() => void rotatePages(-90, picked)} />
+          <IconButton icon={RotateCw} label="Rotate right" disabled={none} onClick={() => void rotatePages(90, picked)} />
+          <IconButton icon={CopyPlus} label="Duplicate" disabled={none} onClick={() => void duplicatePages(picked)} />
           <IconButton icon={FileInput} label="Insert pages" onClick={() => openDialog({ kind: "insert" })} />
           <IconButton icon={FileOutput} label="Extract pages" onClick={() => openDialog({ kind: "extract" })} />
-          <IconButton icon={Trash2} label="Delete pages" disabled={none} onClick={() => void remove()} />
+          <IconButton icon={Trash2} label="Delete pages" disabled={none} onClick={() => void deletePages(picked)} />
         </div>
         <div className="flex justify-end gap-1">
           <IconButton icon={Minus} label="Smaller" disabled={!size} onClick={() => setSize(size - 1)} />
@@ -111,7 +113,7 @@ export function OrganizeView({ tab }: { tab: Tab }) {
         onClick={(e) => e.target === e.currentTarget.firstChild && pick([])}
         onKeyDown={(e) => {
           if (e.key === "a" && e.ctrlKey) pick(Array.from({ length: n }, (_, i) => i))
-          else if (e.key === "Delete" && !none) void remove()
+          else if (e.key === "Delete" && !none) void deletePages(picked)
           else if (e.key === "Escape") pick([])
           else if (e.key.startsWith("Arrow")) {
             last.current = clamp(last.current + { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[e.key]!, 0, n - 1)

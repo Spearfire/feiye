@@ -5,7 +5,7 @@
 //! earlier signature keeps covering what it covered.
 
 use crate::appearance::{Appearance, Details};
-use crate::cms::{self, Format};
+use crate::cms;
 use crate::identity::{display_name, Signer};
 use crate::keys::KeyKind;
 use crate::trust::NoStore;
@@ -23,14 +23,12 @@ pub struct Options {
     pub field: Option<String>,
     pub reason: Option<String>,
     pub location: Option<String>,
-    pub contact: Option<String>,
     /// DocMDP level: 1 no changes, 2 form filling and signing, 3 also comments.
     pub certify: Option<u8>,
     pub timestamp_url: Option<String>,
     /// Lock every form field once signed.
     pub lock: bool,
     pub appearance: Appearance,
-    pub format: Format,
 }
 
 const WIDE: i64 = 9_999_999_999;
@@ -76,7 +74,7 @@ fn check_allowed(doc: &Document, o: &Options) -> Result<()> {
             return Err(Error::Signature("Only the first signature can certify a document, and this one is already signed.".into()));
         }
     }
-    if verify::certification(doc) == Some(1) {
+    if st::certified_level(doc) == Some(1) {
         return Err(Error::Signature("This document was certified with no changes allowed, so it cannot be signed again.".into()));
     }
     Ok(())
@@ -168,15 +166,14 @@ fn place(tx: &mut Tx, signer: &dyn Signer, o: &Options, room: usize) -> Result<S
         );
     }
 
-    let sub = if o.format == Format::Cades { "ETSI.CAdES.detached" } else { "adbe.pkcs7.detached" };
-    let mut sig = dictionary! { "Type" => "Sig", "Filter" => "Adobe.PPKLite", "SubFilter" => sub };
+    let mut sig = dictionary! { "Type" => "Sig", "Filter" => "Adobe.PPKLite", "SubFilter" => "ETSI.CAdES.detached" };
     for (k, v) in placeholder(room).iter() {
         sig.set(k.clone(), v.clone());
     }
     let zone = now.format("%:z").to_string().replace(':', "'");
     sig.set("M", text::string(&format!("D:{}{zone}'", now.format("%Y%m%d%H%M%S"))));
     sig.set("Name", text::string(&name));
-    for (k, v) in [("Reason", reason), ("Location", location), ("ContactInfo", given(&o.contact))] {
+    for (k, v) in [("Reason", reason), ("Location", location)] {
         if let Some(v) = v {
             sig.set(k, text::string(&v));
         }
@@ -235,7 +232,7 @@ fn signature(signer: &dyn Signer, o: &Options, before: &[u8], after: &[u8]) -> R
     let digest = kind.hash().digest(&[before, after]);
     let fetch = |signature: &[u8]| timestamp::request(o.timestamp_url.as_deref().unwrap_or_default(), signature);
     let stamp: Option<cms::Stamp> = o.timestamp_url.as_ref().map(|_| &fetch as cms::Stamp);
-    cms::sign(signer, &digest, o.format, stamp)
+    cms::sign(signer, &digest, stamp)
 }
 
 /// Adds a document timestamp (ISO 32000-2, 12.8.5): a timestamp authority confirms that this
@@ -244,7 +241,7 @@ pub fn timestamp(w: &mut WorkingDoc, url: &str) -> Result<Vec<u8>> {
     let password = w.security().map(|s| s.password.clone());
     let base = protect::seal(w, SaveStyle::Incremental)?;
     let mut work = WorkingDoc::open(base, password.as_deref())?;
-    if verify::certification(work.doc()?) == Some(1) {
+    if st::certified_level(work.doc()?) == Some(1) {
         return Err(Error::Signature("This document was certified with no changes allowed, so a timestamp cannot be added.".into()));
     }
     let mut room = 16 * 1024;

@@ -10,7 +10,7 @@ use feiye_content::{Align, Font};
 use feiye_core::{Color, Error, Rect, Result};
 use feiye_doc::lopdf::Document;
 use feiye_doc::{ReuseSecurity, SaveStyle, Tx, WorkingDoc};
-use feiye_edit::{attach, content, decor, info, labels, layers, links, newdoc, outline, pages, selection, Source, Target};
+use feiye_edit::{attach, content, decor, info, labels, layers, links, new_doc, outline, pages, selection, Source, Target};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -62,12 +62,17 @@ fn file_name(p: &Path) -> String {
 /// A file to take pages from, opened like a tab (with the same repairs) but never listed.
 /// Images count as one-page documents.
 fn open_source(app: &App, path: &Path, password: Option<&str>) -> Result<Session> {
+    let bytes = read_file(path)?;
+    let bytes = if feiye_edit::is_image(&bytes) { new_doc::from_image(&bytes)?.bytes().to_vec() } else { bytes };
+    open_bytes(app, path, bytes, password)
+}
+
+/// `bytes` are what is stored at `path`.
+fn open_bytes(app: &App, path: &Path, bytes: Vec<u8>, password: Option<&str>) -> Result<Session> {
     // A document that is open counts as it is on screen, unsaved changes included.
     if let Some(s) = app.sessions().into_iter().find(|s| s.origin.read().path.as_deref() == Some(path)) {
         return copy_of(app, &s);
     }
-    let bytes = read_file(path)?;
-    let bytes = if feiye_edit::is_image(&bytes) { newdoc::from_image(&bytes)?.bytes().to_vec() } else { bytes };
     let s = Session::open(0, app.engine.clone(), Origin::default(), bytes, password)?;
     s.require(Permission::Copy)?;
     Ok(s)
@@ -230,7 +235,7 @@ fn insert_file(app: &Arc<App>, a: InsertFile) -> Result<usize> {
         s.edit(Permission::Assemble, "Insert image", |tx| pages::insert_image(tx, a.at, &bytes))?;
         return Ok(1);
     }
-    let other = open_source(app, &a.path, a.password.as_deref())?;
+    let other = open_bytes(app, &a.path, bytes, a.password.as_deref())?;
     other.read(|d| {
         let source = Source::new(d);
         let which = selection(a.pages.as_deref(), source.pages.len())?;
@@ -255,7 +260,7 @@ struct Split {
     doc: u32,
     dir: PathBuf,
     prefix: Option<String>,
-    mode: newdoc::SplitMode,
+    mode: new_doc::SplitMode,
 }
 #[derive(Deserialize)]
 struct Probe {
@@ -292,7 +297,7 @@ fn register_files(r: &mut Registry) {
         Ok(serde_json::json!({ "page_count": open_source(app, &a.path, a.password.as_deref())?.state().page_count }))
     });
     r.json("doc.new", |app, a: New| {
-        open_new(app, "Untitled.pdf", newdoc::blank(a.width, a.height, a.pages.unwrap_or(1))?)
+        open_new(app, "Untitled.pdf", new_doc::blank(a.width, a.height, a.pages.unwrap_or(1))?)
     });
 }
 
@@ -302,9 +307,7 @@ fn extract(app: &Arc<App>, a: Extract) -> Result<Vec<PathBuf>> {
     if a.delete_after {
         s.require(Permission::Assemble)?;
     }
-    if s.origin.read().path.as_deref() == Some(a.path.as_path()) {
-        return Err(Error::Invalid("Choose another name: this would overwrite the document itself.".into()));
-    }
+    super::not_open(app, &a.path)?;
     let (which, docs) = s.read(|d| {
         let source = Source::new(d);
         let which = selection(Some(&a.pages), source.pages.len())?;
@@ -312,9 +315,9 @@ fn extract(app: &Arc<App>, a: Extract) -> Result<Vec<PathBuf>> {
             return Err(Error::Invalid("A document needs at least one page.".into()));
         }
         let docs = if a.separate {
-            which.iter().map(|p| newdoc::extract(&source, &[*p])).collect::<Result<Vec<_>>>()?
+            which.iter().map(|p| new_doc::extract(&source, &[*p])).collect::<Result<Vec<_>>>()?
         } else {
-            vec![newdoc::extract(&source, &which)?]
+            vec![new_doc::extract(&source, &which)?]
         };
         Ok((which, docs))
     })?;
@@ -350,7 +353,7 @@ fn split(app: &Arc<App>, a: Split) -> Result<Vec<PathBuf>> {
     let security = s.work(|w| Ok(w.security().cloned()))?;
     let mut out = vec![];
     s.read(|d| {
-        newdoc::split(&Source::new(d), &a.mode, |p| {
+        new_doc::split(&Source::new(d), &a.mode, |p| {
             let number = format!("{:03}", out.len() + 1);
             let name = match p.title {
                 Some(t) => attach::safe_name(&format!("{prefix}_{number} {}", t.replace(['/', '\\'], "-"))),
@@ -387,9 +390,9 @@ fn merge(app: &Arc<App>, a: Merge) -> Result<State> {
     for ((d, f), name) in docs.iter().zip(&a.files).zip(names) {
         let source = Source::new(d);
         let pages = selection(f.pages.as_deref(), source.pages.len())?;
-        parts.push(newdoc::Part { source, name, pages });
+        parts.push(new_doc::Part { source, name, pages });
     }
-    open_new(app, "Merged.pdf", newdoc::merge(&parts, a.bookmarks)?)
+    open_new(app, "Merged.pdf", new_doc::merge(&parts, a.bookmarks)?)
 }
 
 // ---- decorations -----------------------------------------------------------

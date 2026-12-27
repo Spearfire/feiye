@@ -3,7 +3,7 @@
 //! Used wherever an export needs to know *where* and *how* something is drawn: image
 //! positions, vector paths, which fonts are really used.
 
-use crate::color::Space;
+use crate::colorspace::Space;
 use lopdf::content::{Content, Operation};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 use feiye_core::{Color, Error, Matrix, Result};

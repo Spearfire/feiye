@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react"
+import { useDeferredValue, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { Wordmark } from "@/components/mark"
+import { Wordmark } from "@/components/wordmark"
 import { ColorPicker, Check, Choice, Row, TextInput } from "@/components/parts"
 import { Button } from "@/components/ui/button"
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command"
@@ -15,33 +15,30 @@ import { defaultColors, useStore, type AskState, type DialogState, type Tab } fr
 import { findPage, pageLabel } from "@/lib/pages"
 import { checkForUpdate, installUpdate } from "@/lib/updates"
 import { goTo } from "@/viewer/api"
-import { plural } from "@/lib/utils"
+import { fileName, plural } from "@/lib/utils"
 import { close, Labelled, Modal } from "./modal"
 
 type Of<K> = Extract<DialogState | AskState, { kind: K }>
 
 export function PasswordDialog({ path, wrong, resolve }: Of<"password">) {
   const [pw, setPw] = useState("")
-  const done = resolve
   return (
-    <Modal title="Password needed" note={`${path.split(/[\\/]/).pop()} is protected.`} action="Open" disabled={!pw} onAction={() => done(pw)} onCancel={() => done(null)}>
+    <Modal title="Password needed" note={`${fileName(path)} is protected.`} action="Open" disabled={!pw} onAction={() => resolve(pw)} onCancel={() => resolve(null)}>
       <Labelled label="Password"><TextInput type="password" autoFocus aria-invalid={wrong && !pw} value={pw} onChange={(e) => setPw(e.target.value)} /></Labelled>
       {wrong && !pw && <p className="text-destructive text-xs/relaxed">That password did not work. Try again.</p>}
     </Modal>
   )
 }
 export function UnsavedDialog({ names, resolve }: Of<"unsaved">) {
-  const done = resolve
   return (
-    <Modal title={names.length > 1 ? `Save changes to ${names.length} documents?` : `Save changes to ${names[0]}?`} note="Your changes are lost if you don't save them." action="Save" onAction={() => done("save")} onCancel={() => done("cancel")}
-      extra={<Button type="button" variant="outline" className="min-w-20" onClick={() => done("discard")}>Don't save</Button>}>
+    <Modal title={names.length > 1 ? `Save changes to ${names.length} documents?` : `Save changes to ${names[0]}?`} note="Your changes are lost if you don't save them." action="Save" onAction={() => resolve("save")} onCancel={() => resolve("cancel")}
+      extra={<Button type="button" variant="outline" className="min-w-20" onClick={() => resolve("discard")}>Don't save</Button>}>
       {names.length > 1 && <ul className="grid gap-1 text-xs/relaxed">{names.map((n, i) => <li key={i} className="truncate">{n}</li>)}</ul>}
     </Modal>
   )
 }
 export function ConfirmDialog({ title, body, action, danger, resolve }: Of<"confirm">) {
-  const done = resolve
-  return <Modal title={title} note={body} action={action} danger={danger} onAction={() => done(true)} onCancel={() => done(false)} />
+  return <Modal title={title} note={body} action={action} danger={danger} onAction={() => resolve(true)} onCancel={() => resolve(false)} />
 }
 export function RedactionsDialog({ name, count, resolve }: Of<"redactions">) {
   return (
@@ -77,13 +74,14 @@ function match(value: string, search: string, keywords?: string[]) {
   return words.every((w) => starts(all, w)) ? 0.6 : 0
 }
 export function PaletteDialog() {
-  const open = actions.filter(isEnabled)
+  // The box can be typed in at once; the long list follows.
+  const open = useDeferredValue(actions, []).filter(isEnabled)
   return (
     <CommandDialog open onOpenChange={(o) => !o && close()} title="Find a command" description="Type to search every command" showCloseButton={false}>
       <Command filter={match}>
       <CommandInput placeholder="Find a command" />
       <CommandList>
-        <CommandEmpty>No command matches.</CommandEmpty>
+        {open.length > 0 && <CommandEmpty>No command matches.</CommandEmpty>}
         {[...new Set(open.map((a) => a.group))].map((g) => (
           <CommandGroup key={g} heading={g}>
             {open.filter((a) => a.group === g).map((a) => (
@@ -125,6 +123,15 @@ export function ShortcutsDialog() {
     </Modal>
   )
 }
+/** Kept when the box is left, and also when Escape closes the dialog around it. */
+function AuthorBox() {
+  const [name, setName] = useState(useStore.getState().prefs.author)
+  const last = useRef(name)
+  last.current = name.trim()
+  const keep = () => last.current !== useStore.getState().prefs.author && setPrefs({ author: last.current })
+  useEffect(() => () => void keep(), [])
+  return <TextInput aria-label="Name on comments" placeholder="No name" value={name} onChange={(e) => setName(e.target.value)} onBlur={keep} />
+}
 export function SettingsDialog() {
   const p = useStore((s) => s.prefs)
   const same = JSON.stringify(p.colors) === JSON.stringify(defaultColors)
@@ -137,7 +144,7 @@ export function SettingsDialog() {
       <Row label="Open documents in"><Choice label="Page view" value={p.mode} onChange={(mode) => setPrefs({ mode })} options={[["continuous", "Scrolling"], ["single", "Single page"], ["double-continuous", "Two pages, scrolling"], ["double", "Two pages"]]} /></Row>
       <Row label="Zoom to"><Choice label="Zoom" value={p.fit} onChange={(fit) => setPrefs({ fit })} options={[["width", "Fit width"], ["page", "Fit page"], ["none", "Actual size"]]} /></Row>
       <Row label="Units"><Choice label="Units" value={p.units} onChange={(units) => setPrefs({ units })} options={[["mm", "Millimeters"], ["in", "Inches"], ["pt", "Points"]]} /></Row>
-      <Row label="Name on comments"><TextInput aria-label="Name on comments" placeholder="No name" defaultValue={p.author} onBlur={(e) => setPrefs({ author: e.target.value.trim() })} /></Row>
+      <Row label="Name on comments"><AuthorBox /></Row>
       <Separator />
       {([["text", "Selected text"], ["frame", "Frames and handles"], ["fields", "Form fields"], ["hits", "Search results"]] as const).map(([k, label]) => (
         <Row key={k} label={label}><ColorPicker label={label} value={p.colors[k]} onChange={(c) => setPrefs({ colors: { ...p.colors, [k]: c } })} /></Row>
@@ -148,7 +155,6 @@ export function SettingsDialog() {
         <Check label="Drag page thumbnails to reorder pages" checked={p.drag_pages} onChange={(drag_pages) => setPrefs({ drag_pages })} />
         <Check label="Keep the tool selected after use" checked={p.sticky} onChange={(sticky) => setPrefs({ sticky })} />
         <Check label="Return to the page I was on" checked={p.restore} onChange={(restore) => setPrefs({ restore })} />
-        <Check label="Scroll smoothly" checked={p.smooth} onChange={(smooth) => setPrefs({ smooth })} />
         <Check label="Highlight form fields" checked={p.highlight_fields} onChange={(highlight_fields) => setPrefs({ highlight_fields })} />
         <Check label="Pick tools with single letters" checked={p.single_keys} onChange={(single_keys) => setPrefs({ single_keys })} />
         <Check label="Get updates automatically" checked={p.update_check} onChange={(update_check) => setPrefs({ update_check })} />

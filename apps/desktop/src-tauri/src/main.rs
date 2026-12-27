@@ -16,8 +16,8 @@ use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 type Engine<'a> = State<'a, Arc<App>>;
-/// Files from the command line, kept until the interface asks for them.
-struct Launch(Mutex<Vec<PathBuf>>);
+/// Files to open, kept until the interface asks for them. `None` once it listens itself.
+struct Launch(Mutex<Option<Vec<PathBuf>>>);
 /// The interface has answered the last wish to close the window.
 #[derive(Default)]
 struct Answered(AtomicBool);
@@ -49,7 +49,7 @@ async fn dispatch_bytes(app: Engine<'_>, command: String, args: Value) -> Result
 fn ready(window: WebviewWindow, files: State<'_, Launch>) -> Vec<PathBuf> {
     let _ = window.show();
     let _ = window.set_focus();
-    std::mem::take(&mut *files.0.lock())
+    files.0.lock().take().unwrap_or_default()
 }
 /// The interface is about to ask what should happen to unsaved changes.
 #[tauri::command]
@@ -101,9 +101,15 @@ fn main() {
                 let _ = w.unminimize();
                 let _ = w.set_focus();
             }
-            if !files.is_empty() {
-                let _ = app.emit("open-files", files);
+            if files.is_empty() {
+                return;
             }
+            if let Some(waiting) = app.try_state::<Launch>() {
+                if let Some(list) = &mut *waiting.0.lock() {
+                    return list.extend(files);
+                }
+            }
+            let _ = app.emit("open-files", files);
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init());
@@ -120,7 +126,7 @@ fn main() {
         })
         .setup(|app| {
             let cwd = std::env::current_dir().unwrap_or_default();
-            app.manage(Launch(Mutex::new(launch::files(std::env::args_os().skip(1), &cwd))));
+            app.manage(Launch(Mutex::new(Some(launch::files(std::env::args_os().skip(1), &cwd)))));
             let handle = app.handle().clone();
             let paths = Paths { engine: engine_path(app), data: app.path().app_config_dir()? };
             let core = App::new(paths, Box::new(move |name, payload| drop(handle.emit(name, payload))))

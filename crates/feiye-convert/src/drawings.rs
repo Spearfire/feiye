@@ -3,7 +3,7 @@
 //! Exports that cannot carry such drawings show them as pictures. Table rules, underlines and
 //! coloured boxes behind text are not drawings.
 
-use crate::docmodel::Piece;
+use crate::doc_model::Piece;
 use crate::interpret::{self, Context, Visitor};
 use feiye_core::{Matrix, PageGeometry, Point, Rect};
 use feiye_doc::structure as st;

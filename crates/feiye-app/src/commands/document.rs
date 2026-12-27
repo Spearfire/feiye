@@ -1,7 +1,7 @@
 //! Opening, saving, undo, settings and recent files.
 
 use crate::session::State;
-use crate::{write_atomic, App, Origin, Permission, RecentFile, Registry, Session, Settings};
+use crate::{write_atomic, App, Origin, RecentFile, Registry, Session, Settings};
 use serde::Deserialize;
 use feiye_core::{Error, Result};
 use feiye_doc::{structure as st, SaveStyle};
@@ -108,7 +108,7 @@ fn open(app: &Arc<App>, a: Open) -> Result<State> {
     })?;
     let origin = Origin { name: file_name(&a.path), path: Some(a.path.clone()) };
     let s = app.add_session(|id| Session::open(id, app.engine.clone(), origin, bytes, a.password.as_deref()))?;
-    remember(app, &a.path)?;
+    remember(app, &a.path);
     let state = s.state();
     // Sizes are asked for next, then boxes, comments and fields. Have them ready.
     let view = s.view();
@@ -117,14 +117,18 @@ fn open(app: &Arc<App>, a: Open) -> Result<State> {
     Ok(state)
 }
 
-fn remember(app: &App, path: &Path) -> Result<()> {
+/// Puts a file on top of the recent ones. The document itself is fine without that.
+fn remember(app: &App, path: &Path) {
     let opened = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    app.store.update_recent(|list| {
+    let kept = app.store.update_recent(|list| {
         match list.iter_mut().find(|f| f.path == path) {
             Some(f) => f.opened = opened,
             None => list.push(RecentFile { path: path.into(), name: file_name(path), page: 0, opened, pinned: false }),
         }
-    })
+    });
+    if let Err(e) = kept {
+        log::warn!("recent files: {e}");
+    }
 }
 
 fn save(app: &Arc<App>, a: Save) -> Result<State> {
@@ -152,24 +156,19 @@ fn save(app: &Arc<App>, a: Save) -> Result<State> {
         super::recovery::forget(app, a.doc);
         s.now_at(Origin { name: file_name(&target), path: Some(target.clone()) });
     }
-    remember(app, &target)?;
+    remember(app, &target);
     Ok(s.state())
 }
 
 fn revert(app: &Arc<App>, a: Doc) -> Result<State> {
     let s = app.session(a.doc)?;
-    s.with_work(Permission::Print, |w| {
-        while w.undo_label().is_some() {
-            w.undo()?;
-        }
-        Ok(())
-    })?;
+    s.revert()?;
+
     Ok(s.state())
 }
 
 fn step(app: &Arc<App>, a: Doc, redo: bool) -> Result<State> {
     let s = app.session(a.doc)?;
-    // History only holds edits that were allowed when made.
     s.history(redo)?;
     Ok(s.state())
 }

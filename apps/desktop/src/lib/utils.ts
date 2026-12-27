@@ -4,7 +4,22 @@ import { twMerge } from "tailwind-merge"
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
+/** Runs something on the next Escape, which then does nothing else. Returns a way to stop waiting. */
+export function onEscape(run: () => void) {
+  const key = (e: KeyboardEvent) => {
+    if (e.key !== "Escape") return
+    e.stopPropagation()
+    run()
+  }
+  addEventListener("keydown", key, true)
+  return () => removeEventListener("keydown", key, true)
+}
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+
+/** The last part of a path. */
+export const fileName = (path: string) => path.split(/[\\/]/).pop()!
+/** A document's name without its ending. */
+export const stem = (name: string) => name.replace(/\.pdf$/i, "")
 
 export function formatBytes(n: number) {
   if (n < 1024) return `${n} B`
@@ -17,10 +32,10 @@ export function formatBytes(n: number) {
   } while (v >= 1024 && i < units.length - 1)
   return `${v.toFixed(v < 10 ? 1 : 0)} ${units[i]}`
 }
-export function formatDate(iso?: string | null) {
+export function formatDate(iso?: string | null, time = true) {
   const d = iso ? new Date(iso) : null
   if (!d || Number.isNaN(d.getTime())) return iso ?? ""
-  return d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+  return d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: time ? "short" : undefined })
 }
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`
 

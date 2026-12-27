@@ -110,7 +110,12 @@ pub fn objects(doc: &mut Document, problems: &mut Problems) {
         Object::Reference(id) => bad_actions.contains(id),
         Object::Dictionary(d) => {
             let kind = d.get(b"S").and_then(Object::as_name).unwrap_or_default();
-            !matches!(kind, b"GoTo" | b"GoToR" | b"GoToE" | b"Thread" | b"URI" | b"SubmitForm" | b"Named")
+            let target = d.get(b"N").and_then(Object::as_name).unwrap_or_default();
+            match kind {
+                b"GoTo" | b"GoToR" | b"GoToE" | b"Thread" | b"URI" | b"SubmitForm" => false,
+                b"Named" => !matches!(target, b"NextPage" | b"PrevPage" | b"FirstPage" | b"LastPage"),
+                _ => true,
+            }
         }
         _ => false,
     };
@@ -279,13 +284,14 @@ fn annotations(doc: &mut Document, problems: &mut Problems) {
 
 /// Pages must carry their resources themselves, and so must forms.
 pub fn resources(doc: &mut Document) {
+    let mut seen = BTreeSet::new();
     for page in st::pages(doc) {
         let res = match st::inherited(doc, page, "Resources") {
             Some(o) => st::as_dict(o).cloned().unwrap_or_default(),
             None => Dictionary::new(),
         };
-        let mut open = vec![(res.clone(), 0)];
-        while let Some((outer, depth)) = open.pop() {
+        let mut open = vec![res.clone()];
+        while let Some(outer) = open.pop() {
             let forms: Vec<ObjectId> = st::dict(doc, &outer, "XObject")
                 .into_iter()
                 .flat_map(|x| x.iter())
@@ -296,14 +302,15 @@ pub fn resources(doc: &mut Document) {
                 .collect();
             for id in forms {
                 let Ok(Object::Stream(s)) = doc.get_object_mut(id) else { continue };
-                if s.dict.get(b"Subtype").and_then(Object::as_name).is_ok_and(|n| n == b"Form")
-                    && !s.dict.has(b"Resources")
-                {
-                    s.dict.set("Resources", outer.clone());
-                    if depth < 8 {
-                        open.push((outer.clone(), depth + 1));
-                    }
+                if !s.dict.get(b"Subtype").and_then(Object::as_name).is_ok_and(|n| n == b"Form") || !seen.insert(id) {
+                    continue;
                 }
+                if !s.dict.has(b"Resources") {
+                    s.dict.set("Resources", outer.clone());
+                }
+                // Forms inside this one look here first.
+                let own = doc.get_object(id).ok().and_then(st::as_dict).and_then(|d| st::dict(doc, d, "Resources")).cloned();
+                open.extend(own);
             }
         }
         if let Ok(p) = doc.get_dictionary_mut(page) {

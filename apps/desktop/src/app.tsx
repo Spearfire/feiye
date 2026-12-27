@@ -35,15 +35,38 @@ function LeaveReading() {
   )
 }
 
-export function App() {
+/** The open document with everything around it. Kept apart from the window, which need not follow every step of scrolling. */
+function Desk() {
   const tab = useTab()
+  const reading = useStore((s) => s.reading)
+  const right = useStore((s) => s.prefs.right)
+  const left = useStore((s) => s.prefs.left)
+  if (!tab) return null
+  return (
+    <>
+      {!reading && <Toolbar tab={tab} />}
+      <div className="flex min-h-0 flex-1">
+        {!reading && <LeftRail />}
+        {!reading && left && <LeftPanel tab={tab} panel={left} />}
+        <main className="relative min-w-0 flex-1">
+          {reading && <LeaveReading />}
+          {right === "pages" && !reading ? <OrganizeView tab={tab} /> : right === "compare" && !reading ? <CompareView tab={tab} /> : <Viewer />}
+        </main>
+        {!reading && right && <RightPanel tab={tab} panel={right} />}
+        {!reading && <RightRail />}
+      </div>
+      {!reading && <StatusBar tab={tab} />}
+    </>
+  )
+}
+
+export function App() {
+  const active = useStore((s) => (s.tabs.some((t) => t.id === s.active) ? s.active : null))
   const reading = useStore((s) => s.reading)
   const fullscreen = useStore((s) => s.fullscreen)
   const dark = useDark()
   // Moving between two panes must not rebuild them.
   const split = useStore((s) => !!s.split)
-  const right = useStore((s) => s.prefs.right)
-  const left = useStore((s) => s.prefs.left)
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark)
@@ -53,32 +76,21 @@ export function App() {
     const s = document.documentElement.style
     for (const [name, c] of [["--text-mark", colors.text], ["--frame", colors.frame], ["--field-tint", colors.fields], ["--hit-mark", colors.hits]]) s.setProperty(name, c)
   }, [colors])
-  useEffect(() => {
-    host.setTitle(tab ? `${tab.doc.dirty ? "• " : ""}${tab.doc.name} - Feiye` : "Feiye")
-  }, [tab?.doc.name, tab?.doc.dirty, tab])
+  const title = useStore((s) => {
+    const doc = s.tabs.find((t) => t.id === s.active)?.doc
+    return doc ? `${doc.dirty ? "• " : ""}${doc.name} - Feiye` : "Feiye"
+  })
+  useEffect(() => host.setTitle(title), [title])
 
   return (
     <TooltipProvider delayDuration={400}>
       <div className="flex h-full flex-col">
         {!fullscreen && <TitleBar />}
         {!reading && <TabBar />}
-        {!tab ? (
+        {active == null ? (
           <Welcome />
         ) : (
-          <Boundary key={split ? "split" : tab.id} onClose={() => void closeTabs([tab.id])}>
-            {!reading && <Toolbar tab={tab} />}
-            <div className="flex min-h-0 flex-1">
-              {!reading && <LeftRail />}
-              {!reading && left && <LeftPanel tab={tab} panel={left} />}
-              <main className="relative min-w-0 flex-1">
-                {reading && <LeaveReading />}
-                {right === "pages" && !reading ? <OrganizeView tab={tab} /> : right === "compare" && !reading ? <CompareView tab={tab} /> : <Viewer />}
-              </main>
-              {!reading && right && <RightPanel tab={tab} panel={right} />}
-              {!reading && <RightRail />}
-            </div>
-            {!reading && <StatusBar tab={tab} />}
-          </Boundary>
+          <Boundary key={split ? "split" : active} onClose={() => void closeTabs([active])}><Desk /></Boundary>
         )}
       </div>
       <Dialogs />

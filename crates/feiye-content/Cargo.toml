@@ -9,7 +9,6 @@ license.workspace = true
 feiye-core.workspace = true
 feiye-doc.workspace = true
 serde.workspace = true
-lopdf.workspace = true
 ttf-parser = "0.25"
 subsetter = "0.2"
 # Joined and stacked scripts (Arabic, Indic, Thai...), and right-to-left text.

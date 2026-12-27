@@ -124,7 +124,7 @@ pub trait PrintBackend: Send + Sync {
     /// Unprintable edges for this exact paper and orientation, as displayed.
     fn margins(&self, printer: &str, media: &Media, driver: Option<&[u8]>) -> Result<Margins>;
     /// Shows the driver's own dialog. `None` when the user cancelled.
-    fn properties(&self, printer: &str, window: Option<isize>, driver: Option<&[u8]>) -> Result<Option<Vec<u8>>>;
+    fn properties(&self, printer: &str, driver: Option<&[u8]>) -> Result<Option<Vec<u8>>>;
     fn print(&self, ticket: &Ticket, source: &dyn PrintSource, cancel: &AtomicBool) -> Result<()>;
 }
 

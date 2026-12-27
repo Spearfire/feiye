@@ -234,7 +234,7 @@ fn check(
     let Some(original) = original.filter(|o| crate::protect::same_dict(o, sig, &[])) else {
         return Err(Problem::Broken("The signature details were changed after signing."));
     };
-    s.certified = docmdp(&revision, original);
+    s.certified = st::certifies(&revision, original);
 
     let cert = &signed.certificate;
     let t = cert.tbs_certificate();
@@ -255,11 +255,15 @@ fn check(
     let mut at = now();
     match &signed.timestamp {
         Some(Ok(ts)) => {
-            s.time = iso(ts.time);
-            s.time_source = TimeSource::Timestamp;
             if assess(store, &ts.certificates[ts.signer], &ts.certificates, ts.time) == Trust::Trusted {
+                s.time = iso(ts.time);
+                s.time_source = TimeSource::Timestamp;
                 at = ts.time;
             } else {
+                // Anybody can run a timestamp server, so its word confirms nothing.
+                if s.time.is_empty() {
+                    s.time = iso(ts.time);
+                }
                 notes.push("The timestamp authority is not known to this computer.");
             }
         }
@@ -301,32 +305,9 @@ fn check(
     Ok(())
 }
 
-fn references<'a>(doc: &'a Document, sig: &'a Dictionary, method: &str) -> Vec<&'a Dictionary> {
-    st::array(doc, sig, "Reference")
-        .into_iter()
-        .flatten()
-        .filter_map(|o| st::as_dict(st::resolve(doc, o)))
-        .filter(|r| st::name(doc, r, "TransformMethod").as_deref() == Some(method))
-        .collect()
-}
-
-/// Certification level of one signature.
-fn docmdp(doc: &Document, sig: &Dictionary) -> Option<u8> {
-    let r = *references(doc, sig, "DocMDP").first()?;
-    let level = st::dict(doc, r, "TransformParams").and_then(|p| st::int(doc, p, "P")).unwrap_or(2);
-    // Anything unexpected gets the strictest reading.
-    Some(if (1..=3).contains(&level) { level as u8 } else { 1 })
-}
-
-/// Certification level of the whole document.
-pub fn certification(doc: &Document) -> Option<u8> {
-    let perms = st::dict(doc, doc.catalog().ok()?, "Perms")?;
-    docmdp(doc, st::dict(doc, perms, "DocMDP")?)
-}
-
 fn policy(doc: &Document, sig: &Dictionary) -> Policy {
-    let mut p = Policy { level: [certification(doc), docmdp(doc, sig)].into_iter().flatten().min(), locks: vec![] };
-    for r in references(doc, sig, "FieldMDP") {
+    let mut p = Policy { level: [st::certified_level(doc), st::certifies(doc, sig)].into_iter().flatten().min(), locks: vec![] };
+    for r in st::signature_references(doc, sig, "FieldMDP") {
         let Some(t) = st::dict(doc, r, "TransformParams") else {
             p.locks.push(Lock::All);
             continue;

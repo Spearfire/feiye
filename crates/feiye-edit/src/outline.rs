@@ -33,9 +33,11 @@ pub struct Item {
 }
 
 pub fn get(doc: &Document) -> Vec<Item> {
-    let Some(root) = doc.catalog().ok().and_then(|c| st::dict(doc, c, "Outlines")) else { return vec![] };
-    let resolver = Resolver::new(doc);
-    level(&resolver, root, &mut HashSet::new(), 0)
+    if doc.catalog().is_ok_and(|c| c.has(b"Outlines")) { read(&Resolver::new(doc)) } else { vec![] }
+}
+pub(crate) fn read(r: &Resolver) -> Vec<Item> {
+    let root = r.doc.catalog().ok().and_then(|c| st::dict(r.doc, c, "Outlines"));
+    root.map_or(vec![], |root| level(r, root, &mut HashSet::new(), 0))
 }
 
 fn level(r: &Resolver, parent: &Dictionary, seen: &mut HashSet<ObjectId>, depth: usize) -> Vec<Item> {

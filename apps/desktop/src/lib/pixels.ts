@@ -33,6 +33,14 @@ export function watchPixels() {
     listeners.forEach((f) => f())
   }, { once: true })
 }
+/** Draws a picture as the engine makes it: width, height, then four bytes for each pixel. */
+export function drawPicture(c: HTMLCanvasElement | OffscreenCanvas, picture: ArrayBuffer) {
+  const [w, h] = new Uint32Array(picture, 0, 2)
+  c.width = w
+  c.height = h
+  const g = c.getContext("2d") as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
+  g.putImageData(new ImageData(new Uint8ClampedArray(picture, 8), w, h), 0, 0)
+}
 export function useRatio() {
   const [k, setK] = useState(ratio)
   useLayoutEffect(() => {

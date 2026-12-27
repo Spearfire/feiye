@@ -11,6 +11,7 @@ import { get, styleFor, useStore, type Style, type Tab } from "@/lib/store"
 import type { ContentObject, LineEnd } from "@/lib/types"
 import { KIND } from "./comments"
 
+export const FONTS = [["sans", "Sans serif"], ["serif", "Serif"], ["mono", "Monospace"]] as const
 const TEXT = ["textbox", "callout", "typewriter", "add-text", "date"]
 const STROKE = ["ink", "line", "arrow", "square", "circle", "polygon", "polyline", "cloud", "distance", "perimeter", "area", "textbox", "callout"]
 const FILL = ["square", "circle", "polygon", "cloud", "textbox", "callout", "area", "redact"]
@@ -65,7 +66,7 @@ export function StyleEditor({ tab }: { tab: Tab }) {
       {has(TEXT) && (
         <>
           <Row label="Text color"><ColorPicker label="Text color" value={style.text_color} onChange={(text_color) => void apply({ text_color })} /></Row>
-          <Row label="Font"><Choice label="Font" value={style.font.family} onChange={(family) => void apply({ font: { ...style.font, family } })} options={[["sans", "Sans serif"], ["serif", "Serif"], ["mono", "Monospace"]]} /></Row>
+          <Row label="Font"><Choice label="Font" value={style.font.family} onChange={(family) => void apply({ font: { ...style.font, family } })} options={FONTS} /></Row>
           <Row label="Size"><NumberInput label="Font size" unit="pt" min={4} max={400} value={style.font_size} onChange={(font_size) => void apply({ font_size })} /></Row>
           <Row label="Style">
             <div className="flex w-full justify-between">
@@ -98,7 +99,7 @@ export function Opacity({ value, onChange, label = "Opacity" }: { value: number;
   return (
     <Row label={label}>
       <Slider aria-label={label} className="flex-1" min={0.05} max={1} step={0.05} value={[v]} onValueChange={([x]) => setLive(x)} onValueCommit={([x]) => (setLive(null), onChange(x))} />
-      <span className="w-9 shrink-0 text-right text-xs tabular-nums">{Math.round(v * 100)}%</span>
+      <span className="h-7 w-9 shrink-0 text-right text-xs leading-7 tabular-nums">{Math.round(v * 100)}%</span>
     </Row>
   )
 }
@@ -124,7 +125,7 @@ function ContentStyle({ tab, id }: { tab: Tab; id: string }) {
   return (
     <Section title="Text">
       <Row label="Color"><ColorPicker label="Text color" value={o.color ?? "#000000"} onChange={(color) => apply({ color })} /></Row>
-      <Row label="Font"><Choice label="Font" value={font.family} onChange={(family) => apply({ font: { ...font, family } })} options={[["sans", "Sans serif"], ["serif", "Serif"], ["mono", "Monospace"]]} /></Row>
+      <Row label="Font"><Choice label="Font" value={font.family} onChange={(family) => apply({ font: { ...font, family } })} options={FONTS} /></Row>
       <Row label="Size"><NumberInput label="Font size" unit="pt" min={1} max={400} value={o.size ?? 12} onChange={(size) => apply({ size })} /></Row>
       <Row label="Style">
         <IconButton icon={Bold} label="Bold" pressed={font.bold} onClick={() => apply({ font: { ...font, bold: !font.bold } })} />

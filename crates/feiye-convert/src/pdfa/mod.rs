@@ -9,7 +9,7 @@ mod fix;
 mod icc;
 mod xmp;
 
-use crate::pdfout;
+use crate::pdf_out;
 use lopdf::{dictionary, Document, Object, Stream};
 use feiye_core::{Error, Result};
 use feiye_doc::{structure as st, text};
@@ -25,7 +25,7 @@ pub fn convert(source: &Document, pages: &[usize], title: &str) -> Result<Vec<u8
     if st::is_signed(&d) {
         problems.insert("It is digitally signed, and converting it would break the signature.".into());
     }
-    pdfout::keep_pages(&mut d, pages)?;
+    pdf_out::keep_pages(&mut d, pages)?;
     fix::catalog(&mut d, &mut problems)?;
     // Whatever the catalog no longer points at does not have to conform.
     d.trailer.remove(b"Encrypt");
@@ -41,14 +41,14 @@ pub fn convert(source: &Document, pages: &[usize], title: &str) -> Result<Vec<u8
     }
     describe(&mut d, title)?;
     d.version = "1.7".into();
-    pdfout::save(&mut d)
+    pdf_out::save(&mut d)
 }
 
 /// Metadata, output intent and file identifier.
 fn describe(d: &mut Document, title: &str) -> Result<()> {
-    let get = |k| pdfout::info(d, k).map(|s| s.replace(char::is_control, " ")).filter(|s| !s.trim().is_empty());
+    let get = |k| pdf_out::info(d, k).map(|s| s.replace(char::is_control, " ")).filter(|s| !s.trim().is_empty());
     let date = |k| {
-        let v = pdfout::info(d, k)?;
+        let v = pdf_out::info(d, k)?;
         // Rewritten so the PDF date and the XMP date are certain to agree.
         let digits: String = v.trim_start_matches("D:").chars().take_while(char::is_ascii_digit).collect();
         (digits.len() == 14).then(|| {

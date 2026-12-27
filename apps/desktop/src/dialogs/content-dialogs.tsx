@@ -2,18 +2,18 @@ import { Plus, Trash2 } from "lucide-react"
 import { useEffect, useState } from "react"
 import { Check, Choice, ColorPicker, IconButton, NumberInput, Row, TextInput } from "@/components/parts"
 import { Button } from "@/components/ui/button"
-import { Opacity } from "@/panels/style-editor"
+import { FONTS, Opacity } from "@/panels/style-editor"
 import { attempt, change, IMAGES } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import type { Tab } from "@/lib/store"
 import type { Color, Font, Link, Rect } from "@/lib/types"
+import { fileName } from "@/lib/utils"
 import { closeIf, Labelled, Modal, usePageRange } from "./modal"
 
-const FONTS = [["sans", "Sans serif"], ["serif", "Serif"], ["mono", "Monospace"]] as const
 const POSITIONS = [["tl", "Top left"], ["tc", "Top center"], ["tr", "Top right"], ["cl", "Middle left"], ["center", "Center"], ["cr", "Middle right"], ["bl", "Bottom left"], ["bc", "Bottom center"], ["br", "Bottom right"]] as const
 type Position = (typeof POSITIONS)[number][0]
 
-export type Decor = "header_footer" | "watermark" | "background" | "bates"
+type Decor = "header_footer" | "watermark" | "background" | "bates"
 /** The settings of one decoration: for a dialog of its own, or as a step of a batch. */
 export function useDecor(what: Decor) {
   const [font, setFont] = useState<Font["family"]>("sans")
@@ -44,7 +44,7 @@ export function useDecor(what: Decor) {
   const pickImage = async () => setImage((await host.pickOpen({ title: "Choose an image", filters: IMAGES }))[0] ?? null)
   const imageRow = (
     <Row label="Image">
-      <Button type="button" variant="outline" className="flex-1 justify-start text-xs/relaxed font-normal" onClick={() => void pickImage()}><span className="truncate">{image?.split(/[\\/]/).pop() ?? "Choose an image"}</span></Button>
+      <Button type="button" variant="outline" className="flex-1 justify-start text-xs/relaxed font-normal" onClick={() => void pickImage()}><span className="truncate">{image ? fileName(image) : "Choose an image"}</span></Button>
       {image && <Button type="button" variant="outline" onClick={() => setImage(null)}>Remove</Button>}
     </Row>
   )

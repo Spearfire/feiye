@@ -152,6 +152,7 @@ export function NumberInput({ value, onChange, min, max, step = 1, unit, label, 
         disabled={disabled}
         className="tabular-nums"
         value={draft ?? String(+value.toFixed(3))}
+        onFocus={(e) => e.target.select()}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
@@ -186,7 +187,8 @@ export function ColorPicker({ value, onChange, label, none }: { value: Color | n
       <PopoverContent className="w-auto" align="end">
         <SwatchGroup label={label} value={value} onChange={onChange} colors={SWATCHES} />
         <div className="flex items-center gap-2">
-          <Input type="color" aria-label="Custom color" value={value ?? "#000000"} onChange={(e) => onChange(e.target.value)} className="flex-1 p-1" />
+          {/* React calls every step of a drag a change; the browser's own event comes once, at the end. */}
+          <Input key={value} type="color" aria-label="Custom color" defaultValue={value ?? "#000000"} ref={(el) => void (el && (el.onchange = () => onChange(el.value)))} className="flex-1 p-1" />
           {none && <Button variant="outline" onClick={() => onChange(null)}>None</Button>}
         </div>
       </PopoverContent>
@@ -200,7 +202,7 @@ export function SwatchGroup({ value, onChange, colors, label }: { value: Color |
     </ToggleGroup>
   )
 }
-export function Swatch({ color, className }: { color: Color | null; className?: string }) {
+function Swatch({ color, className }: { color: Color | null; className?: string }) {
   return (
     <span className={cn("size-4 shrink-0 rounded-sm border", className)}
       style={{ background: color ?? "linear-gradient(135deg,transparent 46%,var(--destructive) 46%,var(--destructive) 54%,transparent 54%)" }} />

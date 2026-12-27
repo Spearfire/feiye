@@ -3,9 +3,9 @@
 //! PDFs do not say where a paragraph ends, so everything here is inference:
 //! characters -> pieces (text without wide gaps) -> columns -> lines -> blocks.
 
-use crate::docmodel::{push, Align, Block, Family, Model, Page, Paragraph, Piece, Span, Style};
+use crate::doc_model::{push, Align, Block, Family, Model, Page, Paragraph, Piece, Span, Style};
 use crate::interpret::{self, Context, Visitor};
-use crate::write::{self, Header, Pixels};
+use crate::encode::{self, Header, Pixels};
 use crate::{drawings, parallel, picture};
 use crate::Progress;
 use lopdf::{Document, ObjectId, Stream};
@@ -110,6 +110,17 @@ pub fn build(
     for ((g, _, turned), mut blocks) in raw.into_iter().zip(ordered_blocks) {
         blocks.extend(turned.into_iter().map(|p| Block::Paragraph(Paragraph { rects: vec![p.rect], spans: p.spans, ..Default::default() })));
         model.pages.push(Page { width: g.width, height: g.height, blocks });
+    }
+    // Photographs that became part of a drawing are not needed on their own.
+    let mut pictures: Vec<_> = std::mem::take(&mut model.pictures).into_iter().map(Some).collect();
+    let mut moved = HashMap::new();
+    for b in model.pages.iter_mut().flat_map(|p| &mut p.blocks) {
+        let Block::Picture { index, .. } = b else { continue };
+        if let Some(p) = pictures.get_mut(*index).and_then(Option::take) {
+            moved.insert(*index, model.pictures.len());
+            model.pictures.push(p);
+        }
+        *index = moved.get(index).copied().unwrap_or(*index);
     }
     mark_headings(&mut model);
     progress(pages.len(), pages.len())?;
@@ -288,7 +299,7 @@ fn snapshot(view: &RenderDoc, page: usize, area: &Rect, height: f64) -> Result<p
     let b = view.render(page, &o)?;
     let header = Header { width: b.width, height: b.height, pixels: Pixels::Rgb, dpi: scale * 72.0 };
     let mut data = vec![];
-    write::png(&mut data, &header, Box::new(std::iter::once(Ok(write::rgba_to_rgb(b.data)))))?;
+    encode::png(&mut data, &header, Box::new(std::iter::once(Ok(encode::rgba_to_rgb(b.data)))))?;
     Ok(picture::Picture { ext: "png", width: header.width, height: header.height, data })
 }
 

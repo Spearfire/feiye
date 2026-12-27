@@ -16,6 +16,41 @@ fn widths_and_wrapping() {
 }
 
 #[test]
+fn lines_are_as_full_as_they_can_be() {
+    set_font_dirs(vec!["/usr/share/fonts".into(), "C:/Windows/Fonts".into()]);
+    let f = Font::SANS;
+    for text in ["iiiiWWWWiiiiiiWWiiWiiiiiiiiiiiiiiiWW".repeat(5), "扉页の日本語".repeat(20)] {
+        let lines = f.wrap(10.0, &text, 47.0);
+        assert_eq!(lines.concat(), text);
+        for pair in lines.windows(2) {
+            let next = pair[1].chars().next().unwrap();
+            assert!(f.width(10.0, &pair[0]) <= 47.0 && f.width(10.0, &format!("{}{next}", pair[0])) > 47.0, "{pair:?}");
+        }
+    }
+    assert_eq!(f.wrap(10.0, "WWW", 1.0), ["W", "W", "W"]);
+}
+
+#[test]
+fn font_names_find_their_family() {
+    let font = |family, bold, italic| Font { family, bold, italic };
+    for (name, want) in [
+        ("Helv", font(Family::Sans, false, false)),
+        ("HeBo", font(Family::Sans, true, false)),
+        ("HeBO", font(Family::Sans, true, true)),
+        ("TiIt", font(Family::Serif, false, true)),
+        ("TiBI", font(Family::Serif, true, true)),
+        ("CoBo", font(Family::Mono, true, false)),
+        ("CoOb", font(Family::Mono, false, true)),
+        ("Times-Roman", font(Family::Serif, false, false)),
+        ("ABCDEF+LMRoman10-Bold", font(Family::Serif, true, false)),
+        ("HelveticaNeueLTStd-Roman", font(Family::Sans, false, false)),
+        ("Avenir-Roman", font(Family::Sans, false, false)),
+    ] {
+        assert_eq!(Font::from_name(name), want, "{name}");
+    }
+}
+
+#[test]
 fn draws_unicode_on_rotated_pages_and_reopens() {
     set_font_dirs(vec!["/usr/share/fonts".into(), "C:/Windows/Fonts".into()]);
     let mut w = WorkingDoc::open(fixture("rotated.pdf"), None).unwrap();
@@ -36,8 +71,8 @@ fn draws_unicode_on_rotated_pages_and_reopens() {
     let d = again.doc().unwrap();
     assert!(d.xref_recovery.is_none());
     assert_eq!(st::pages(d).len(), 4);
-    if let Ok(p) = std::env::var("FEIYE_KEEP") {
-        std::fs::write(p, &*w.bytes()).unwrap();
+    if let Ok(dir) = std::env::var("FEIYE_KEEP") {
+        std::fs::write(std::path::Path::new(&dir).join("rotated.pdf"), &*w.bytes()).unwrap();
     }
 }
 
@@ -68,7 +103,7 @@ fn joined_and_backward_scripts() {
     })
     .unwrap();
     let out = w.export(SaveStyle::Compact).unwrap();
-    if let Ok(dir) = std::env::var("KEEP") {
+    if let Ok(dir) = std::env::var("FEIYE_KEEP") {
         std::fs::write(std::path::Path::new(&dir).join("scripts.pdf"), &out).unwrap();
     }
     assert!(WorkingDoc::open(out, None).unwrap().doc().unwrap().page_iter().next().is_some());

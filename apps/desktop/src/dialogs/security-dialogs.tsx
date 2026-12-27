@@ -12,7 +12,7 @@ import { attempt, change, PDF, refresh, setPrefs } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import type { Tab } from "@/lib/store"
 import type { DocState, Identity, Rect } from "@/lib/types"
-import { formatDate, plural } from "@/lib/utils"
+import { fileName, formatDate, plural, stem } from "@/lib/utils"
 import { addSignature, loadSignatures, trimmed, type SavedSignature } from "@/tools/signatures"
 import { close, Modal, Radios } from "./modal"
 import { useProtection, type Permissions } from "./protection"
@@ -54,7 +54,7 @@ export function TimestampDialog({ tab }: { tab: Tab }) {
   useEffect(() => void call<any>("settings.get").then((s) => setUrl(s.timestamp_url ?? ""), () => {}), [])
   return (
     <Modal title="Add a timestamp" width={480} action="Add timestamp" disabled={!/^https?:\/\/./i.test(url.trim())} onAction={async () => {
-      const path = await host.pickSave({ title: "Save timestamped document as", name: `${tab.doc.name.replace(/\.pdf$/i, "")} (timestamped).pdf`, filters: PDF })
+      const path = await host.pickSave({ title: "Save timestamped document as", name: `${stem(tab.doc.name)} (timestamped).pdf`, filters: PDF })
       if (!path) return
       const state = await attempt(() => call<DocState>("sign.timestamp", { doc: tab.id, path, url: url.trim() }))
       if (!state) return
@@ -183,8 +183,18 @@ export function SignPadDialog() {
         <TabsList className="grid w-full grid-cols-3"><TabsTrigger value="draw">Draw</TabsTrigger><TabsTrigger value="type">Type</TabsTrigger><TabsTrigger value="image">Picture</TabsTrigger></TabsList>
         <TabsContent value="draw" className="pt-3">
           <canvas ref={pad} width={1536} height={540} aria-label="Draw your signature here" className="aspect-[1536/540] w-full touch-none rounded-md border bg-white" style={{ cursor: "crosshair" }}
-            onPointerDown={(e) => (e.currentTarget.setPointerCapture(e.pointerId), setStrokes([...strokes, [at(e)]]))}
-            onPointerMove={(e) => e.buttons && strokes.length && setStrokes([...strokes.slice(0, -1), [...strokes.at(-1)!, at(e)]])} />
+            onPointerDown={(e) => {
+              if (e.button) return
+              e.currentTarget.setPointerCapture(e.pointerId)
+              const p = at(e)
+              setStrokes((all) => [...all, [p]])
+            }}
+            onPointerMove={(e) => {
+              if (!(e.buttons & 1)) return
+              const p = at(e)
+              // Several movements may come before the next frame.
+              setStrokes((all) => (all.length ? [...all.slice(0, -1), [...all.at(-1)!, p]] : all))
+            }} />
         </TabsContent>
         <TabsContent value="type" className="grid gap-3 pt-3">
           <TextInput autoFocus aria-label="Your name" placeholder={kind === "signature" ? "Your name" : "Your initials"} maxLength={40} value={text} onChange={(e) => setText(e.target.value)} />
@@ -236,7 +246,7 @@ export function SignDialog({ tab, page, rect, field, certify }: { tab: Tab; page
   const visible = !!rect || !!field
   if (making) return <NewIdentity onDone={(made) => (setMaking(false), void load(made?.id))} />
   const go = async () => {
-    const path = await host.pickSave({ title: "Save signed document as", name: `${tab.doc.name.replace(/\.pdf$/i, "")} (signed).pdf`, filters: PDF })
+    const path = await host.pickSave({ title: "Save signed document as", name: `${stem(tab.doc.name)} (signed).pdf`, filters: PDF })
     if (!path) return
     const image = pictures.find((p) => p.id === picture)?.image
     const state = await attempt(() => call<DocState>("sign.apply", {
@@ -258,13 +268,13 @@ export function SignDialog({ tab, page, rect, field, certify }: { tab: Tab; page
       )}
       {!!list?.length && (
         <>
-          <ScrollArea className="max-h-44"><RadioGroup aria-label="Certificate" value={id} onValueChange={setId} className="p-1">
+          <ScrollArea className="-mx-1 max-h-44"><RadioGroup aria-label="Certificate" value={id} onValueChange={setId} className="p-1">
             {list.map((i) => (
               <FieldLabel key={i.id}>
                 <Field orientation="horizontal" data-disabled={i.expired}>
                   <FieldContent className="gap-1">
                     <FieldTitle>{i.name}</FieldTitle>
-                    <FieldDescription>{i.expired ? "Expired" : `Issued by ${i.issuer}, valid until ${formatDate(i.expires)}`}</FieldDescription>
+                    <FieldDescription>{i.expired ? "Expired" : `Issued by ${i.issuer}, valid until ${formatDate(i.expires, false)}`}</FieldDescription>
                   </FieldContent>
                   <RadioGroupItem value={i.id} aria-label={i.name} disabled={i.expired} className="mt-0!" />
                 </Field>
@@ -313,7 +323,7 @@ function NewIdentity({ onDone }: { onDone: (i?: Identity) => void }) {
     <Modal title="Add a certificate" width={480} action={how === "file" ? "Add" : "Create"} disabled={how === "file" ? !path : !name.trim() || password.length < 8} onAction={go} onCancel={() => onDone()}>
       <Radios label="Certificate source" value={how} onChange={setHow} options={[["file", "Use a certificate file I have (.p12 or .pfx)"], ["new", "Make my own certificate"]]} />
       {how === "file" ? (
-        <Row label="File"><Button type="button" variant="outline" className="flex-1 justify-start text-xs/relaxed font-normal" onClick={async () => setPath((await host.pickOpen({ title: "Choose a certificate", filters: p12 }))[0] ?? path)}><span className="truncate">{path.split(/[\\/]/).pop() || "Choose a file"}</span></Button></Row>
+        <Row label="File"><Button type="button" variant="outline" className="flex-1 justify-start text-xs/relaxed font-normal" onClick={async () => setPath((await host.pickOpen({ title: "Choose a certificate", filters: p12 }))[0] ?? path)}><span className="truncate">{fileName(path) || "Choose a file"}</span></Button></Row>
       ) : (
         <>
           <Row label="Full name"><TextInput aria-label="Full name" value={name} onChange={(e) => setName(e.target.value)} /></Row>

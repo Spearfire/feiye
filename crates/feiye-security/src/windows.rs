@@ -4,7 +4,7 @@
 //! [`TrustStore`]; private keys stay inside Windows (or the smart card) and only sign.
 
 use crate::identity::{Identity, Signer, Source};
-use crate::keys::{KeyKind, Padding};
+use crate::keys::KeyKind;
 use crate::trust::{Trust, TrustStore};
 use feiye_core::{Error, Result};
 use std::ffi::c_void;
@@ -173,7 +173,7 @@ impl Signer for SystemIdentity {
             out = crate::asn1::ecdsa_der(&out);
         }
         // A provider that ignores the padding request must not produce a broken file.
-        match crate::keys::verify(&self.certificate, Padding::Pkcs1, kind.hash(), digest, &out) {
+        match crate::keys::verify(&self.certificate, kind.padding(), kind.hash(), digest, &out) {
             Ok(true) => Ok(out),
             _ => Err(Error::Signature("Windows returned a signature that does not match the certificate.".into())),
         }

@@ -365,7 +365,7 @@ fn draw_button(doc: &Document, c: &mut Canvas, look: &Look, area: &Rect, da: &Da
     if inner.is_empty() || 4.0 * look.inset().max(1.0) >= area.width().min(area.height()) {
         return;
     }
-    if let Some((id, bbox)) = look.icon.and_then(|id| Some((id, icon_box(doc, id)?))) {
+    if let Some((id, bbox)) = look.icon.and_then(|id| Some((id, form_bounds(doc, id)?))) {
         let k = (inner.width() / bbox.width()).min(inner.height() / bbox.height());
         let x = (inner.x0 + inner.x1 - bbox.width() * k) / 2.0 - bbox.x0 * k;
         let y = (inner.y0 + inner.y1 - bbox.height() * k) / 2.0 - bbox.y0 * k;
@@ -385,7 +385,7 @@ fn draw_button(doc: &Document, c: &mut Canvas, look: &Look, area: &Rect, da: &Da
 }
 
 /// Bounds of a form XObject as drawn.
-pub fn icon_box(doc: &Document, id: ObjectId) -> Option<Rect> {
+pub fn form_bounds(doc: &Document, id: ObjectId) -> Option<Rect> {
     let d = &doc.get_object(id).ok()?.as_stream().ok()?.dict;
     let m: Vec<f64> = st::get(doc, d, "Matrix").map(|m| st::numbers(doc, m)).unwrap_or_default();
     let m = <[f64; 6]>::try_from(m).map_or(Matrix::IDENTITY, Matrix);

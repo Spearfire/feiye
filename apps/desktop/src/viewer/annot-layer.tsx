@@ -1,10 +1,11 @@
-import { useRef, useState } from "react"
+import { memo, useRef, useState } from "react"
 import { change, setPrefs } from "@/lib/docs"
 import { boundsOf, normRect, type PageTransform } from "@/lib/geometry"
 import { patchTab, set, type Tab } from "@/lib/store"
 import type { Annot, Point, Rect } from "@/lib/types"
 import { clamp, cn } from "@/lib/utils"
 import { endEditing } from "./api"
+import { useEscape } from "./use-escape"
 import { hitShape, pts } from "./shapes"
 
 const RESIZABLE: Annot["kind"][] = ["textbox", "typewriter", "square", "circle", "stamp", "ink", "cloud", "polygon", "area", "callout"]
@@ -14,10 +15,11 @@ const TEXT: Annot["kind"][] = ["textbox", "typewriter", "callout"]
 
 type Drag = { kind: "move" | "vertex"; index: number; from: Point; to: Point } | { kind: "resize"; h: [number, number]; from: Point; to: Point }
 
-export function AnnotLayer({ tab, page, t, interactive }: { tab: Tab; page: number; t: PageTransform; interactive: boolean }) {
+export const AnnotLayer = memo(function AnnotLayer({ tab, page, t, interactive }: { tab: Tab; page: number; t: PageTransform; interactive: boolean }) {
   const svg = useRef<SVGSVGElement>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   const click = useRef({ id: "", time: 0 })
+  useEscape(!!drag, () => setDrag(null))
   const list = tab.annots?.filter((a) => a.page === page && !a.hidden && !a.reply_to) ?? []
   const chosen = list.filter((a) => tab.selected.includes(a.id))
   if (!list.length) return null
@@ -86,10 +88,11 @@ export function AnnotLayer({ tab, page, t, interactive }: { tab: Tab; page: numb
       axis(1, Math.min(...boxes.map((b) => b.top)), Math.max(...boxes.map((b) => b.top + b.height)), t.height),
     ]
   }
-  const finish = async () => {
-    const d = drag
+  const finish = async (e: React.PointerEvent) => {
+    // The last movement may not have been drawn yet.
+    const d = drag && { ...drag, to: limited(drag, at(e)) }
     setDrag(null)
-    if (!d || Math.hypot(d.to[0] - d.from[0], d.to[1] - d.from[1]) < 3) return
+    if (!d || !chosen.length || Math.hypot(d.to[0] - d.from[0], d.to[1] - d.from[1]) < 3) return
     if (d.kind === "resize") return void (await change("annot.update", { id: chosen[0].id, patch: { rect: resized(chosen[0], d) } }))
     if (d.kind === "vertex") {
       const points = chosen[0].points!.map((p, i) => (i === d.index ? t.toUser(d.to) : p))
@@ -108,7 +111,7 @@ export function AnnotLayer({ tab, page, t, interactive }: { tab: Tab; page: numb
       data-testid="annots"
       className="pointer-events-none absolute inset-0 size-full overflow-visible"
       onPointerMove={(e) => drag && setDrag({ ...drag, to: limited(drag, at(e)) })}
-      onPointerUp={() => void finish()}
+      onPointerUp={(e) => void finish(e)}
       onPointerCancel={() => setDrag(null)}
     >
       <g className={cn(interactive && "pointer-events-auto")}>
@@ -180,4 +183,4 @@ export function AnnotLayer({ tab, page, t, interactive }: { tab: Tab; page: numb
       )}
     </svg>
   )
-}
+})

@@ -40,7 +40,6 @@ pub struct FileWrite {
 }
 
 pub const ANNOT: c_int = 0x01;
-pub const LCD_TEXT: c_int = 0x02;
 pub const GRAYSCALE: c_int = 0x08;
 pub const REVERSE_BYTE_ORDER: c_int = 0x10;
 pub const PRINTING: c_int = 0x800;

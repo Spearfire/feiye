@@ -194,7 +194,7 @@ pub fn format_actions(f: &Format) -> (Object, Object) {
         }
         Format::Percent { decimals, separator } => pair("AFPercent", "", format!("{decimals}, {separator}")),
         Format::Date { pattern } => pair("AFDate", "Ex", quote(pattern)),
-        // Acrobat has no AFTime_KeystrokeEx for custom patterns; the four standard ones have an index.
+        // The four standard patterns have an index, which every reader knows.
         Format::Time { pattern } => match TIMES.iter().position(|t| t == pattern) {
             Some(i) => pair("AFTime", "", i.to_string()),
             None => pair("AFTime", "Ex", quote(pattern)),

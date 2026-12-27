@@ -5,12 +5,12 @@ pub(crate) use decode::pack;
 pub mod jpeg;
 
 use crate::parallel::{self, ordered};
-use crate::pdfout;
+use crate::pdf_out;
 use decode::Embedded;
 use lopdf::{dictionary, Dictionary, Document, Object, Stream};
 use serde::Deserialize;
 use feiye_core::{Error, Matrix, Rect, Result};
-use feiye_doc::{structure as st, text};
+use feiye_doc::structure as st;
 use std::path::PathBuf;
 
 const A4: (f64, f64) = (595.28, 841.89);
@@ -77,21 +77,7 @@ pub fn from_images(paths: &[PathBuf], o: &ImagePages) -> Result<Vec<u8>> {
         },
     )?;
     let title = (paths.len() == 1).then(|| crate::files::stem(&paths[0]));
-    finish(&mut d, tree, kids, title.as_deref())
-}
-
-fn finish(d: &mut Document, tree: lopdf::ObjectId, kids: Vec<Object>, title: Option<&str>) -> Result<Vec<u8>> {
-    d.objects.insert(tree, dictionary! { "Type" => "Pages", "Count" => kids.len() as i64, "Kids" => kids }.into());
-    let root = d.add_object(dictionary! { "Type" => "Catalog", "Pages" => tree });
-    d.trailer.set("Root", root);
-    let mut info = dictionary! {
-    "Producer" => text::string("Feiye"), "CreationDate" => text::string(&text::now()) };
-    if let Some(t) = title {
-        info.set("Title", text::string(t));
-    }
-    let info = d.add_object(info);
-    d.trailer.set("Info", info);
-    pdfout::save(d)
+    pdf_out::finish(&mut d, tree, kids, title.as_deref())
 }
 
 fn image_page(d: &mut Document, tree: lopdf::ObjectId, f: Embedded, o: &ImagePages) -> lopdf::ObjectId {

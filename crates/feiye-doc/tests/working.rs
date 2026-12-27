@@ -152,3 +152,15 @@ fn signatures_are_noticed_wherever_they_are_stored() {
         assert!(st::is_signed(&d), "inline: {inline}");
     }
 }
+
+#[test]
+fn a_tree_that_leads_back_to_itself_ends() {
+    let mut d = Document::new();
+    let kid = d.new_object_id();
+    let names = vec![Object::string_literal("a"), 1.into()];
+    d.objects.insert(kid, dictionary! { "Names" => names, "Kids" => vec![kid.into(), kid.into()] }.into());
+    let root = dictionary! { "Kids" => vec![kid.into(), kid.into()] };
+    let mut found = 0;
+    st::walk_tree(&d, &root, "Names", &mut |_, _| found += 1);
+    assert_eq!(found, 1);
+}

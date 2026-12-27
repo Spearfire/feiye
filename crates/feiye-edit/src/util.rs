@@ -3,6 +3,8 @@ use feiye_core::{Error, Result};
 use feiye_doc::{structure as st, Tx};
 use std::collections::HashSet;
 
+pub use feiye_content::page::{content_streams, stream_data};
+
 const MAX_DEPTH: u32 = 64;
 
 /// Turns the optional `pages` argument into valid, unique indexes in the given order.
@@ -115,29 +117,6 @@ pub fn merge_resources(doc: &Document, res: &mut Dictionary, extra: &Dictionary)
             merged.set(k.clone(), v.clone());
         }
         res.set(category.clone(), merged);
-    }
-}
-
-/// Stream references of a page's `/Contents`.
-pub fn content_streams(doc: &Document, page: ObjectId) -> Vec<ObjectId> {
-    let refs = |a: &[Object]| a.iter().filter_map(|o| o.as_reference().ok()).collect();
-    match doc.get_dictionary(page).ok().and_then(|p| p.get(b"Contents").ok()) {
-        Some(Object::Array(a)) => refs(a),
-        Some(Object::Reference(id)) => match doc.get_object(*id) {
-            Ok(Object::Array(a)) => refs(a),
-            Ok(Object::Stream(_)) => vec![*id],
-            _ => vec![],
-        },
-        _ => vec![],
-    }
-}
-
-/// Decoded stream data. Undecodable streams read as empty, as viewers do.
-pub fn stream_data(doc: &Document, id: ObjectId) -> Vec<u8> {
-    const MAX: usize = 512 << 20;
-    match doc.get_object(id) {
-        Ok(Object::Stream(s)) => s.get_plain_content_with_limit(MAX).unwrap_or_default(),
-        _ => vec![],
     }
 }
 
