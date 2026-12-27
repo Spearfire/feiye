@@ -1,9 +1,16 @@
-# Push a tag such as v0.2.0 to build the installer and draft a release.
+# Publishes the version in apps/desktop/package.json. Start it on GitHub: Actions > Release > Run workflow.
+#
+# There is only ever one release, the universal installer. The version that it and the app's own updates
+# fetch lies beside it and is replaced each time.
 name: Release
 on:
-  push: { tags: ["v*"] }
+  workflow_dispatch:
+    inputs:
+      notes: { description: What is new (shown in the app), required: false }
+concurrency: { group: release }
 jobs:
   windows:
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     permissions:
       contents: write
@@ -17,30 +24,23 @@ jobs:
       - run: node scripts/fetch-pdfium.mjs win-x64
       - run: npm ci
         working-directory: apps/desktop
-      - name: Check that the tag matches the app version
-        shell: bash
-        run: test "v$(node -p "require('./apps/desktop/package.json').version")" = "$GITHUB_REF_NAME"
-      - name: Build and upload
-        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
+      - run: npm run build
+        working-directory: apps/desktop
+      - run: cargo test --locked --workspace
+      - name: Build and sign the app
+        run: npm run tauri build
+        working-directory: apps/desktop
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          projectPath: apps/desktop
-          tagName: ${{ github.ref_name }}
-          releaseName: Feiye ${{ github.ref_name }}
-          releaseBody: See the commits for what changed.
-          releaseDraft: true
-      - name: Check that the update file is signed, and add the installer that never gets old
-        shell: bash
+      - name: Build the universal installer
+        run: cargo build --locked --release -p feiye-setup --target x86_64-pc-windows-msvc
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # It has to start on a computer that has nothing installed yet.
           RUSTFLAGS: -C target-feature=+crt-static
-        run: |
-          key=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').plugins.updater.pubkey")
-          if [ -z "$key" ]; then echo "::warning::Updates are not set up. Run scripts/setup-updates.mjs."; exit 0; fi
-          ls target/release/bundle/nsis/*.sig
-          cargo build --release -p feiye-setup --target x86_64-pc-windows-msvc
-          gh release upload "$GITHUB_REF_NAME" target/x86_64-pc-windows-msvc/release/feiye_setup_x64.exe
+      - name: Publish
+        shell: bash
+        run: bash scripts/publish.sh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NOTES: ${{ inputs.notes }}

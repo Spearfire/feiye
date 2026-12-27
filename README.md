@@ -59,21 +59,15 @@ From then on `npm run tauri build` signs what it makes, so it needs the key as w
 ## Publish a version
 
 1. Change `version` in `apps/desktop/package.json` and commit.
-2. Tag it and push the tag:
+2. Push it, wait for the tests on GitHub to pass, then open **Actions > Release** there and press **Run workflow**.
 
-```powershell
-git tag v0.5.1
-git push origin v0.5.1
-```
-
-GitHub builds the installer and drafts a release. Publish the draft, and installed copies fetch it quietly, offer it, and restart as the new version with the same documents open.
-
-Every release also holds `feiye_setup_x64.exe`, a small installer that fetches whatever version is newest, checks its signature and starts it. Hand out that one: it never needs replacing, and this link always works:
+There is only ever one release, the universal installer. `feiye_setup_x64.exe` fetches whatever version is newest, checks its signature and starts it, so it never needs replacing and this link always works:
 
 ```
 https://github.com/Spearfire/feiye/releases/latest/download/feiye_setup_x64.exe
 ```
 
+The other files beside it are the newest version itself. Installed copies fetch it quietly, offer it, and restart as the new version with the same documents open.
 The installer is not signed with a Windows code signing certificate, so SmartScreen warns people the first time. Buying a certificate is the only cure.
 
 ## How it is put together
