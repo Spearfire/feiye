@@ -1,4 +1,4 @@
-/** The one dialog frame: title row, scrolling body, button row. Every dialog in the app uses it. */
+/** The one dialog frame: title row, scrolling body, button row. Every dialog in the app uses it. Its height is whole and its width even, so that two halves are whole as well. */
 import { useEffect, useId, useRef, useState } from "react"
 import { TextInput } from "@/components/parts"
 import { Button } from "@/components/ui/button"
@@ -63,7 +63,7 @@ export function Modal({ title, note, width = 440, children, action, onAction, di
       }} onCloseAutoFocus={() => {
         // Whatever opened it may be gone. The keyboard then belongs to the document.
         setTimeout(() => document.activeElement === document.body && viewer()?.focus())
-      }} className="flex max-h-[calc(100vh-2*var(--bar)-1rem)] flex-col sm:max-w-none" style={{ width: `min(${width}px, calc(100vw - 2rem))` }}
+      }} className="flex max-h-[calc(100vh-2*var(--bar)-1rem)] flex-col sm:max-w-none" style={{ width: `round(down, min(${width}px, calc(100vw - 2rem)), calc(2 * var(--dot)))`, height: "calc-size(auto, round(up, size, var(--dot)))" }}
         {...(!note && { "aria-describedby": undefined })}>
         <form className="contents" onSubmit={(e) => (e.preventDefault(), e.stopPropagation(), void run())}>
           <DialogHeader>

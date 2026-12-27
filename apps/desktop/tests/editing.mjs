@@ -453,7 +453,7 @@ try {
     await page.mouse.click(b.x + 2, b.y + 30)
     await page.keyboard.press("Shift+ArrowRight")
     await page.keyboard.press("Control+z")
-    await page.waitForTimeout(700)
+    await settled()
     assert.deepEqual((await square()).rect, was.rect)
     await page.keyboard.press("Escape")
   })

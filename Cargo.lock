@@ -1335,7 +1335,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-annot"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -1351,7 +1351,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-app"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "feiye-annot",
  "feiye-content",
@@ -1374,7 +1374,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-content"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "feiye-core",
  "feiye-doc",
@@ -1387,7 +1387,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-convert"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "fax",
  "feiye-content",
@@ -1407,7 +1407,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-core"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "serde",
  "thiserror 2.0.24",
@@ -1415,7 +1415,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-desktop"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "feiye-app",
  "feiye-core",
@@ -1431,7 +1431,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-devserver"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "feiye-app",
  "serde_json",
@@ -1440,7 +1440,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-doc"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "feiye-core",
  "lopdf",
@@ -1449,7 +1449,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-edit"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "chrono",
  "feiye-content",
@@ -1465,7 +1465,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-forms"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "feiye-content",
  "feiye-core",
@@ -1479,7 +1479,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-platform"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "feiye-core",
  "serde",
@@ -1488,7 +1488,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-print"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "feiye-content",
  "feiye-core",
@@ -1502,7 +1502,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-redact"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "feiye-content",
  "feiye-core",
@@ -1515,7 +1515,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-render"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "feiye-content",
  "feiye-core",
@@ -1528,7 +1528,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-security"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "base64 0.22.1",
  "cbc",
@@ -1557,7 +1557,7 @@ dependencies = [
 
 [[package]]
 name = "feiye-setup"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "base64 0.22.1",
  "minisign-verify",

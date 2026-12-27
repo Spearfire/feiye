@@ -93,7 +93,7 @@ export function OrganizeView({ tab }: { tab: Tab }) {
       <header className="@container bg-background shrink-0 border-b" data-header>
         <div className="centre-line h-[calc(var(--bar)-var(--hair))] px-2 [--mid:188px] @max-[440px]:h-auto @max-[440px]:grid-cols-[1fr_auto]! @max-[440px]:py-1 @max-[440px]:gap-y-1" data-center-of="">
         <span className="text-muted-foreground min-w-0 truncate px-2 text-xs/relaxed">{none ? plural(n, "page") : `${picked.length.toLocaleString()} of ${n.toLocaleString()} selected`}</span>
-        <div className="flex justify-center gap-1 @max-[440px]:order-last @max-[440px]:col-span-2" data-center>
+        <div className="flex justify-center gap-1 @max-[440px]:order-last @max-[440px]:col-span-2 @max-[440px]:ml-[round(down,calc((100%-var(--mid))/2),var(--dot))] @max-[440px]:justify-self-start" data-center>
           <IconButton icon={RotateCcw} label="Rotate left" disabled={none} onClick={() => void rotatePages(-90, picked)} />
           <IconButton icon={RotateCw} label="Rotate right" disabled={none} onClick={() => void rotatePages(90, picked)} />
           <IconButton icon={CopyPlus} label="Duplicate" disabled={none} onClick={() => void duplicatePages(picked)} />

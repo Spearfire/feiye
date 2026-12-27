@@ -10,11 +10,31 @@ import { fileURLToPath } from "node:url"
 const { chromium } = createRequire(import.meta.url)("playwright")
 const root = fileURLToPath(new URL("../../..", import.meta.url))
 
-export async function start(files, port = process.env.PORT ?? "4397") {
+/** A fresh engine with a folder of its own. */
+export function serve(files, port) {
   const tmp = mkdtempSync(join(tmpdir(), "feiye-ui-"))
   for (const f of files) copyFileSync(join(root, `tests/fixtures/${f}.pdf`), join(tmp, `${f}.pdf`))
   const exe = process.env.DEVSERVER ?? join(root, "target/debug/feiye-devserver")
   const server = spawn(exe, ["apps/desktop/dist", port], { cwd: root, env: { ...process.env, FEIYE_DATA: join(tmp, "data") }, stdio: "ignore" })
+  return {
+    url: `http://127.0.0.1:${port}`,
+    at: (f) => join(tmp, f),
+    async stop() {
+      server.kill()
+      // Windows lets go of its files a moment later.
+      rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    },
+  }
+}
+/** Opens the interface, which may be asked for before the engine is up. */
+async function visit(page, url) {
+  for (let i = 0; ; i++) {
+    try { return await page.goto(url) } catch (e) { if (i > 40) throw e; await new Promise((r) => setTimeout(r, 100)) }
+  }
+}
+
+export async function start(files, port = process.env.PORT ?? "4397") {
+  const { url, at, stop } = serve(files, port)
   const browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   page.setDefaultTimeout(5000)
@@ -22,22 +42,31 @@ export async function start(files, port = process.env.PORT ?? "4397") {
   page.on("pageerror", (e) => problems.push(e.message))
   page.on("console", (m) => m.type() === "error" && !m.text().includes("Failed to load resource") && problems.push(m.text().slice(0, 400)))
   page.on("response", async (r) => r.status() >= 400 && problems.push(`${r.url().split("/").pop()}: ${await r.text().catch(() => "")}`))
-  for (let i = 0; ; i++) {
-    try { await page.goto(`http://127.0.0.1:${port}`); break } catch (e) { if (i > 40) throw e; await new Promise((r) => setTimeout(r, 100)) }
-  }
+  await visit(page, url)
   await page.locator("h1").waitFor()
+
+  // The engine may take its time on a busy machine: quiet is when nothing was asked of it for a while.
+  const asking = new Set()
+  let last = 0
+  page.on("request", (r) => r.url().includes("/cmd/") && (asking.add(r), (last = Date.now())))
+  for (const over of ["requestfinished", "requestfailed"]) page.on(over, (r) => asking.delete(r) && (last = Date.now()))
+  const settled = async () => {
+    const start = Date.now()
+    // One that is never answered must not hold up everything.
+    while (Date.now() - start < 350 || ((asking.size || Date.now() - last < 150) && Date.now() - start < 8000)) await page.waitForTimeout(50)
+    await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
+  }
 
   let failed = 0
   const shot = (name) => process.env.SHOTS && page.screenshot({ path: join(process.env.SHOTS, `${name}.png`) })
   return {
-    page, shot, problems, browser, url: `http://127.0.0.1:${port}`,
-    at: (f) => join(tmp, f),
+    page, shot, problems, browser, url, at,
     call: (name, args) => page.evaluate(async ([n, a]) => (await fetch(`/cmd/${n}`, { method: "POST", body: JSON.stringify(a) })).json(), [name, args]),
     state: () => page.evaluate(() => { const s = feiye.get(); const t = s.tabs.find((t) => t.id === s.active); return { ...t, active: s.active, split: s.split, tabs: s.tabs.length, dialog: s.dialog?.kind, ask: s.ask?.kind, tool: s.tool, prefs: s.prefs } }),
     async open(f) {
-      await page.evaluate((p) => feiye.open(p), join(tmp, f))
+      await page.evaluate((p) => feiye.open(p), at(f))
       await page.locator("main canvas").first().waitFor()
-      await page.waitForTimeout(350)
+      await settled()
     },
     async mouse(points) {
       await page.mouse.move(...points[0])
@@ -50,9 +79,9 @@ export async function start(files, port = process.env.PORT ?? "4397") {
       await page.locator("[cmdk-input]").fill(words)
       await page.locator("[cmdk-item]").first().waitFor()
       await page.keyboard.press("Enter")
-      await page.waitForTimeout(200)
+      await settled()
     },
-    settled: () => page.waitForTimeout(350),
+    settled,
     async test(name, run) {
       if (process.env.ONLY && !name.includes(process.env.ONLY)) return
       problems.length = 0
@@ -69,8 +98,7 @@ export async function start(files, port = process.env.PORT ?? "4397") {
     },
     async finish() {
       await browser.close()
-      server.kill()
-      rmSync(tmp, { recursive: true, force: true })
+      await stop()
       console.log(failed ? `\n${failed} failed` : "\nall passed")
       process.exit(failed ? 1 : 0)
     },
@@ -92,7 +120,7 @@ export async function scaledPage(url, scale) {
   }
   await size([1440, 900])
   page.setDefaultTimeout(15000)
-  await page.goto(url)
+  await visit(page, url)
   await page.locator("h1").waitFor()
   return { page, size, close: () => browser.close() }
 }

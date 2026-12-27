@@ -234,6 +234,15 @@
   }
 }
 
+/* Messages stand on whole pixels too; their own style centres them by halves and has lines of 19.5px. */
+body [data-sonner-toaster][data-x-position="center"] {
+  left: round(down, calc(50% - var(--width) / 2), var(--dot));
+  transform: none;
+}
+body [data-sonner-toast][data-styled="true"] :is([data-title], [data-description]) {
+  line-height: 20px;
+}
+
 /* Dialogs dim the document, not the window's own frame: it can always be moved, minimized and closed. */
 body:has([data-bar="title"]) :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"]) {
   clip-path: inset(var(--bar) 0 0 0);

@@ -107,7 +107,7 @@ export function BatchDialog({ bates }: { bates?: boolean }) {
                 ))}
               </ItemGroup>
             )}
-            <div className="grid auto-cols-fr grid-flow-col gap-2">
+            <div className="grid w-[round(down,100%,calc(2*var(--dot)))] auto-cols-fr grid-flow-col gap-2">
               <Button type="button" variant="outline" onClick={() => void add()}><Plus />Add files</Button>
               {others.length > 0 && <Button type="button" variant="outline" onClick={() => setFiles([...files, ...others.map(fromTab)])}><Plus />Add open documents</Button>}
             </div>

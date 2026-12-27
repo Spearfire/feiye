@@ -2,12 +2,19 @@
 // button, every bar on one line, everything central on the centre line, at many window sizes and
 // Windows display scales. `VERBOSE=1` lists each finding.
 import assert from "node:assert/strict"
-import { scaledPage, start } from "./harness.mjs"
+import { availableParallelism } from "node:os"
+import { scaledPage, serve, start } from "./harness.mjs"
 
 const only = process.env.SCALES?.split(",").map(Number)
 const SCALES = only ?? [1, 1.25, 1.5, 1.75, 2]
-/** Widths and heights in CSS pixels, odd ones and the smallest window included. */
-const SIZES = [[940, 600], [1093, 615], [1280, 860], [1367, 768], [1440, 900], [1921, 1081], [2560, 1440]]
+/** The screens people have, in physical pixels. A maximized window is as large as one of them, divided by the scale. */
+const SCREENS = [[1366, 768], [1600, 900], [1920, 1080], [1920, 1200], [2560, 1440], [3440, 1440], [3840, 2160]]
+/** In CSS pixels: the smallest window, and two with odd sides. */
+const WINDOWS = [[940, 600], [1093, 615], [1441, 901]]
+const sizesAt = (scale) => {
+  const all = [...WINDOWS, ...SCREENS.map((s) => s.map((v) => Math.round(v / scale))).filter(([w, h]) => w >= 940 && h >= 600)]
+  return [...new Map(all.map((s) => [`${s}`, s])).values()]
+}
 
 /** Runs in the page. Everything is compared in physical pixels. */
 function measure() {
@@ -45,8 +52,12 @@ function measure() {
   for (const bar of all("[data-bar], [data-panel] > header, section[aria-label] > header, [data-header]", root)) {
     const r = rect(bar), s = getComputedStyle(bar)
     const mid = (r.t + parseFloat(s.borderTopWidth) * k + r.b - parseFloat(s.borderBottomWidth) * k) / 2
-    for (const e of all("button, input, [data-slot=separator], h2, [data-line]", bar)) {
-      const off = Math.abs(rect(e).cy - mid)
+    // In a narrow window some have a second row on purpose. Then each row has a line of its own.
+    const grid = bar.querySelector(".centre-line"), rows = grid ? getComputedStyle(grid).gridTemplateRows.split(" ").length : 1
+    const kids = all("button, input, [data-slot=separator], h2, [data-line]", bar)
+    for (const e of kids) {
+      const line = rows > 1 ? rect(kids.find((o) => rect(o).t < rect(e).cy && rect(o).b > rect(e).cy)).cy : mid
+      const off = Math.abs(rect(e).cy - line)
       if (off > EPS) say("line", e, off)
     }
   }
@@ -88,11 +99,33 @@ function measure() {
       }
     }
   } else {
-    const r = rect(root), off = Math.max(Math.abs(r.cx - innerWidth * k / 2), root.querySelector("[cmdk-root]") ? 0 : Math.abs(r.cy - innerHeight * k / 2))
+    // `innerWidth` is rounded; the page itself is not.
+    const w = rect(document.documentElement)
+    const r = rect(root), off = Math.max(Math.abs(r.cx - w.cx), root.querySelector("[cmdk-root]") ? 0 : Math.abs(r.cy - w.cy))
     if (off > 0.5 + EPS) say("centre", root, off)
+    const edges = Math.max(frac(r.l), frac(r.r), frac(r.t), frac(r.b))
+    if (edges > EPS) say("grid", root, edges)
     // Its title and its close button are on one line.
     const [title, x] = [root.querySelector("[data-slot=dialog-title]"), root.querySelector("[data-slot=dialog-close]")]
     if (title && x && Math.abs(rect(title).cy - rect(x).cy) > EPS) say("line", x, Math.abs(rect(title).cy - rect(x).cy))
+    // All of it is in the window, under the title bar, and nothing in it is wider than it is.
+    const top = rect(document.querySelector("[data-bar=title]")).b
+    const out = Math.max(top - r.t, r.b - w.b, -r.l, r.r - w.r)
+    if (out > EPS) say("cut off", root, out)
+    for (const e of all("[data-slot=scroll-area-viewport]", root)) if (e.scrollWidth > e.clientWidth) say("cut off", e, e.scrollWidth - e.clientWidth)
+    // The buttons that answer it are of one size.
+    const answers = all("[data-slot=dialog-footer] > div:last-child > button", root).map(rect)
+    for (const b of answers) if (Math.abs(b.w - answers[0].w) > EPS || Math.abs(b.h - answers[0].h) > EPS) say("mirror", root, Math.abs(b.w - answers[0].w))
+  }
+  // A message is central, on the grid and in the window, its picture beside the middle of its words.
+  const message = document.querySelector("[data-sonner-toast][data-front=true][data-mounted=true]")
+  if (message) {
+    const r = rect(message), off = Math.max(frac(r.l), frac(r.r), frac(r.t), frac(r.b))
+    if (off > EPS) say("grid", message, off)
+    centre(message, document.documentElement)
+    if (r.b > innerHeight * k || r.l < 0 || r.t < 0) say("cut off", message, 1)
+    const [icon, words] = [message.querySelector("[data-icon] svg"), message.querySelector("[data-content]")]
+    if (icon && words && Math.abs(rect(icon).cy - rect(words).cy) > 0.5 + EPS) say("line", message, Math.abs(rect(icon).cy - rect(words).cy))
   }
   // 8. Words centred in a control are central, whatever stands beside them.
   for (const e of all("[data-centred]", root)) {
@@ -104,23 +137,25 @@ function measure() {
   return found
 }
 
-const t = await start(["report", "form", "rotated"])
-const { url, at } = t
+const t = await start(["report"])
 let total = 0
 const tally = new Map()
 const inks = []
 const caught = []
+/** Measures once the window has been drawn anew and nothing is growing into place any more. All in one go, as there are thousands. */
+const still = `(async () => {
+  const frame = () => new Promise(requestAnimationFrame)
+  await frame()
+  do await frame()
+  while (document.getAnimations().some((a) => a.playState === "running" && a.effect.getTiming().iterations !== Infinity))
+  return (${measure})()
+})()`
 const look = async (page, state) => {
-  await page.waitForTimeout(100)
-  // A dialog that is still growing into place is not where it will be.
-  const still = () => page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect.getTiming().iterations === Infinity))
-  await still()
-  let now = await page.evaluate(measure)
+  let now = await page.evaluate(still)
   if (now.length) {
     // On a busy machine the window may still be settling. Whatever is really wrong is still wrong a moment later.
     await page.waitForTimeout(500)
-    await still()
-    now = await page.evaluate(measure)
+    now = await page.evaluate(still)
   }
   for (const f of now) {
     total++
@@ -147,24 +182,39 @@ const ASKS = [
 ]
 const RIGHT = ["comment", "sign", "edit", "form", "redact", "measure", "protect", "export", "pages", "compare"]
 const LEFT = ["pages", "outline", "search", "comments", "attachments", "layers", "signatures"]
-await Promise.all(SCALES.map(async (scale) => {
+// Each part at each scale is a browser and an engine of its own, as many at once as the machine can carry.
+const PARTS = { window: measureWindow, panels: measurePanels, questions: measureQuestions, dialogs: (o) => measureDialogs(o, 0), others: (o) => measureDialogs(o, 1) }
+const queue = SCALES.flatMap((scale) => Object.values(PARTS).map((part) => [scale, part])).map((job, i) => [...job, Number(process.env.PORT ?? 4397) + 1 + i])
+await Promise.all(Array.from({ length: Math.max(1, Math.min(queue.length, availableParallelism() >> 1)) }, async () => {
+  while (queue.length) await measureAt(...queue.shift())
+}))
+async function measureAt(scale, part, port) {
+  const { url, at, stop } = serve(["report", "form"], port)
   const { page, size, close } = await scaledPage(url, scale)
-  let certificates = []
-  await page.route("**/cmd/sign.identities", (r) => r.fulfill({ json: certificates }))
+  // Blurring a whole 4K window takes a second without a graphics card, and moves nothing.
+  await page.addStyleTag({ content: "* { backdrop-filter: none !important }" })
+  const sizes = sizesAt(scale)
+  const everySize = async (state) => { for (const s of sizes) { await size(s); await look(page, `${state} ${s} @${scale}`) } await size([1440, 900]) }
   const set = (s) => page.evaluate((s) => feiye.set(s), s)
   const prefs = (p) => page.evaluate((p) => feiye.set((s) => ({ prefs: { ...s.prefs, ...p } })), p)
   const view = (v) => page.evaluate((v) => feiye.view(v), v)
-  for (const s of SIZES) { await size(s); await look(page, `welcome ${s} @${scale}`) }
+  if (part === measureWindow) for (const s of sizes) { await size(s); await look(page, `welcome ${s} @${scale}`) }
+  await size([1440, 900])
   await page.evaluate((f) => feiye.open(f), at("form.pdf"))
   await page.evaluate((f) => feiye.open(f), at("report.pdf"))
   await page.locator("main canvas").first().waitFor()
   await page.waitForTimeout(400)
+  await part({ page, scale, sizes, size, everySize, set, prefs, view })
+  await close()
+  await stop()
+}
+async function measureWindow({ page, scale, sizes, size, set, prefs, view }) {
   const doc = await page.evaluate(() => feiye.get().active)
   await set({ active: null })
-  for (const s of SIZES) { await size(s); await look(page, `recent files ${s} @${scale}`) }
+  for (const s of sizes) { await size(s); await look(page, `recent files ${s} @${scale}`) }
   await set({ active: doc })
   await page.locator("main canvas").first().waitFor()
-  for (const s of SIZES) {
+  for (const s of sizes) {
     await size(s)
     for (const [left, right] of [[null, null], ["pages", null], ["pages", "comment"]]) {
       await prefs({ left, right })
@@ -177,8 +227,6 @@ await Promise.all(SCALES.map(async (scale) => {
     await look(page, `${mode} ${zoom} @${scale}`)
   }
   await view({ mode: "continuous", fit: "width" })
-  for (const left of LEFT) { await prefs({ left, right: "comment" }); await page.waitForTimeout(150); await look(page, `left ${left} @${scale}`) }
-  for (const right of RIGHT) { await prefs({ left: "pages", right }); await page.waitForTimeout(150); await look(page, `right ${right} @${scale}`) }
   // Two versions side by side.
   await prefs({ left: null, right: "compare" })
   await page.getByRole("button", { name: "Compare", exact: true }).click()
@@ -194,25 +242,17 @@ await Promise.all(SCALES.map(async (scale) => {
     await look(page, `split ${s} @${scale}`)
     await set({ split: null })
   }
-  for (const ask of ASKS) {
-    await page.evaluate((ask) => feiye.set({ ask: { ...ask, resolve: () => {} } }), ask)
-    await page.getByRole("dialog").waitFor()
-    await page.waitForTimeout(150)
-    await look(page, `question ${ask.kind} @${scale}`)
-    await set({ ask: null })
-    await page.getByRole("dialog").waitFor({ state: "detached" })
+  // A short message and one with a picture for trouble.
+  for (const s of sizes) {
+    await size(s)
+    for (const say of [() => feiye.checkForUpdate(true), () => feiye.open("missing.pdf")]) {
+      await page.evaluate(say)
+      await page.locator("[data-sonner-toast][data-front=true][data-mounted=true]").waitFor()
+      await page.waitForTimeout(450) // It slides in.
+      await look(page, `message ${s} @${scale}`)
+    }
   }
-  for (const d of DIALOGS) {
-    const { certificates: own = [], ...plain } = d
-    certificates = own
-    const { kind } = d
-    await page.evaluate((d) => feiye.dialog(d), plain)
-    await page.getByRole("dialog").waitFor()
-    await page.waitForTimeout(kind === "print" ? 700 : 200)
-    await look(page, `dialog ${kind} @${scale}`)
-    await set({ dialog: null })
-    await page.getByRole("dialog").waitFor({ state: "detached" })
-  }
+  await size([1440, 900])
   // The numbers in the middle of the toolbar: their ink, not just their boxes.
   await page.mouse.move(5, 5)
   for (const n of [0, 1, 3, 5]) for (const zoom of [0.71, 1, 1.45]) {
@@ -223,8 +263,39 @@ await Promise.all(SCALES.map(async (scale) => {
   // The measuring itself has to notice half a pixel.
   await page.addStyleTag({ content: "[data-rail=left] button:first-child { position: relative; top: 0.5px }" })
   caught.push((await page.evaluate(measure)).some((f) => f.what === "left rail › Page thumbnails"))
-  await close()
-}))
+}
+async function measurePanels({ page, everySize, prefs, view }) {
+  await view({ mode: "continuous", fit: "width" })
+  for (const left of LEFT) { await prefs({ left, right: "comment" }); await page.waitForTimeout(150); await everySize(`left ${left}`) }
+  for (const right of RIGHT) { await prefs({ left: "pages", right }); await page.waitForTimeout(150); await everySize(`right ${right}`) }
+}
+async function measureQuestions({ page, everySize, set }) {
+  for (const ask of ASKS) {
+    await page.evaluate((ask) => feiye.set({ ask: { ...ask, resolve: () => {} } }), ask)
+    await page.getByRole("dialog").waitFor()
+    await page.waitForTimeout(150)
+    await everySize(`question ${ask.kind}`)
+    await set({ ask: null })
+    await page.getByRole("dialog").waitFor({ state: "detached" })
+  }
+}
+async function measureDialogs({ page, everySize, set }, half) {
+  let certificates = []
+  await page.route("**/cmd/sign.identities", (r) => r.fulfill({ json: certificates }))
+  for (const d of DIALOGS.filter((_, i) => i % 2 === half)) {
+    const { certificates: own = [], ...plain } = d
+    certificates = own
+    const { kind } = d
+    await page.evaluate((d) => feiye.dialog(d), plain)
+    await page.getByRole("dialog").waitFor()
+    await page.waitForTimeout(200)
+    // The printer says what it can do.
+    if (kind === "print") await page.getByRole("combobox", { name: "Paper" }).filter({ hasText: /\S/ }).waitFor()
+    await everySize(`dialog ${kind}`)
+    await set({ dialog: null })
+    await page.getByRole("dialog").waitFor({ state: "detached" })
+  }
+}
 /** Where the ink of a control's text lies, from the picture itself. */
 async function ink(page, name, k) {
   const el = page.getByLabel(name, { exact: true }).first()

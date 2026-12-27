@@ -73,6 +73,7 @@ try {
   await test("right-click, Add a note here, then typing", async () => {
     const p = await first()
     await menu(p.x + 400, p.y + 90, "Add a note here")
+    await page.waitForFunction(() => document.activeElement?.matches("textarea[data-interactive]"))
     await page.keyboard.type("remember", { delay: 20 })
     await page.mouse.click(p.x + 600, p.y + 30)
     await settled()
@@ -366,8 +367,10 @@ try {
     assert.deepEqual(await wrong(), [], "dialog and list")
     await page.keyboard.press("Escape")
     await page.keyboard.press("Escape")
+    await page.getByRole("dialog").waitFor({ state: "detached" })
     // The hand tool opens over the page and closes while it holds it.
     await page.evaluate(() => feiye.set({ tool: "hand" }))
+    await settled()
     const p = await first()
     const cursor = () => page.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x, y)).cursor, [p.x + 20, p.y + 40])
     await page.mouse.move(p.x + 20, p.y + 40)

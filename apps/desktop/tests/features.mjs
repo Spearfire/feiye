@@ -150,7 +150,7 @@ try {
     assert.ok((await state()).doc.dirty, "nothing was saved")
     await page.keyboard.press("Control+s")
     await page.getByRole("button", { name: "Apply and save" }).click()
-    await page.waitForTimeout(700)
+    await settled()
     const s = await state()
     assert.equal(s.doc.dirty, false)
     assert.equal(s.annots.filter((a) => a.kind === "redact").length, 0)
