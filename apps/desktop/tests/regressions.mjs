@@ -221,6 +221,16 @@ try {
     } else assert.fail("the export was over before it could be stopped")
     t.problems.length = 0
   })
+  await test("a command typed in haste still runs", async () => {
+    for (let i = 0; i < 10; i++) {
+      await page.keyboard.press("Control+k")
+      await page.locator("[cmdk-input]").fill("about feiye")
+      await page.keyboard.press("Enter")
+      await page.getByText("Free software under").waitFor()
+      await page.keyboard.press("Escape")
+      await page.getByRole("dialog").waitFor({ state: "detached" })
+    }
+  })
   await test("messages are in sight under the rules of the finished app", async () => {
     const { csp, dangerousDisableAssetCspModification: kept = [] } = JSON.parse(readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8")).app.security
     // Tauri adds a nonce unless told not to, and a nonce switches 'unsafe-inline' off.
@@ -277,7 +287,11 @@ try {
       last = performance.now()
       if (url.endsWith("page.render")) asked.push(JSON.parse(r.request().postData()))
       if (/render|geometry/.test(url)) await new Promise((ok) => setTimeout(ok, 250))
-      await r.continue()
+      if (!url.endsWith("page.geometry")) return r.continue()
+      // Until the page knows its new shape, zoom steps drawn ahead of time still have the old one.
+      const response = await r.fetch()
+      asked.length = 0
+      await r.fulfill({ response })
     })
     const watch = () => page.evaluate(() => {
       window.worst = 1

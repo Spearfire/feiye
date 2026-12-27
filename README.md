@@ -117,7 +117,7 @@ npm run test:regressions
 npm run test:workflows
 ```
 
-They need a browser once: `npx playwright install chromium`. `test:workflows` checks the files Feiye writes with other programs: `qpdf`, Poppler, OpenSSL and `file` have to be installed.
+They need a browser once: `npx playwright install chromium`. `test:workflows` checks the files Feiye writes with other programs: `qpdf`, Poppler, OpenSSL and `file` have to be installed. On Linux, `test:align` and `test:ui` need Tesseract.
 
 ## License
 

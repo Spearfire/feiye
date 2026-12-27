@@ -316,8 +316,9 @@ try {
       await page.keyboard.press("End")
       await page.keyboard.type(word)
       await page.keyboard.press(key)
-      await settled()
+      for (let i = 0; i < 50 && !(await contents()).endsWith(word); i++) await page.waitForTimeout(100)
       assert.ok((await contents()).endsWith(word), `${key}: ${await contents()}`)
+      await settled()
     }
     assert.equal((await state()).doc.dirty, false)
     if (!(await note.count())) await mark.click()

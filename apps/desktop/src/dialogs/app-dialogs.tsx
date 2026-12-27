@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { Wordmark } from "@/components/wordmark"
 import { ColorPicker, Check, Choice, Row, TextInput } from "@/components/parts"
@@ -74,14 +74,14 @@ function match(value: string, search: string, keywords?: string[]) {
   return words.every((w) => starts(all, w)) ? 0.6 : 0
 }
 export function PaletteDialog() {
-  // The box can be typed in at once; the long list follows.
-  const open = useDeferredValue(actions, []).filter(isEnabled)
+  // The list comes with the box: Enter right after typing has to find it.
+  const open = actions.filter(isEnabled)
   return (
     <CommandDialog open onOpenChange={(o) => !o && close()} title="Find a command" description="Type to search every command" showCloseButton={false}>
       <Command filter={match}>
       <CommandInput placeholder="Find a command" />
       <CommandList>
-        {open.length > 0 && <CommandEmpty>No command matches.</CommandEmpty>}
+        <CommandEmpty>No command matches.</CommandEmpty>
         {[...new Set(open.map((a) => a.group))].map((g) => (
           <CommandGroup key={g} heading={g}>
             {open.filter((a) => a.group === g).map((a) => (

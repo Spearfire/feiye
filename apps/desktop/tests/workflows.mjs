@@ -183,7 +183,9 @@ try {
     authority.close()
     check(at("stamped.pdf"))
     const [s] = await run("sign.list", { doc })
-    assert.equal(s.time_source, "timestamp")
+    // Nobody vouches for this authority, so its time confirms nothing. The engine tests cover a trusted one.
+    assert.equal(s.time_source, "claimed")
+    assert.match(s.message, /timestamp authority is not known/)
     assert.equal(s.signer, "Test Timestamp Authority")
     assert.ok(s.covers_whole_file)
     assert.notEqual(s.status, "invalid")
