@@ -3,6 +3,7 @@
 ```
 apps/desktop      Tauri 2 shell + React/shadcn UI      (the only place that knows about windows and webviews)
 apps/devserver    Same commands over localhost HTTP    (development and UI tests)
+apps/setup        Small installer, fetches the newest version (shares only the updater settings)
         |
 crates/feiye-app        sessions, settings, command table (docs/COMMANDS.md)
         |
@@ -28,7 +29,7 @@ Rules
 4. Anything visible is drawn with `feiye_content::Canvas`, so Unicode fallback and resources work everywhere.
 5. Command handlers in `feiye-app/src/commands/*.rs` are thin: parse, check `Permission`, call the crate, return.
 6. Error messages are written for the person using the app.
-7. No network access except: updater (shell), RFC 3161 timestamps and links the user clicks. No telemetry.
+7. No network access except: updater (shell), the installer in `apps/setup`, RFC 3161 timestamps and links the user clicks. No telemetry.
 
 Tests: `cargo test`. Fixtures come from `scripts/make-fixtures.py`.
 

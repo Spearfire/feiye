@@ -9,7 +9,10 @@ export interface FileFilter {
 export interface Update {
   version: string
   notes: string
-  install(onProgress: (fraction: number | null) => void): Promise<void>
+  /** Fetches it once, however often it is asked for. */
+  download(onProgress: (fraction: number | null) => void): Promise<void>
+  /** Closes the app, which comes back as the new version. */
+  install(): Promise<void>
 }
 export interface Host {
   kind: "app" | "browser"
@@ -54,6 +57,7 @@ async function tauriHost(): Promise<Host> {
     import("@tauri-apps/api/app"),
   ])
   const win = getCurrentWindow()
+  let found: Update | null = null
   return {
     kind: "app",
     call: (command, args) => invoke<any>("dispatch", { command, args: args ?? {} }).catch((e) => Promise.reject(asError(e))),
@@ -102,22 +106,40 @@ async function tauriHost(): Promise<Host> {
       ])
       const u = await check()
       if (!u) return null
-      return {
+      if (found?.version === u.version) {
+        void u.close()
+        return found
+      }
+      let fetched: Promise<void> | undefined
+      let report: (fraction: number | null) => void
+      const fetchIt = () => {
+        let total = 0
+        let done = 0
+        return u.download((e) => {
+          if (e.event === "Started") total = e.data.contentLength ?? 0
+          if (e.event === "Progress") {
+            done += e.data.chunkLength
+            report(total ? done / total : null)
+          }
+        })
+      }
+      found = {
         version: u.version,
         notes: u.body ?? "",
-        async install(onProgress) {
-          let total = 0
-          let done = 0
-          await u.downloadAndInstall((e) => {
-            if (e.event === "Started") total = e.data.contentLength ?? 0
-            if (e.event === "Progress") {
-              done += e.data.chunkLength
-              onProgress(total ? done / total : null)
-            }
-          })
+        download(onProgress) {
+          report = onProgress
+          return (fetched ??= fetchIt().catch((e) => {
+            fetched = undefined
+            throw e
+          }))
+        },
+        async install() {
+          await u.install()
+          // On Windows the installer has closed the app by now and starts it again.
           await relaunch()
         },
       }
+      return found
     },
     version: () => app.getVersion(),
   }

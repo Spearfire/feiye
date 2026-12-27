@@ -9,10 +9,11 @@ import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { runAction, actions, isEnabled } from "@/lib/actions"
-import { attempt, checkForUpdate, closeTabs, setPrefs } from "@/lib/docs"
+import { attempt, setPrefs } from "@/lib/docs"
 import { call, host } from "@/lib/host"
-import { defaultColors, get, useStore, type AskState, type DialogState, type Tab } from "@/lib/store"
+import { defaultColors, useStore, type AskState, type DialogState, type Tab } from "@/lib/store"
 import { findPage, pageLabel } from "@/lib/pages"
+import { checkForUpdate, installUpdate } from "@/lib/updates"
 import { goTo } from "@/viewer/api"
 import { plural } from "@/lib/utils"
 import { close, Labelled, Modal } from "./modal"
@@ -150,7 +151,7 @@ export function SettingsDialog() {
         <Check label="Scroll smoothly" checked={p.smooth} onChange={(smooth) => setPrefs({ smooth })} />
         <Check label="Highlight form fields" checked={p.highlight_fields} onChange={(highlight_fields) => setPrefs({ highlight_fields })} />
         <Check label="Pick tools with single letters" checked={p.single_keys} onChange={(single_keys) => setPrefs({ single_keys })} />
-        <Check label="Look for updates when the app starts" checked={p.update_check} onChange={(update_check) => setPrefs({ update_check })} />
+        <Check label="Get updates automatically" checked={p.update_check} onChange={(update_check) => setPrefs({ update_check })} />
       </div>
       <Separator />
       <div className="flex items-center justify-between gap-4 text-xs/relaxed">
@@ -168,23 +169,19 @@ export function AboutDialog() {
       <div className="grid justify-items-center gap-3 pb-2 text-center">
         <Wordmark className="mt-2 h-8 w-32" />
         <div><div lang="zh-Hans" className="text-sm">扉页</div><div className="text-muted-foreground text-xs/relaxed">Version {version}</div></div>
-        <p className="text-muted-foreground max-w-72 text-xs/relaxed text-pretty">Your documents stay on this computer. There are no accounts and nothing is tracked. The app goes online only to look for updates, and when a signature needs a timestamp.</p>
+        <p className="text-muted-foreground max-w-72 text-xs/relaxed text-pretty">Your documents stay on this computer. There are no accounts and nothing is tracked. The app goes online only to get updates, and when a signature needs a timestamp.</p>
         <Button type="button" variant="outline" className="w-words" onClick={() => (close(), void checkForUpdate(true))}>Check for updates</Button>
         <p className="text-muted-foreground max-w-80 text-xs text-pretty">Copyright © 2026 Feiye contributors. Free software under the GNU GPL v3, with no warranty. Pages are drawn by PDFium. Interface built with shadcn/ui.</p>
       </div>
     </Modal>
   )
 }
-export function UpdateDialog({ version, notes, install }: Of<"update">) {
+export function UpdateDialog({ update }: Of<"update">) {
   const [progress, setProgress] = useState<number | null | undefined>(undefined)
-  const dialog = useStore((s) => s.dialog)
   const go = async () => {
-    // The installer closes the app, so documents are settled first.
-    if (!(await closeTabs(get().tabs.map((t) => t.id)))) return
-    useStore.setState({ dialog })
     setProgress(null)
     try {
-      await install(setProgress)
+      if (!(await installUpdate(update, setProgress))) setProgress(undefined)
     } catch {
       setProgress(undefined)
       close()
@@ -192,8 +189,8 @@ export function UpdateDialog({ version, notes, install }: Of<"update">) {
     }
   }
   return (
-    <Modal title={`Version ${version} is ready`} note="The app closes, updates and opens again. You will be asked about unsaved changes first." action={progress === undefined ? "Update now" : "Updating"} cancel="Later" onAction={go}>
-      {notes && <ScrollArea className="max-h-60"><div className="text-muted-foreground text-xs/relaxed whitespace-pre-wrap select-text">{notes}</div></ScrollArea>}
+    <Modal title={`Version ${update.version} is ready`} note="The app restarts and opens your documents again. You will be asked about unsaved changes first." action={progress === undefined ? "Update now" : "Updating"} cancel="Later" onAction={go}>
+      {update.notes && <ScrollArea className="max-h-60"><div className="text-muted-foreground text-xs/relaxed whitespace-pre-wrap select-text">{update.notes}</div></ScrollArea>}
       {progress !== undefined && <Progress value={(progress ?? 0) * 100} aria-label="Download progress" />}
     </Modal>
   )

@@ -131,13 +131,14 @@ const look = async (page, state) => {
     tally.set(key, old)
   }
 }
-const nothing = () => {}
+/** Shown instead of those on this machine, which may have any number. */
+const CERTIFICATES = [false, true].map((expired) => ({ id: `${expired}`, name: "Ada Example", issuer: "Example", email: null, expires: "2030-01-01T00:00:00Z", source: "file", expired }))
 const DIALOGS = [
   ...["settings", "about", "goto", "properties", "protect", "export", "merge", "batch", "access", "optimize", "insert", "extract", "crop", "print", "shortcuts", "zoom",
     "palette", "sanitize", "timestamp", "ocr", "resize", "replace", "labels", "sign", "sign-pad"].map((kind) => ({ kind })),
-  { kind: "batch", bates: true }, { kind: "export", protect: true }, { kind: "export", format: "png" }, { kind: "extract", split: true }, { kind: "sign", certify: true }, { kind: "calibrate", length: 100 },
+  { kind: "batch", bates: true }, { kind: "export", protect: true }, { kind: "export", format: "png" }, { kind: "extract", split: true }, { kind: "sign", certificates: CERTIFICATES }, { kind: "sign", certify: true, certificates: CERTIFICATES }, { kind: "calibrate", length: 100 },
   ...["header_footer", "watermark", "background", "bates"].map((what) => ({ kind: "decor", what })), { kind: "link", page: 0, rect: [10, 10, 90, 30] },
-  { kind: "update", version: "9.9.9", notes: "Fixes.\n".repeat(30), install: nothing },
+  { kind: "update", update: { version: "9.9.9", notes: "Fixes.\n".repeat(30) } },
 ]
 /** Questions the app asks by itself. */
 const ASKS = [
@@ -148,6 +149,8 @@ const RIGHT = ["comment", "sign", "edit", "form", "redact", "measure", "protect"
 const LEFT = ["pages", "outline", "search", "comments", "attachments", "layers", "signatures"]
 await Promise.all(SCALES.map(async (scale) => {
   const { page, size, close } = await scaledPage(url, scale)
+  let certificates = []
+  await page.route("**/cmd/sign.identities", (r) => r.fulfill({ json: certificates }))
   const set = (s) => page.evaluate((s) => feiye.set(s), s)
   const prefs = (p) => page.evaluate((p) => feiye.set((s) => ({ prefs: { ...s.prefs, ...p } })), p)
   const view = (v) => page.evaluate((v) => feiye.view(v), v)
@@ -200,7 +203,8 @@ await Promise.all(SCALES.map(async (scale) => {
     await page.getByRole("dialog").waitFor({ state: "detached" })
   }
   for (const d of DIALOGS) {
-    const { install: _, ...plain } = d
+    const { certificates: own = [], ...plain } = d
+    certificates = own
     const { kind } = d
     await page.evaluate((d) => feiye.dialog(d), plain)
     await page.getByRole("dialog").waitFor()

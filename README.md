@@ -4,7 +4,7 @@
 
 A fast PDF viewer and editor for Windows, written in Rust. It covers what most people use Adobe Acrobat for, without accounts, AI features, tracking or background services.
 
-Your documents never leave your computer. The app goes online only to look for updates, which you can turn off, and to fetch a timestamp when you ask for one while signing.
+Your documents never leave your computer. The app goes online only to get updates, which you can turn off, and to fetch a timestamp when you ask for one while signing.
 
 ## What it does
 
@@ -54,6 +54,8 @@ The script creates your signing key outside this folder and tells you which two 
 
 The repository, or at least its releases, must be public for updates to reach people.
 
+From then on `npm run tauri build` signs what it makes, so it needs the key as well: set `TAURI_SIGNING_PRIVATE_KEY` to the path of the file, and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if it has a password.
+
 ## Publish a version
 
 1. Change `version` in `apps/desktop/package.json` and commit.
@@ -64,7 +66,13 @@ git tag v0.5.1
 git push origin v0.5.1
 ```
 
-GitHub builds the installer and drafts a release. Publish the draft, and installed copies offer the update.
+GitHub builds the installer and drafts a release. Publish the draft, and installed copies fetch it quietly, offer it, and restart as the new version with the same documents open.
+
+Every release also holds `feiye_setup_x64.exe`, a small installer that fetches whatever version is newest, checks its signature and starts it. Hand out that one: it never needs replacing, and this link always works:
+
+```
+https://github.com/Spearfire/feiye/releases/latest/download/feiye_setup_x64.exe
+```
 
 The installer is not signed with a Windows code signing certificate, so SmartScreen warns people the first time. Buying a certificate is the only cure.
 
@@ -90,6 +98,7 @@ crates/
 apps/
   desktop         the interface (React, shadcn/ui) and its Tauri window
   devserver       the same engine behind a browser tab, for development and tests
+  setup           the small installer that fetches the newest version
 ```
 
 More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/COMMANDS.md](docs/COMMANDS.md) and [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md). The notes on which Acrobat features were kept or skipped, and why, are in [docs/research](docs/research).

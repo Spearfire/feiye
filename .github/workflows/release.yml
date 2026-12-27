@@ -8,11 +8,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 22, cache: npm, cache-dependency-path: apps/desktop/package-lock.json }
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with: { toolchain: stable }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: node scripts/fetch-pdfium.mjs win-x64
       - run: npm ci
         working-directory: apps/desktop
@@ -20,7 +21,7 @@ jobs:
         shell: bash
         run: test "v$(node -p "require('./apps/desktop/package.json').version")" = "$GITHUB_REF_NAME"
       - name: Build and upload
-        uses: tauri-apps/tauri-action@v1
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -31,9 +32,15 @@ jobs:
           releaseName: Feiye ${{ github.ref_name }}
           releaseBody: See the commits for what changed.
           releaseDraft: true
-      - name: Check that the update file is signed
+      - name: Check that the update file is signed, and add the installer that never gets old
         shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # It has to start on a computer that has nothing installed yet.
+          RUSTFLAGS: -C target-feature=+crt-static
         run: |
           key=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').plugins.updater.pubkey")
           if [ -z "$key" ]; then echo "::warning::Updates are not set up. Run scripts/setup-updates.mjs."; exit 0; fi
           ls target/release/bundle/nsis/*.sig
+          cargo build --release -p feiye-setup --target x86_64-pc-windows-msvc
+          gh release upload "$GITHUB_REF_NAME" target/x86_64-pc-windows-msvc/release/feiye_setup_x64.exe

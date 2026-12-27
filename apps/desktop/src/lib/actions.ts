@@ -5,12 +5,13 @@
 import { selectAllPages } from "@/tools/page-selection"
 import { copySelection, endEditing, goTo, selectAll, travel, turnPage, viewer, zoomStep, zoomTo } from "@/viewer/api"
 import { canCopyItems, canPasteItems, copyItems, duplicateItems, nudgeItems, pasteItems } from "./clipboard"
-import { adopt, attempt, change, checkForUpdate, closeTabs, confirm, openFiles, save, setPrefs, settle, undo } from "./docs"
+import { adopt, attempt, change, closeTabs, confirm, openFiles, save, setPrefs, settle, undo } from "./docs"
 import { call, host } from "./host"
 import { addBookmark, deletePages, duplicatePages, rotatePages } from "./pages"
 import { startSearch, stepHit } from "./search"
 import { activeTab, get, patchTab, patchView, set, splitWith, swapPanes, type DialogState, type LeftPanel, type PageMode, type RightPanel, type Tool } from "./store"
 import type { DocState } from "./types"
+import { checkForUpdate } from "./updates"
 
 export interface Action {
   id: string

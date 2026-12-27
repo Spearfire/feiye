@@ -1555,6 +1555,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "feiye-setup"
+version = "0.5.1"
+dependencies = [
+ "base64 0.22.1",
+ "minisign-verify",
+ "serde_json",
+ "tauri-winres",
+ "thiserror 2.0.24",
+ "ureq",
+ "windows",
+]
+
+[[package]]
 name = "ff"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5430,6 +5443,7 @@ dependencies = [
  "percent-encoding",
  "rustls",
  "rustls-pki-types",
+ "rustls-platform-verifier",
  "ureq-proto",
  "utf8-zero",
  "webpki-roots",

@@ -1,7 +1,7 @@
 // What people have run into, step by step as they described it.
 // Build first: `npm run build` here and `cargo build -p feiye-devserver` at the root.
 import assert from "node:assert/strict"
-import { copyFileSync, mkdirSync, readdirSync } from "node:fs"
+import { copyFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs"
 import { start } from "./harness.mjs"
 
 const t = await start(["report", "form", "rotated", "damaged"])
@@ -221,6 +221,33 @@ try {
     } else assert.fail("the export was over before it could be stopped")
     t.problems.length = 0
   })
+  await test("messages are in sight under the rules of the finished app", async () => {
+    const { csp, dangerousDisableAssetCspModification: kept = [] } = JSON.parse(readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8")).app.security
+    // Tauri adds a nonce unless told not to, and a nonce switches 'unsafe-inline' off.
+    const rules = csp.replace("connect-src", "connect-src 'self'").replace("style-src", kept === true || kept.includes("style-src") ? "style-src" : "style-src 'nonce-1'")
+    const other = await t.browser.newPage({ viewport: { width: 1280, height: 860 } })
+    try {
+      const blocked = []
+      other.on("console", (m) => m.text().includes("Content Security Policy") && blocked.push(m.text()))
+      await other.route(`${t.url}/`, async (r) => {
+        const answer = await r.fetch()
+        await r.fulfill({ response: answer, headers: { ...answer.headers(), "content-security-policy": rules } })
+      })
+      await other.goto(`${t.url}/`)
+      await other.locator("h1").waitFor()
+      await other.keyboard.press("Control+k")
+      await other.locator("[cmdk-input]").fill("check for updates")
+      await other.keyboard.press("Enter")
+      const message = other.locator("[data-sonner-toast]")
+      await message.waitFor({ state: "attached" })
+      await other.waitForTimeout(600)
+      const b = await message.boundingBox()
+      assert.ok(b.y >= 0 && b.y + b.height <= 860 && b.width < 600, `the message is at ${JSON.stringify(b)}`)
+      assert.deepEqual(blocked, [])
+    } finally {
+      await other.close()
+    }
+  })
   await test("an answer that never comes stops nothing else", async () => {
     await open("form.pdf")
     await page.route("**/cmd/annot.add", async (r) => void (await r.fetch()))
@@ -236,6 +263,68 @@ try {
     await settled()
     assert.equal(await dirty(), false)
     await page.unroute("**/cmd/annot.add")
+  })
+  await test("an update stays inside the app", async () => {
+    await page.reload()
+    await page.waitForFunction(() => window.feiye)
+    await open("report.pdf")
+    await open("form.pdf")
+    await page.keyboard.press("r")
+    await box()
+    const paths = () => page.evaluate(() => feiye.get().tabs.map((t) => t.doc.path))
+    const both = await paths()
+    // Stands in for GitHub. Installing would close the app; here it says what it found and fails.
+    await page.evaluate(() => {
+      const log = (window.steps = [])
+      const update = {
+        version: "9.9.9", notes: "Fixes.",
+        download: async () => void log.push(`download, ${feiye.get().tabs.length} open`),
+        install: async () => {
+          log.push(`install, ${feiye.get().tabs.length} open`)
+          window.kept = (await feiye.call("settings.get")).reopen
+          throw new Error("no")
+        },
+      }
+      feiye.host.checkUpdate = async () => update
+      return feiye.checkForUpdate(false)
+    })
+    // Offered when it has arrived, without taking over the window.
+    assert.equal((await state()).dialog, undefined)
+    assert.deepEqual(await page.evaluate(() => steps), ["download, 2 open"])
+    await page.getByText("Version 9.9.9 is ready").waitFor()
+    await page.waitForTimeout(500)
+    await shot("update")
+    await page.getByRole("button", { name: "Update", exact: true }).click()
+    const dialog = titled("Version 9.9.9 is ready")
+    await dialog.getByRole("button", { name: "Update now" }).click()
+    await titled(/unsaved|save/i).getByRole("button", { name: "Cancel" }).click()
+    await settled()
+    // Changing one's mind keeps everything open.
+    assert.deepEqual(await paths(), both)
+    assert.deepEqual(await page.evaluate(() => steps.filter((s) => s.startsWith("install"))), [])
+    await dialog.getByRole("button", { name: "Update now" }).click()
+    await titled(/unsaved|save/i).getByRole("button", { name: /^Save/ }).click()
+    // It could not be installed, so all is as it was.
+    await page.getByText("The update could not be installed").waitFor()
+    assert.equal(await page.evaluate(() => steps.at(-1)), "install, 0 open")
+    assert.deepEqual(await page.evaluate(() => kept), { version: "9.9.9", paths: both, active: both[1] })
+    assert.deepEqual(await paths(), both)
+    assert.equal(await page.evaluate(() => feiye.call("settings.get").then((s) => s.reopen)), undefined)
+  })
+  await test("the new version opens what the old one had open", async () => {
+    await page.reload()
+    await page.waitForFunction(() => window.feiye)
+    const [report, form, rotated] = ["report", "form", "rotated"].map((f) => at(`${f}.pdf`))
+    const start = (version) => page.evaluate(async ([version, paths, asked]) => {
+      await feiye.call("settings.set", { reopen: { version, paths, active: paths[0] } })
+      await feiye.openAgain(asked)
+      const s = feiye.get()
+      return [s.tabs.map((t) => t.doc.path), s.tabs.find((t) => t.id === s.active).doc.path]
+    }, [version, [report, form], [rotated]])
+    // The version that runs is the new one: the file it was once started with stays closed.
+    assert.deepEqual(await start("dev"), [[report, form], report])
+    // Still the old one: somebody started it to see that file.
+    assert.deepEqual(await start("9.9.9"), [[report, form, rotated], rotated])
   })
 } finally {
   await t.finish()

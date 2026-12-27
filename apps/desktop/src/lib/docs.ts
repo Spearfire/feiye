@@ -315,14 +315,3 @@ export function watchJobs() {
     set((s) => ({ jobs: s.jobs.map((j) => (j.id === p.id ? { ...j, ...p } : j)) })),
   )
 }
-
-/** Looks for a new version. Quiet unless the user asked. */
-export async function checkForUpdate(manual: boolean) {
-  try {
-    const u = await host.checkUpdate()
-    if (u) set({ dialog: { kind: "update", version: u.version, notes: u.notes, install: (cb) => u.install(cb) } })
-    else if (manual) toast.success("You have the latest version.")
-  } catch (e) {
-    if (manual) toast.error(e instanceof CommandError ? e.message : "Could not check for updates. Check your connection and try again.")
-  }
-}

@@ -267,7 +267,7 @@ Latest `tauri-plugin-updater` seen: 2.14.1 [S].
 | `bundle.createUpdaterArtifacts` | `true` / `"v1Compatible"` | `true`. Without it no `.sig` is made |
 | `plugins.updater.pubkey` | Key **content**, not a path | From `tauri signer generate` |
 | `plugins.updater.endpoints` | URL array; HTTPS enforced in production; moves to the next only on a non-2xx status | `https://github.com/<owner>/<repo>/releases/latest/download/latest.json` |
-| `plugins.updater.windows.installMode` | `passive` (default) / `basicUi` / `quiet` | `passive` |
+| `plugins.updater.windows.installMode` | `passive` (default) / `basicUi` / `quiet` | `quiet`: no installer window, and we install per user |
 | `plugins.updater.windows.installerArgs` | Array, default empty | Unset |
 | `plugins.updater.requireSignedVersion` | Default false | **`true` from the first release** (§4.4) |
 | `plugins.updater.allowDowngrades` | Default false | Leave off |

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/*", "apps/devserver", "apps/desktop/src-tauri"]
+members = ["crates/*", "apps/devserver", "apps/desktop/src-tauri", "apps/setup"]
 # Everything except the window, so plain `cargo test` needs no web view.
 default-members = ["crates/*", "apps/devserver"]
 

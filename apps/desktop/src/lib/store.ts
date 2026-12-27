@@ -1,5 +1,6 @@
 import { create } from "zustand"
 import { roughGeometry } from "./geometry"
+import type { Update } from "./host"
 import type {
   Align, Annot, AnnotKind, Color, DocState, Field, Font, Geometry, LineEnd, Point, RecentFile, SearchHit,
 } from "./types"
@@ -184,7 +185,7 @@ export type DialogState =
   | { kind: "calibrate"; length: number }
   | { kind: "access" }
   | { kind: "field"; id: string }
-  | { kind: "update"; version: string; notes: string; install: (cb: (f: number | null) => void) => Promise<void> }
+  | { kind: "update"; update: Update }
 
 /** Questions the app waits on. They appear above any dialog, one after the other. */
 export type AskState =
