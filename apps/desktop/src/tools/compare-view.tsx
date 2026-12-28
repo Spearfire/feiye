@@ -11,10 +11,6 @@ import { goToDifference, TINT, useCompare, type ComparePage, type Difference, ty
 const PAD = 24
 const HEADER = 52
 
-/**
- * The older version left, the newer one right, page by page, with the differences marked.
- * It answers to the toolbar and the keyboard like the ordinary view of a document.
- */
 export function CompareView({ tab, pair: { result, a, b } }: { tab: Tab; pair: NonNullable<ReturnType<typeof useComparison>> }) {
   const box = useRef<HTMLDivElement>(null)
   const only = useCompare((s) => s.only)
@@ -32,12 +28,10 @@ export function CompareView({ tab, pair: { result, a, b } }: { tab: Tab; pair: N
   const which = tab === a ? "a" : "b"
 
   const pairs = useCallback(() => [...box.current!.querySelectorAll<HTMLElement>("[data-pair]")], [])
-  /** Shows a place on the page of a pair, or the top of it. */
   const show = useCallback((pair: number, y = 0) => {
     const el = box.current!.querySelector<HTMLElement>(`[data-pair="${pair}"]`)
     if (el) box.current!.scrollTo({ top: el.offsetTop + y - HEADER - (y ? size.height / 3 : 0) })
   }, [size.height])
-  /** What was in the middle stays there when the size changes. */
   const middle = useRef<{ pair: string; share: number } | null>(null)
   const follow = () => {
     const el = box.current!
@@ -53,7 +47,6 @@ export function CompareView({ tab, pair: { result, a, b } }: { tab: Tab; pair: N
     const m = middle.current
     const el = m && box.current!.querySelector<HTMLElement>(`[data-pair="${m.pair}"]`)
     if (el) box.current!.scrollTop = el.offsetTop + m.share * el.offsetHeight - size.height / 2
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoom])
 
   useEffect(() => {
@@ -91,14 +84,11 @@ export function CompareView({ tab, pair: { result, a, b } }: { tab: Tab; pair: N
     const d = result.list[current]
     if (!ready || !d) return
     const p = result.pages[d.pair]
-    // The upper edge of what is marked, on whichever side has it.
     const tops = (["a", "b"] as const).flatMap((k) => {
       const geo = p[k] == null ? null : (k === "a" ? a : b).geometry[p[k]]
       return geo ? (d.change?.[`${k}_rects`] ?? []).map((r) => new PageTransform(geo, zoom * CSS_PER_PT, turns).box(r).top) : []
     })
     show(d.pair, tops.length ? Math.min(...tops) : 0)
-    // Only when another difference is chosen, not when the size changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result, current, ready, only])
 
   return (

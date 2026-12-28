@@ -18,11 +18,8 @@ const TEXT: Annot["kind"][] = ["textbox", "typewriter", "callout"]
 type Drag = {
   from: Point
   to: Point
-  /** As they were when it began. */
   items: Annot[]
-  /** Further than a click that slips. */
   moved?: boolean
-  /** Let go, and on its way into the document. */
   dropped?: boolean
 } & ({ kind: "move" } | { kind: "vertex"; index: number } | { kind: "resize"; h: [number, number] })
 type Patch = Partial<Pick<Annot, "rect" | "points">>
@@ -54,7 +51,6 @@ export const AnnotLayer = memo(function AnnotLayer({ tab, page, t, interactive, 
         : [a.id]
     endEditing()
     patchTab(tab.id, { selected, selection: null })
-    // Dragging captures the pointer, which would swallow the browser's own double click.
     const again = click.current.id === a.id && performance.now() - click.current.time < 400
     click.current = { id: again ? "" : a.id, time: performance.now() }
     if (again && !add) {
@@ -66,7 +62,6 @@ export const AnnotLayer = memo(function AnnotLayer({ tab, page, t, interactive, 
     if (items.some((i) => i.id === a.id)) start({ kind: "move", from: at(e), to: at(e), items }, e)
   }
   const start = (d: Drag, e: React.PointerEvent) => {
-    // The last one has to land first.
     if (e.button || drag) return
     e.stopPropagation()
     svg.current!.setPointerCapture(e.pointerId)
@@ -80,7 +75,6 @@ export const AnnotLayer = memo(function AnnotLayer({ tab, page, t, interactive, 
     if (d.h[0] > 0) r = Math.max(r + dx, l + 6)
     if (d.h[1] < 0) tp = Math.min(tp + dy, bt - 6)
     if (d.h[1] > 0) bt = Math.max(bt + dy, tp + 6)
-    // Pictures keep their proportions from the corners.
     if (a.kind === "stamp" && d.h[0] && d.h[1]) {
       const k = Math.max((r - l) / b.width, (bt - tp) / b.height)
       const [w, h] = [b.width * k, b.height * k]
@@ -91,7 +85,6 @@ export const AnnotLayer = memo(function AnnotLayer({ tab, page, t, interactive, 
     }
     return normRect(t.toUser([l, tp]), t.toUser([r, bt]))
   }
-  /** Keeps what is dragged on its page. */
   const limited = (d: Drag, to: Point): Point => {
     if (d.kind !== "move") return [clamp(to[0], 0, t.width), clamp(to[1], 0, t.height)]
     const boxes = d.items.map((a) => t.box(a.rect))
@@ -101,7 +94,6 @@ export const AnnotLayer = memo(function AnnotLayer({ tab, page, t, interactive, 
       axis(1, Math.min(...boxes.map((b) => b.top)), Math.max(...boxes.map((b) => b.top + b.height)), t.height),
     ]
   }
-  /** What a drag of a handle makes of the comment. */
   const patchOf = (d: Drag): Patch | undefined => {
     const [a] = d.items
     if (d.kind === "resize") return { rect: resized(a, d) }
@@ -115,7 +107,6 @@ export const AnnotLayer = memo(function AnnotLayer({ tab, page, t, interactive, 
   }
   const finish = async (e: React.PointerEvent) => {
     if (!drag || drag.dropped) return
-    // The last movement may not have been drawn yet.
     const d = moving(drag, e)
     if (!d.moved) return setDrag(null)
     setDrag({ ...d, dropped: true })

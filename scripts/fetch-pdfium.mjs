@@ -1,4 +1,3 @@
-// Downloads the pinned PDFium build into vendor/. Usage: node scripts/fetch-pdfium.mjs [win-x64|linux-x64 ...]
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -30,7 +29,6 @@ for (const target of targets) {
   rmSync(dir, { recursive: true, force: true })
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, "pdfium.tgz"), data)
-  // A relative name keeps Windows drive letters away from tar. Windows 10 and later ship tar.
   const t = spawnSync("tar", ["-xzf", "pdfium.tgz"], { cwd: dir, stdio: "inherit" })
   if (t.status !== 0) throw new Error("tar could not unpack the download.")
   rmSync(join(dir, "pdfium.tgz"))

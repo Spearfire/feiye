@@ -1,5 +1,3 @@
-// Drives the real interface against the real engine and checks that it works and lines up.
-// Build first: `npm run build` here and `cargo build -p feiye-devserver` at the root.
 import assert from "node:assert/strict"
 import { start } from "./harness.mjs"
 
@@ -55,8 +53,7 @@ try {
   })
   await test("the zoom shown is the zoom on the page", async () => {
     const label = async () => parseInt(await page.getByLabel("Zoom", { exact: true }).innerText())
-    const real = () => page.evaluate(() => { const t = feiye.get().tabs[0]; const p = document.querySelector("[data-page]"); return (p.getBoundingClientRect().width / t.geometry[+p.dataset.page].width / (96 / 72)) * 100 })
-    // Growing the window grows a fitted page, and the number has to follow at once, not at the next scroll.
+    const real = () => page.evaluate(() => { const t = app.get().tabs[0]; const p = document.querySelector("[data-page]"); return (p.getBoundingClientRect().width / t.geometry[+p.dataset.page].width / (96 / 72)) * 100 })
     for (const [width, height] of [[1000, 700], [1900, 1000], [1440, 900]]) {
       await page.setViewportSize({ width, height })
       await page.waitForTimeout(150)
@@ -70,9 +67,8 @@ try {
     assert.deepEqual(await look("Page"), await look("Zoom"))
   })
   await test("scrolling never changes the zoom", async () => {
-    // Its pages are upright and sideways in turn, which used to change a fitted zoom on the way down.
     await open("rotated.pdf")
-    await page.evaluate(() => feiye.view({ mode: "continuous", fit: "width" }))
+    await page.evaluate(() => app.view({ mode: "continuous", fit: "width" }))
     const seen = new Set()
     for (let i = 0; i < 8; i++) {
       seen.add(await page.getByLabel("Zoom", { exact: true }).innerText())
@@ -81,7 +77,7 @@ try {
       await page.waitForTimeout(120)
     }
     assert.equal(seen.size, 1, [...seen].join(", "))
-    await page.evaluate(() => { const s = feiye.get(); feiye.set({ active: s.tabs[0].id, tabs: s.tabs.slice(0, 1) }) })
+    await page.evaluate(() => { const s = app.get(); app.set({ active: s.tabs[0].id, tabs: s.tabs.slice(0, 1) }) })
     await page.waitForTimeout(300)
   })
   await test("zooming out and in by the buttons", async () => {
@@ -92,7 +88,7 @@ try {
     assert.ok(less < before, `${before}% became ${less}%`)
     await page.getByRole("button", { name: "Zoom In", exact: true }).click()
     assert.ok((await zoom()) > less)
-    await page.evaluate(() => feiye.view({ fit: "width" }))
+    await page.evaluate(() => app.view({ fit: "width" }))
   })
   await test("rail icons share one grid", async () => {
     const ys = await page.evaluate(() => ["left", "right"].map((s) => [...document.querySelectorAll(`[data-rail=${s}] button`)].map((b) => b.getBoundingClientRect().top)))
@@ -107,7 +103,7 @@ try {
     await page.keyboard.press("Control+f")
     await page.locator("#find").fill("Section 3")
     await page.keyboard.press("Enter")
-    await page.waitForFunction(() => feiye.get().tabs[0].search.hits.length > 0)
+    await page.waitForFunction(() => app.get().tabs[0].search.hits.length > 0)
     await page.waitForTimeout(200)
     assert.equal((await state()).view.page, 2)
     await shot("search")
@@ -132,23 +128,23 @@ try {
     const m = await box("main")
     const [x, y] = [m.x + m.width / 2, m.y + m.height / 2]
     await mouse([[x - 80, y], [x - 20, y - 50], [x + 40, y + 30], [x + 90, y - 20]])
-    await page.waitForFunction(() => feiye.get().tabs[0].annots?.length === 1)
+    await page.waitForFunction(() => app.get().tabs[0].annots?.length === 1)
     await page.keyboard.press("Escape")
     await page.keyboard.press("r")
     await mouse([[x - 100, y + 60], [x + 100, y + 140]])
-    await page.waitForFunction(() => feiye.get().tabs[0].annots?.length === 2)
+    await page.waitForFunction(() => app.get().tabs[0].annots?.length === 2)
     await page.keyboard.press("Escape")
     await shot("drawing")
     await page.keyboard.press("Control+z")
-    await page.waitForFunction(() => feiye.get().tabs[0].annots?.length === 1)
+    await page.waitForFunction(() => app.get().tabs[0].annots?.length === 1)
   })
   await test("fills in a form", async () => {
     await open("form.pdf")
-    await page.waitForFunction(() => feiye.get().tabs.at(-1).fields?.length > 0)
+    await page.waitForFunction(() => app.get().tabs.at(-1).fields?.length > 0)
     const input = page.locator("main input[type=text], main input:not([type]), main textarea").first()
     await input.fill("Ada")
     await input.press("Tab")
-    await page.waitForFunction(() => feiye.get().tabs.at(-1).fields.some((f) => f.value === "Ada"))
+    await page.waitForFunction(() => app.get().tabs.at(-1).fields.some((f) => f.value === "Ada"))
     await shot("form")
   })
   await test("rotated pages", async () => {
@@ -160,7 +156,7 @@ try {
   for (const d of DIALOGS) {
     await test(`dialog: ${d}`, async () => {
       const [kind, what] = d.split(":")
-      await page.evaluate(([kind, what]) => feiye.dialog({ kind, what }), [kind, what])
+      await page.evaluate(([kind, what]) => app.dialog({ kind, what }), [kind, what])
       const el = page.getByRole("dialog")
       await el.waitFor()
       await page.waitForTimeout(kind === "print" ? 1500 : 450)
@@ -178,9 +174,9 @@ try {
     })
   }
   await test("dark theme", async () => {
-    await page.evaluate(() => feiye.call("settings.set", { theme: "dark" }))
+    await page.evaluate(() => app.call("settings.set", { theme: "dark" }))
     await page.reload()
-    await page.waitForFunction(() => window.feiye)
+    await page.waitForFunction(() => window.app)
     await open("report.pdf")
     assert.ok(await page.evaluate(() => document.documentElement.classList.contains("dark")))
     await shot("dark")

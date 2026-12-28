@@ -13,7 +13,6 @@ import { cn, formatBytes, formatDate } from "@/lib/utils"
 import { reveal } from "@/viewer/api"
 import { PanelFooter } from "./panel"
 
-/** Loads a list that depends on the current revision. */
 export function useDocData<T>(tab: Tab, command: string): T | null {
   const [data, setData] = useState<T | null>(null)
   useEffect(() => {

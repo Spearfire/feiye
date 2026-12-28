@@ -1,4 +1,3 @@
-/** Crop, resize and replace pages, type a zoom, set the scale of measurements. */
 import { useState } from "react"
 import { Check, Choice, NumberInput, Row } from "@/components/parts"
 import { Button } from "@/components/ui/button"
@@ -12,7 +11,6 @@ import { UNITS } from "@/panels/markup-tools"
 import { viewer, zoomTo } from "@/viewer/api"
 import { close, closeIf, Labelled, Modal, usePageRange } from "./modal"
 
-/** Points in one of the chosen unit. */
 const PT = { mm: 72 / 25.4, in: 72, pt: 1 }
 
 export function CropDialog({ tab }: { tab: Tab }) {
@@ -91,7 +89,6 @@ export function ZoomDialog() {
   )
 }
 
-/** A line drawn along something of known length sets the scale of all measurements. */
 export function CalibrateDialog({ tab, length }: { tab: Tab; length: number }) {
   const m = get().prefs.measure
   const [unit, setUnit] = useState(UNITS.find((u) => u[0] === m.unit)?.[0] ?? UNITS[0][0])

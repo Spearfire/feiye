@@ -17,16 +17,13 @@ export type Tool =
 
 export interface View {
   mode: PageMode
-  /** Show the first page on its own in two-page modes. */
   cover: boolean
   zoom: number
   fit: Fit
   turns: number
-  /** Page the reader is on. */
   page: number
 }
 export interface Selection {
-  /** [page, character] */
   anchor: [number, number]
   focus: [number, number]
 }
@@ -43,26 +40,21 @@ export interface Search {
 interface Facts {
   signed: boolean
   pictures: boolean
-  /** Metadata of any kind. */
   hidden: boolean
 }
 export interface Tab {
   id: number
   doc: DocState
   geometry: Geometry[]
-  /** False until exact page boxes have been read. */
   exact: boolean
   view: View
   annots: Annot[] | null
-  /** Page names, when they are not simply 1, 2, 3. */
   labels: string[] | null
   fields: Field[] | null
-  /** What there is to work on. Null until it has been looked for. */
   facts: Facts | null
   selection: Selection | null
   selected: string[]
   search: Search
-  /** Back/forward positions. */
   history: { back: number[]; forward: number[] }
 }
 export interface Style {
@@ -76,7 +68,6 @@ export interface Style {
   font_size: number
   text_color: Color
   align: Align
-  /** Of stamps, in degrees. */
   rotation: number
 }
 export interface Prefs {
@@ -89,47 +80,33 @@ export interface Prefs {
   right: RightPanel | null
   restore: boolean
   update_check: boolean
-  /** Stay off the internet. The engine enforces it. */
   lockdown: boolean
   highlight_fields: boolean
   single_keys: boolean
   units: "mm" | "in" | "pt"
   styles: Partial<Record<string, Partial<Style>>>
   measure: { scale: number; unit: string; precision: number }
-  /** Measurements start and end on the lines and corners of the drawing. */
   snap: boolean
   hide_annots: boolean
-  /** Keep the tool after one use. */
   sticky: boolean
-  /** Stamps are pasted where the pointer is, like everything else, instead of in their old place. */
   stamps_at_cursor: boolean
-  /** Dragging a thumbnail moves its page. */
   drag_pages: boolean
   colors: Colors
-  /** Parts of the window that can be left out. */
   palette: boolean
   theme_button: boolean
   status_bar: boolean
   selection_bar: boolean
-  /** The floating list of edits, and the bottom corner it sits in. */
   history: boolean
   history_side: "left" | "right"
   history_folded: boolean
   hidden_tools: RightPanel[]
-  /** Confirms the time of signatures. Empty for none. */
   timestamp_server: string
-  /** The Comments panel shows only what somebody wrote, or everything added to the pages. */
   comments: "written" | "all"
 }
-/** Colours on the page that belong to the app and not to the document. */
 export interface Colors {
-  /** Selected text. */
   text: Color
-  /** Frames and handles of what is selected or being drawn. */
   frame: Color
-  /** Form fields waiting to be filled in. */
   fields: Color
-  /** What a search found. */
   hits: Color
 }
 export const defaultColors: Colors = { text: "#a7d8cd", frame: "#155dfc", fields: "#8fc7ff", hits: "#fff085" }
@@ -207,12 +184,10 @@ export const styleFor = (prefs: Prefs, tool: string): Style => ({ ...base, ...to
 
 interface JobInfo {
   id: string
-  /** The document it works on, if only one. */
   doc?: number
   label: string
   done: number
   total: number
-  /** Over soon, and waited for where it matters. */
   brief: boolean
 }
 export type DialogState =
@@ -229,7 +204,6 @@ export type DialogState =
   | { kind: "field"; id: string }
   | { kind: "update"; update: Update }
 
-/** Questions the app waits on. They appear above any dialog, one after the other. */
 export type AskState =
   | { kind: "password"; path: string; wrong: boolean; resolve: (pw: string | null) => void }
   | { kind: "unsaved"; names: string[]; resolve: (r: "save" | "discard" | "cancel") => void }
@@ -240,26 +214,18 @@ export type AskState =
 interface State {
   tabs: Tab[]
   active: number | null
-  /**
-   * Split view: the pane that is not in use. The pane in use is always the active tab, so
-   * commands, panels and tools need not know about splitting. Clicking a pane swaps the two.
-   */
   split: { id: number; view: View; side: "left" | "right" } | null
   tool: Tool
   prefs: Prefs
   recent: RecentFile[]
   dialog: DialogState
   ask: AskState | null
-  /** Text is being typed on the page and not stored yet. */
   typing: boolean
-  /** Copied comments. */
-  clip: { doc: number; ids: string[]; /** Where it was pasted last, and how often. */ at: string; times: number } | null
+  clip: { doc: number; ids: string[]; at: string; times: number } | null
   jobs: JobInfo[]
   reading: boolean
   fullscreen: boolean
-  /** Image waiting to be placed by the signature/stamp/add-image tool. */
   pending: { image_path?: string; image_data?: string; stamp?: string; aspect?: number } | null
-  /** Open inline text editor on the page. */
   editing: { page: number; annot?: string; content?: string; at?: Point } | null
 }
 export const useStore = create<State>(() => ({
@@ -292,7 +258,6 @@ export function patchTab(id: number, patch: Partial<Tab> | ((t: Tab) => Partial<
 export function patchView(patch: Partial<View>, id = get().active) {
   if (id != null) patchTab(id, (t) => ({ view: { ...t.view, ...patch } }))
 }
-/** Makes the other pane of the split view the one in use. */
 export function swapPanes() {
   set((s) => {
     const [mine, other] = [s.tabs.find((t) => t.id === s.active), s.split]
@@ -305,11 +270,9 @@ export function swapPanes() {
     }
   })
 }
-/** Shows a document beside the active one, or stops doing so. */
 export function splitWith(id: number | null) {
   set((s) => {
     const t = s.tabs.find((t) => t.id === id)
-    // Pages and Compare fill the middle by themselves.
     const right = s.prefs.right === "pages" || s.prefs.right === "compare" ? null : s.prefs.right
     return t ? { split: { id: t.id, view: { ...t.view }, side: s.split?.side ?? "right" }, prefs: { ...s.prefs, right } } : { split: null }
   })

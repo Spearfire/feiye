@@ -3,6 +3,14 @@
 version = 4
 
 [[package]]
+name = "accuracy_engine"
+version = "0.6.1"
+dependencies = [
+ "core_engine",
+ "serde",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -92,10 +100,51 @@ dependencies = [
 ]
 
 [[package]]
+name = "annotation_engine"
+version = "0.6.1"
+dependencies = [
+ "accuracy_engine",
+ "base64 0.22.1",
+ "chrono",
+ "content_engine",
+ "core_engine",
+ "document_engine",
+ "image",
+ "quick-xml 0.38.4",
+ "render_engine",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "anyhow"
 version = "1.0.105"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
+
+[[package]]
+name = "app_engine"
+version = "0.6.1"
+dependencies = [
+ "accuracy_engine",
+ "annotation_engine",
+ "content_engine",
+ "core_engine",
+ "document_engine",
+ "edit_engine",
+ "export_engine",
+ "form_engine",
+ "image",
+ "log",
+ "parking_lot",
+ "platform_engine",
+ "print_engine",
+ "redaction_engine",
+ "render_engine",
+ "security_engine",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "arrayvec"
@@ -691,6 +740,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "content_engine"
+version = "0.6.1"
+dependencies = [
+ "core_engine",
+ "document_engine",
+ "rustybuzz",
+ "serde",
+ "subsetter",
+ "ttf-parser",
+ "unicode-bidi",
+]
+
+[[package]]
 name = "cookie"
 version = "0.18.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -745,6 +807,14 @@ name = "core_detect"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
+
+[[package]]
+name = "core_engine"
+version = "0.6.1"
+dependencies = [
+ "serde",
+ "thiserror 2.0.24",
+]
 
 [[package]]
 name = "core_maths"
@@ -1014,6 +1084,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "desktop"
+version = "0.6.1"
+dependencies = [
+ "app_engine",
+ "core_engine",
+ "parking_lot",
+ "render_engine",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-process",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-updater",
+ "tokio",
+]
+
+[[package]]
+name = "devserver"
+version = "0.6.1"
+dependencies = [
+ "app_engine",
+ "serde_json",
+ "tiny_http",
+]
+
+[[package]]
 name = "digest"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1094,6 +1192,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "document_engine"
+version = "0.6.1"
+dependencies = [
+ "core_engine",
+ "lopdf",
+ "memchr",
+]
+
+[[package]]
 name = "dom_query"
 version = "0.30.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1166,6 +1273,22 @@ dependencies = [
  "signature",
  "spki",
  "zeroize",
+]
+
+[[package]]
+name = "edit_engine"
+version = "0.6.1"
+dependencies = [
+ "chrono",
+ "content_engine",
+ "core_engine",
+ "document_engine",
+ "image",
+ "lopdf",
+ "regex",
+ "render_engine",
+ "serde",
+ "ttf-parser",
 ]
 
 [[package]]
@@ -1313,6 +1436,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "export_engine"
+version = "0.6.1"
+dependencies = [
+ "accuracy_engine",
+ "content_engine",
+ "core_engine",
+ "document_engine",
+ "fax",
+ "flate2",
+ "image",
+ "jpeg-encoder",
+ "lopdf",
+ "png",
+ "render_engine",
+ "serde",
+ "similar",
+ "tiff",
+ "ttf-parser",
+]
+
+[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1331,255 +1475,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1e6853b52649d4ac5c0bd02320cddc5ba956bdb407c4b75a2c6b75bf51500f8c"
 dependencies = [
  "simd-adler32",
-]
-
-[[package]]
-name = "feiye-annot"
-version = "0.6.1"
-dependencies = [
- "base64 0.22.1",
- "chrono",
- "feiye-content",
- "feiye-core",
- "feiye-doc",
- "feiye-measure",
- "feiye-render",
- "image",
- "quick-xml 0.38.4",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "feiye-app"
-version = "0.6.1"
-dependencies = [
- "feiye-annot",
- "feiye-content",
- "feiye-convert",
- "feiye-core",
- "feiye-doc",
- "feiye-edit",
- "feiye-forms",
- "feiye-measure",
- "feiye-platform",
- "feiye-print",
- "feiye-redact",
- "feiye-render",
- "feiye-security",
- "image",
- "log",
- "parking_lot",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "feiye-content"
-version = "0.6.1"
-dependencies = [
- "feiye-core",
- "feiye-doc",
- "rustybuzz",
- "serde",
- "subsetter",
- "ttf-parser",
- "unicode-bidi",
-]
-
-[[package]]
-name = "feiye-convert"
-version = "0.6.1"
-dependencies = [
- "fax",
- "feiye-content",
- "feiye-core",
- "feiye-doc",
- "feiye-measure",
- "feiye-render",
- "flate2",
- "image",
- "jpeg-encoder",
- "lopdf",
- "png",
- "serde",
- "similar",
- "tiff",
- "ttf-parser",
-]
-
-[[package]]
-name = "feiye-core"
-version = "0.6.1"
-dependencies = [
- "serde",
- "thiserror 2.0.24",
-]
-
-[[package]]
-name = "feiye-desktop"
-version = "0.6.1"
-dependencies = [
- "feiye-app",
- "feiye-core",
- "parking_lot",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-process",
- "tauri-plugin-single-instance",
- "tauri-plugin-updater",
- "tokio",
-]
-
-[[package]]
-name = "feiye-devserver"
-version = "0.6.1"
-dependencies = [
- "feiye-app",
- "serde_json",
- "tiny_http",
-]
-
-[[package]]
-name = "feiye-doc"
-version = "0.6.1"
-dependencies = [
- "feiye-core",
- "lopdf",
- "memchr",
-]
-
-[[package]]
-name = "feiye-edit"
-version = "0.6.1"
-dependencies = [
- "chrono",
- "feiye-content",
- "feiye-core",
- "feiye-doc",
- "feiye-render",
- "image",
- "lopdf",
- "regex",
- "serde",
- "ttf-parser",
-]
-
-[[package]]
-name = "feiye-forms"
-version = "0.6.1"
-dependencies = [
- "feiye-content",
- "feiye-core",
- "feiye-doc",
- "feiye-render",
- "image",
- "roxmltree",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "feiye-measure"
-version = "0.6.1"
-dependencies = [
- "feiye-core",
- "serde",
-]
-
-[[package]]
-name = "feiye-platform"
-version = "0.6.1"
-dependencies = [
- "feiye-core",
- "serde",
- "windows",
-]
-
-[[package]]
-name = "feiye-print"
-version = "0.6.1"
-dependencies = [
- "feiye-content",
- "feiye-core",
- "feiye-doc",
- "feiye-platform",
- "feiye-render",
- "image",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "feiye-redact"
-version = "0.6.1"
-dependencies = [
- "feiye-content",
- "feiye-core",
- "feiye-doc",
- "feiye-render",
- "getrandom 0.4.4",
- "image",
- "regex",
- "serde",
-]
-
-[[package]]
-name = "feiye-render"
-version = "0.6.1"
-dependencies = [
- "feiye-content",
- "feiye-core",
- "feiye-doc",
- "libloading",
- "parking_lot",
- "regex",
- "serde",
-]
-
-[[package]]
-name = "feiye-security"
-version = "0.6.1"
-dependencies = [
- "base64 0.22.1",
- "cbc",
- "chrono",
- "des",
- "feiye-content",
- "feiye-core",
- "feiye-doc",
- "getrandom 0.4.4",
- "hmac",
- "image",
- "p256",
- "p384",
- "pkcs5",
- "pkcs8",
- "rc2",
- "rsa",
- "serde",
- "sha1",
- "sha2",
- "ureq",
- "windows",
- "x509-cert",
- "zeroize",
-]
-
-[[package]]
-name = "feiye-setup"
-version = "0.6.1"
-dependencies = [
- "base64 0.22.1",
- "minisign-verify",
- "serde_json",
- "tauri-winres",
- "thiserror 2.0.24",
- "ureq",
- "windows",
 ]
 
 [[package]]
@@ -1687,6 +1582,20 @@ name = "foreign-types-shared"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
+
+[[package]]
+name = "form_engine"
+version = "0.6.1"
+dependencies = [
+ "content_engine",
+ "core_engine",
+ "document_engine",
+ "image",
+ "render_engine",
+ "roxmltree",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "form_urlencoded"
@@ -3473,6 +3382,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
+name = "platform_engine"
+version = "0.6.1"
+dependencies = [
+ "core_engine",
+ "serde",
+ "windows",
+]
+
+[[package]]
 name = "plist"
 version = "1.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3578,6 +3496,20 @@ dependencies = [
  "primefield",
  "serdect",
  "wnaf",
+]
+
+[[package]]
+name = "print_engine"
+version = "0.6.1"
+dependencies = [
+ "content_engine",
+ "core_engine",
+ "document_engine",
+ "image",
+ "platform_engine",
+ "render_engine",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3707,6 +3639,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "redaction_engine"
+version = "0.6.1"
+dependencies = [
+ "content_engine",
+ "core_engine",
+ "document_engine",
+ "getrandom 0.4.4",
+ "image",
+ "regex",
+ "render_engine",
+ "serde",
+]
+
+[[package]]
 name = "redox_syscall"
 version = "0.5.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3753,6 +3699,19 @@ name = "regex-syntax"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
+
+[[package]]
+name = "render_engine"
+version = "0.6.1"
+dependencies = [
+ "content_engine",
+ "core_engine",
+ "document_engine",
+ "libloading",
+ "parking_lot",
+ "regex",
+ "serde",
+]
 
 [[package]]
 name = "reqwest"
@@ -4107,6 +4066,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "security_engine"
+version = "0.6.1"
+dependencies = [
+ "base64 0.22.1",
+ "cbc",
+ "chrono",
+ "content_engine",
+ "core_engine",
+ "des",
+ "document_engine",
+ "getrandom 0.4.4",
+ "hmac",
+ "image",
+ "p256",
+ "p384",
+ "pkcs5",
+ "pkcs8",
+ "rc2",
+ "rsa",
+ "serde",
+ "sha1",
+ "sha2",
+ "ureq",
+ "windows",
+ "x509-cert",
+ "zeroize",
+]
+
+[[package]]
 name = "selectors"
 version = "0.41.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4280,6 +4268,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b4eceb519ec34d8290aaf6e46f435102f2bfa63f22b05a144fb16ab266d3b198"
 dependencies = [
  "stable_deref_trait",
+]
+
+[[package]]
+name = "setup"
+version = "0.6.1"
+dependencies = [
+ "base64 0.22.1",
+ "minisign-verify",
+ "serde_json",
+ "tauri-winres",
+ "thiserror 2.0.24",
+ "ureq",
+ "windows",
 ]
 
 [[package]]

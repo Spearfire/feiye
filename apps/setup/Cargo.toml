@@ -1,5 +1,5 @@
 [package]
-name = "feiye-setup"
+name = "setup"
 description = "The small installer that never gets old: it fetches the newest Feiye, checks its signature and starts it."
 version.workspace = true
 edition.workspace = true
@@ -8,7 +8,6 @@ license.workspace = true
 [[bin]]
 name = "feiye_setup_x64"
 path = "src/main.rs"
-# Its dialogs need the manifest, which only the program itself carries.
 test = false
 
 [dependencies]
@@ -16,7 +15,6 @@ base64 = "0.22"
 minisign-verify = "0.3"
 serde_json.workspace = true
 thiserror.workspace = true
-# Certificates come from Windows. A list built in would run out one day.
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
 
 [target.'cfg(windows)'.dependencies]

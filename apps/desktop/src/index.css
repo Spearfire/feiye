@@ -5,13 +5,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/*
- * One grid for the whole window. Rails mirror each other, panels mirror each other, and every
- * bar has one height. Change sizes here, nowhere else, and keep them multiples of 4: those are
- * whole physical pixels at every Windows display scale. See lib/pixels.ts.
- */
 :root {
-  /* One physical pixel, and the width of a 1px border. Set by lib/pixels.ts. */
   --dot: 1px;
   --hair: 1px;
   --bar: calc(36px + var(--hair));
@@ -19,7 +13,6 @@
   --rail: calc(44px + var(--hair));
   --panel: calc(300px + var(--hair));
 
-  /* shadcn/ui, neutral theme, unchanged. */
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -48,7 +41,6 @@
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
 
-  /* Behind the paper. */
   --desk: oklch(0.95 0 0);
   --page-edge: oklch(0 0 0 / 12%);
 }
@@ -88,26 +80,22 @@
 @theme {
   --text-xs--line-height: 1.3334;
   --text-sm--line-height: 1.4287;
-  /* Text lines of 12px type take 16 or 20 pixels, never 16.5 or 19.5. */
   --leading-snug: 1.3334;
   --leading-normal: 1.6667;
   --leading-relaxed: 1.6667;
 }
 
-/* Three columns with the middle one on the centre line, on a whole pixel. Set --mid to its width. */
 @utility centre-line {
   display: grid;
   align-items: center;
   grid-template-columns: round(down, calc((100% - var(--mid)) / 2), var(--dot)) var(--mid) minmax(0, 1fr);
 }
-/* As wide as its words, rounded up so that the next thing starts on a whole pixel. */
 @utility w-words {
   width: max-content;
   width: calc-size(max-content, round(up, size, 8px));
 }
 
 @theme inline {
-  /* Outlines and handles on the page. Paper is white in both themes, so this never changes. */
   --color-marker: var(--frame);
   --color-field: var(--field-tint);
   --font-sans: "Inter Variable", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
@@ -178,15 +166,10 @@
   }
 }
 
-/* Menus and lists ask for the arrow themselves. */
 :is([role^="menuitem"], [role="option"]) {
   cursor: pointer;
 }
 
-/*
- * Quiet scrollbars that match the theme. The width is given in whole physical pixels at every display
- * scale: the browser's own is not, and would leave one side of a page a pixel wider than the other.
- */
 ::-webkit-scrollbar {
   width: 12px;
   height: 12px;
@@ -203,17 +186,14 @@
   background: transparent;
 }
 
-/* Words in a box sit as high as those on the button or the label beside it. */
 :is([data-slot="input"], [data-slot="input-group-control"]):not(textarea) {
   padding-bottom: 2.5px;
 }
 
-/* Filled buttons are painted up to their edge, as large as the outlined ones beside them. */
 [data-slot="button"]:is([data-variant="default"], [data-variant="secondary"], [data-variant="destructive"]) {
   background-clip: border-box;
 }
 
-/* Lines are as thick as borders, at every display scale. */
 [data-slot$="separator"][data-orientation="vertical"],
 [data-slot="resizable-handle"][aria-orientation="vertical"] {
   width: var(--hair);
@@ -222,7 +202,6 @@
   height: var(--hair);
 }
 
-/* Reading themes recolour only the paper, never the interface. */
 .paper-night canvas {
   filter: invert(0.92) hue-rotate(180deg);
 }
@@ -239,7 +218,6 @@
   }
 }
 
-/* Messages stand on whole pixels too; their own style centres them by halves, has lines of 19.5px and 2px between them. */
 body [data-sonner-toaster] {
   font-family: inherit;
 }
@@ -255,7 +233,6 @@ body [data-sonner-toast][data-styled="true"] :is([data-title], [data-description
   text-wrap: pretty;
   overflow-wrap: anywhere;
 }
-/* The words have the whole width. Buttons stand in a row of their own below. */
 body [data-sonner-toast][data-styled="true"]:has([data-button], [data-job]) {
   flex-wrap: wrap;
   align-items: flex-start;
@@ -282,7 +259,6 @@ body [data-sonner-toast][data-styled="true"] [data-button] {
 body [data-sonner-toast][data-styled="true"] [data-content] + [data-button] {
   margin-left: auto;
 }
-/* A line with one button is a single row. */
 body [data-sonner-toast][data-styled="true"]:has([data-button]):not(:has([data-description], [data-button] + [data-button])) {
   flex-wrap: nowrap;
   align-items: center;
@@ -298,7 +274,6 @@ body [data-sonner-toast][data-styled="true"] [data-button] + [data-button] {
   margin-left: 0;
 }
 
-/* Something is going on, but nobody can say how far it is. */
 [data-slot="progress"][data-waiting] > * {
   flex: none;
   width: 40%;
@@ -313,10 +288,6 @@ body [data-sonner-toast][data-styled="true"] [data-button] + [data-button] {
   }
 }
 
-/*
- * One shade behind all dialogs, which stays while one follows another. Each dialog's own would start
- * over and flash. Only a question on top of a dialog brings a second one.
- */
 [data-slot="dialog-overlay"] {
   animation: none;
   background: none;
@@ -329,7 +300,6 @@ body[data-shaded] [data-slot="dialog-content"] {
   animation: none;
 }
 
-/* Dialogs dim the document, not the window's own frame: it can always be moved, minimized and closed. */
 body:has([data-bar="title"]) :is([data-slot="dialog-overlay"], [data-shade]) {
   clip-path: inset(var(--bar) 0 0 0);
 }

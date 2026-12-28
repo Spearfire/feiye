@@ -1,7 +1,6 @@
 [workspace]
 resolver = "2"
 members = ["crates/*", "apps/devserver", "apps/desktop/src-tauri", "apps/setup"]
-# Everything except the window, so plain `cargo test` needs no web view.
 default-members = ["crates/*", "apps/devserver"]
 
 [workspace.package]
@@ -20,20 +19,20 @@ regex = "1"
 flate2 = "1.1"
 log = "0.4"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff", "bmp", "gif", "webp"] }
-feiye-core = { path = "crates/feiye-core" }
-feiye-doc = { path = "crates/feiye-doc" }
-feiye-content = { path = "crates/feiye-content" }
-feiye-render = { path = "crates/feiye-render" }
-feiye-annot = { path = "crates/feiye-annot" }
-feiye-forms = { path = "crates/feiye-forms" }
-feiye-edit = { path = "crates/feiye-edit" }
-feiye-redact = { path = "crates/feiye-redact" }
-feiye-security = { path = "crates/feiye-security" }
-feiye-convert = { path = "crates/feiye-convert" }
-feiye-print = { path = "crates/feiye-print" }
-feiye-measure = { path = "crates/feiye-measure" }
-feiye-platform = { path = "crates/feiye-platform" }
-feiye-app = { path = "crates/feiye-app" }
+core_engine = { path = "crates/core_engine" }
+document_engine = { path = "crates/document_engine" }
+content_engine = { path = "crates/content_engine" }
+render_engine = { path = "crates/render_engine" }
+annotation_engine = { path = "crates/annotation_engine" }
+form_engine = { path = "crates/form_engine" }
+edit_engine = { path = "crates/edit_engine" }
+redaction_engine = { path = "crates/redaction_engine" }
+security_engine = { path = "crates/security_engine" }
+export_engine = { path = "crates/export_engine" }
+print_engine = { path = "crates/print_engine" }
+accuracy_engine = { path = "crates/accuracy_engine" }
+platform_engine = { path = "crates/platform_engine" }
+app_engine = { path = "crates/app_engine" }
 
 [profile.release]
 opt-level = 3

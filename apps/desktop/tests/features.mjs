@@ -1,5 +1,3 @@
-// Split view, redaction, batches, measuring, accessibility, settings and long work, by mouse and keyboard.
-// Build first: `npm run build` here and `cargo build -p feiye-devserver` at the root.
 import assert from "node:assert/strict"
 import { copyFileSync, writeFileSync } from "node:fs"
 import { start } from "./harness.mjs"
@@ -7,7 +5,7 @@ import { start } from "./harness.mjs"
 const t = await start(["report", "form", "rotated"])
 const { page, test, open, state, command, settled, mouse, shot } = t
 const near = (a, b, what, by = 1) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a} and ${b}`)
-const prefs = (p) => page.evaluate((p) => feiye.set({ tool: "select", prefs: { ...feiye.get().prefs, ...p } }), p)
+const prefs = (p) => page.evaluate((p) => app.set({ tool: "select", prefs: { ...app.get().prefs, ...p } }), p)
 const pane = (side) => page.getByRole("region", { name: `${side} pane` })
 
 try {
@@ -25,7 +23,6 @@ try {
     let s = await state()
     assert.equal(s.view.page, 0, "the pane in use has not moved")
     assert.ok(s.split.view.page >= 2, `the other has: ${s.split.view.page}`)
-    // Clicking swaps which one the toolbar talks about, and nothing moves.
     const top = await right.evaluate((e) => e.scrollTop)
     await right.click({ position: { x: 20, y: 200 } })
     await settled()
@@ -70,7 +67,7 @@ try {
       await r.continue()
     })
     const draw = async (panel, button, count) => {
-      await page.evaluate((right) => feiye.set({ prefs: { ...feiye.get().prefs, right, sticky: true } }), panel)
+      await page.evaluate((right) => app.set({ prefs: { ...app.get().prefs, right, sticky: true } }), panel)
       await page.locator("[data-panel]").getByRole("radio", { name: button }).first().click()
       const p = await page.locator('main [data-page="0"]').first().boundingBox()
       const v = await page.getByTestId("viewer").boundingBox()
@@ -87,10 +84,10 @@ try {
     await draw("measure", /^Distance/, annots)
     await draw("redact", /^Mark area|^Mark$/, annots)
     await page.unroute("**/cmd/*")
-    await page.evaluate(() => feiye.set({ tool: "select", prefs: { ...feiye.get().prefs, right: null, sticky: false } }))
+    await page.evaluate(() => app.set({ tool: "select", prefs: { ...app.get().prefs, right: null, sticky: false } }))
   })
   await test("dragging a thumbnail moves its page", async () => {
-    await page.evaluate(() => feiye.set({ prefs: { ...feiye.get().prefs, left: "pages" } }))
+    await page.evaluate(() => app.set({ prefs: { ...app.get().prefs, left: "pages" } }))
     await settled()
     const id = (await state()).active
     const texts = async () => Promise.all([0, 1, 2].map(async (p) => [...(await t.call("page.text", { doc: id, page: p })).text].slice(0, 9).join("")))
@@ -110,7 +107,7 @@ try {
     const b = await exit.boundingBox()
     near(b.x + b.width / 2, (await page.viewportSize()).width / 2, "on the centre line")
     await exit.click()
-    assert.equal(await page.evaluate(() => feiye.get().reading), false)
+    assert.equal(await page.evaluate(() => app.get().reading), false)
   })
   await test("the window's buttons stay in reach while a dialog is open", async () => {
     await page.keyboard.press("Control+,")
@@ -124,8 +121,8 @@ try {
   })
   await test("a stamp takes over angle and opacity of the one before", async () => {
     await page.evaluate(() => {
-      const { prefs } = feiye.get()
-      feiye.set({ prefs: { ...prefs, styles: { ...prefs.styles, stamp: { ...prefs.styles.stamp, rotation: 30, opacity: 0.5 } } }, tool: "stamp", pending: { stamp: "Approved", aspect: 3 } })
+      const { prefs } = app.get()
+      app.set({ prefs: { ...prefs, styles: { ...prefs.styles, stamp: { ...prefs.styles.stamp, rotation: 30, opacity: 0.5 } } }, tool: "stamp", pending: { stamp: "Approved", aspect: 3 } })
     })
     await page.keyboard.press("Home")
     await settled()
@@ -142,7 +139,7 @@ try {
     const id = (await state()).active
     const made = await t.call("annot.add", { doc: id, annots: [{ page: 0, kind: "redact", rect: [60, 400, 260, 440], color: "#dc2626", fill: "#000000" }] })
     assert.equal(made.length, 1, JSON.stringify(made))
-    await page.evaluate((id) => feiye.refresh(id), id)
+    await page.evaluate((id) => app.refresh(id), id)
     await page.keyboard.press("Control+s")
     await page.getByRole("dialog").waitFor()
     assert.match(await page.getByRole("dialog").innerText(), /Apply 1 Redaction Before Saving\?/)
@@ -208,12 +205,11 @@ try {
     const old = s.annots.filter((a) => a.kind === "distance")
     assert.equal(old.length, 1, "the calibration line itself leaves nothing behind")
     assert.match(old[0].measure.label, /^(9\.9|10|10\.0|10\.1) m$/, "twice as long as the known line")
-    await page.evaluate(() => feiye.dialog(null))
+    await page.evaluate(() => app.dialog(null))
     await command("measure")
     await settled()
     await shot("measure-panel")
   })
-  /** A plan with a room of 5 x 4 m drawn 1 to 50, with a corner that is no whole number anywhere. */
   const plan = (name, extra) => {
     const k = 72 / 25.4
     const [x, y, w, h] = [40.123456, 60.654321, 100 * k, 80 * k]
@@ -230,7 +226,6 @@ try {
     writeFileSync(t.at(name), pdf)
     return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
   }
-  /** Where a point of the page is on the screen. */
   const onScreen = async ([x, y]) => {
     const b = await page.locator('main [data-page="0"]').first().boundingBox()
     const g = (await state()).geometry[0]
@@ -245,14 +240,12 @@ try {
       await open(name)
       await prefs({ left: null, right: "measure", snap: true, measure: { scale: (25.4 / 72 / 1000) * 50, unit: "m", precision: 9 } })
       await page.keyboard.press("Control+0")
-      await page.evaluate(() => feiye.set({ tool: "area" }))
+      await page.evaluate(() => app.set({ tool: "area" }))
       await settled()
-      // A hand is off by some pixels every time.
       const press = async (i, by) => { const p = await onScreen(corners[i]); await page.mouse.move(p[0] + by[0], p[1] + by[1]); await settled(); return page.mouse.click(p[0] + by[0], p[1] + by[1]) }
       await press(0, [4, 3])
       assert.equal(await page.getByTestId("snap").getAttribute("data-kind"), "corner")
       await press(1, [-5, 2])
-      // Zooming in half way leaves the first corners where they are.
       await page.keyboard.press("Control+=")
       await settled()
       await press(2, [3, -3])
@@ -263,8 +256,7 @@ try {
       await settled()
       const made = async (kind) => (await state()).annots.filter((a) => a.kind === kind).at(-1).measure.label
       assert.equal(await made("area"), `${(20 * larger ** 2).toFixed(9)} m²`)
-      // The label while drawing is the one that stays.
-      await page.evaluate(() => feiye.set({ tool: "distance" }))
+      await page.evaluate(() => app.set({ tool: "distance" }))
       const [a, b] = [await onScreen(corners[0]), await onScreen(corners[2])]
       await page.mouse.move(a[0] + 3, a[1] - 4)
       await page.mouse.down()
@@ -276,7 +268,7 @@ try {
       await page.mouse.up()
       await settled()
       assert.equal(await made("distance"), diagonal)
-      await page.evaluate(() => feiye.set({ tool: "angle" }))
+      await page.evaluate(() => app.set({ tool: "angle" }))
       for (const i of [1, 0, 3]) await press(i, [3, 3])
       await settled()
       assert.equal(await made("angle"), "90.000000000°")
@@ -288,7 +280,7 @@ try {
     await open("free.pdf")
     await prefs({ snap: false, measure: { scale: 25.4 / 72, unit: "mm", precision: 3 } })
     await page.keyboard.press("Control+0")
-    await page.evaluate(() => feiye.set({ tool: "area" }))
+    await page.evaluate(() => app.set({ tool: "area" }))
     await settled()
     for (const i of [0, 2, 1, 3]) { const p = await onScreen(corners[i]); await page.mouse.click(p[0] + 4, p[1] + 4) }
     assert.equal(await page.getByTestId("snap").count(), 0)
@@ -309,10 +301,10 @@ try {
     assert.deepEqual(await steps(), ["Opened"])
     const doc = (await state()).active
     await page.evaluate(async (doc) => {
-      await feiye.call("annot.add", { doc, annots: [{ page: 0, kind: "square", rect: [100, 100, 200, 200] }] })
-      await feiye.call("page.rotate", { doc, pages: [1], degrees: 90 })
-      await feiye.call("annot.add", { doc, annots: [{ page: 0, kind: "circle", rect: [100, 100, 200, 200] }, { page: 0, kind: "note", rect: [10, 10, 30, 30] }] })
-      await feiye.refresh(doc)
+      await app.call("annot.add", { doc, annots: [{ page: 0, kind: "square", rect: [100, 100, 200, 200] }] })
+      await app.call("page.rotate", { doc, pages: [1], degrees: 90 })
+      await app.call("annot.add", { doc, annots: [{ page: 0, kind: "circle", rect: [100, 100, 200, 200] }, { page: 0, kind: "note", rect: [10, 10, 30, 30] }] })
+      await app.refresh(doc)
     }, doc)
     await settled()
     assert.deepEqual(await steps(), ["Opened", "Add Rectangle", "Rotate Pages", "Add Comments"])
@@ -330,7 +322,6 @@ try {
     await pane.getByRole("button", { name: "Add Comments" }).click()
     await settled()
     assert.equal(await count(), all)
-    // It floats over the page, in the corner it is dragged to.
     const main = await page.locator("main").boundingBox()
     const box = () => pane.boundingBox()
     let b = await box()
@@ -359,10 +350,10 @@ try {
     await open("report.pdf")
     const old = (await state()).active
     await page.evaluate(async ([doc, path]) => {
-      await feiye.call("doc.save", { doc, path, copy: true })
-      await feiye.open(path)
-      await feiye.call("page.delete", { doc: feiye.get().active, pages: [3] })
-      await feiye.refresh(feiye.get().active)
+      await app.call("doc.save", { doc, path, copy: true })
+      await app.open(path)
+      await app.call("page.delete", { doc: app.get().active, pages: [3] })
+      await app.refresh(app.get().active)
     }, [old, t.at("newer.pdf")])
     await settled()
     const newer = (await state()).active
@@ -382,7 +373,6 @@ try {
     const gone = await view.locator("[data-pair='3']").boundingBox()
     const seen = await view.boundingBox()
     assert.ok(gone.y > seen.y - 5 && gone.y < seen.y + seen.height / 2, "and it is in view")
-    // The toolbar and the keyboard work as everywhere.
     const wide = async () => (await view.locator("[data-side]").nth(2).boundingBox()).width
     const before = await wide()
     await page.keyboard.press("Control+=")
@@ -395,7 +385,6 @@ try {
     await settled()
     assert.deepEqual(await view.locator("header p.font-medium").allTextContents(), ["newer.pdf", "report.pdf"])
     assert.match(await panel.getByRole("list", { name: "Differences" }).textContent(), /Page Added/)
-    // Both columns fit in a small window.
     await page.keyboard.press("Control+2")
     await prefs({ left: "pages" })
     await page.setViewportSize({ width: 1024, height: 700 })
@@ -405,8 +394,7 @@ try {
     await page.setViewportSize({ width: 1440, height: 900 })
     await panel.getByRole("button", { name: "Other File" }).click()
     await page.getByTestId("viewer").waitFor()
-    // A file that is not open yet is opened without leaving this one.
-    await page.evaluate((path) => { feiye.host.pickOpen = async () => [path] }, t.at("form.pdf"))
+    await page.evaluate((path) => { app.host.pickOpen = async () => [path] }, t.at("form.pdf"))
     const here = (await state()).active
     await panel.getByRole("button", { name: "Choose a File" }).click()
     await view.waitFor()
@@ -421,13 +409,12 @@ try {
     await settled()
     const doc = (await state()).active
     const add = async (a) => {
-      const id = await page.evaluate(async ([doc, a]) => (await feiye.call("annot.add", { doc, annots: [a] }))[0].id, [doc, a])
-      await page.evaluate(([doc, id]) => feiye.refresh(doc).then(() => feiye.set((s) => ({ tabs: s.tabs.map((t) => (t.id === doc ? { ...t, selected: [id] } : t)) }))), [doc, id])
+      const id = await page.evaluate(async ([doc, a]) => (await app.call("annot.add", { doc, annots: [a] }))[0].id, [doc, a])
+      await page.evaluate(([doc, id]) => app.refresh(doc).then(() => app.set((s) => ({ tabs: s.tabs.map((t) => (t.id === doc ? { ...t, selected: [id] } : t)) }))), [doc, id])
       await settled()
       return (await state()).annots.find((x) => x.id === id)
     }
     const middle = (r) => [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]
-    /** Points at a place on the first page given as shares of its size, and pastes there. */
     const paste = async (u, v) => {
       const b = await page.locator('main [data-page="0"]').first().boundingBox()
       await page.mouse.move(b.x + u * b.width, b.y + v * b.height)
@@ -465,7 +452,6 @@ try {
     const at = [b.x + b.width * 0.7, b.y + 300]
     await page.mouse.move(...at)
     await page.keyboard.down("Control")
-    // Until the page is wider than the window: before that it stays in the middle.
     for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, -100); await settled() }
     b = await first()
     assert.ok(b.width > 1600, `${b.width}`)
@@ -501,7 +487,7 @@ try {
     assert.equal(await find("Feiye"), any)
     await panel.getByRole("button", { name: "Match Case" }).click()
     const doc = (await state()).active
-    await page.evaluate(async (doc) => { await feiye.call("annot.add", { doc, annots: [{ page: 0, kind: "note", rect: [10, 10, 30, 30], contents: "Look HERE" }] }); await feiye.refresh(doc) }, doc)
+    await page.evaluate(async (doc) => { await app.call("annot.add", { doc, annots: [{ page: 0, kind: "note", rect: [10, 10, 30, 30], contents: "Look HERE" }] }); await app.refresh(doc) }, doc)
     const left = page.locator("[data-panel=left]")
     await left.getByLabel("Filter Comments").fill("here")
     await left.getByText("Look HERE").waitFor()
@@ -542,7 +528,6 @@ try {
     assert.equal(await box.getByLabel("Description of picture 1").inputValue(), "A blue square")
     assert.equal(await box.getByLabel("Title").inputValue(), "Yearly report")
     await page.keyboard.press("Escape")
-    // One undo takes the descriptions back, the next one the tags.
     await page.keyboard.press("Control+z")
     await settled()
     await page.keyboard.press("Control+z")
@@ -566,7 +551,7 @@ try {
   })
   await test("menus open with a click, not in passing", async () => {
     await page.reload()
-    await page.waitForFunction(() => window.feiye)
+    await page.waitForFunction(() => window.app)
     await open("report.pdf")
     const menu = (name) => page.getByRole("menuitem", { name, exact: true })
     const opened = () => page.locator("[data-slot=menubar-trigger][data-state=open]").allTextContents()
@@ -606,7 +591,7 @@ try {
   await test("an area is closed on its first corner and follows the pointer when dragged", async () => {
     const p = await page.locator('main [data-page="0"]').first().boundingBox()
     const at = (x, y) => [p.x + x, Math.max(p.y, 80) + y]
-    await page.evaluate(() => feiye.set({ tool: "area" }))
+    await page.evaluate(() => app.set({ tool: "area" }))
     for (const c of [[100, 150], [350, 150], [350, 300]]) await page.mouse.click(...at(...c))
     await page.mouse.move(...at(100, 300))
     await settled()
@@ -619,7 +604,6 @@ try {
     const [area] = (await state()).annots.filter((a) => a.kind === "area")
     assert.equal(area.points.length, 4, "the last click closed it")
     assert.equal(area.measure.label, shown)
-    // The thing itself moves, not an outline of it.
     await page.mouse.move(...at(200, 220))
     await page.mouse.down()
     await page.mouse.move(...at(210, 230))
@@ -639,7 +623,7 @@ try {
     await settled()
   })
   await test("going from one dialog to the next does not flash", async () => {
-    await page.evaluate(() => feiye.dialog({ kind: "sign" }))
+    await page.evaluate(() => app.dialog({ kind: "sign" }))
     const add = page.getByRole("button", { name: "Add Certificate" })
     await add.waitFor()
     await page.waitForTimeout(400)
@@ -654,7 +638,7 @@ try {
     const least = await page.evaluate(() => (cancelAnimationFrame(window.looking), Math.min(...window.seen)))
     assert.equal(least, 1, "the shade behind stays as it is")
     await page.keyboard.press("Escape")
-    await page.evaluate(() => feiye.set({ dialog: null }))
+    await page.evaluate(() => app.set({ dialog: null }))
   })
   await test("matches to redact are listed, shown and left out one by one", async () => {
     await prefs({ right: "redact", left: "pages" })
@@ -681,7 +665,6 @@ try {
     await list.getByRole("checkbox").nth(1).click()
     await settled()
     assert.equal(await marks(), all)
-    // The message afterwards: words over the whole width, the button in a row below them.
     await panel.getByRole("button", { name: /^Apply/ }).click()
     await page.getByRole("dialog").getByRole("button", { name: "Apply Redactions" }).click()
     const message = page.locator("[data-sonner-toast]").filter({ hasText: "Redactions applied" })
@@ -696,21 +679,20 @@ try {
   })
   await test("what has nothing to do is greyed out", async () => {
     const button = (name) => page.locator("[data-panel=right]").getByRole("button", { name })
-    await page.waitForFunction(() => feiye.get().tabs.find((t) => t.id === feiye.get().active).facts)
+    await page.waitForFunction(() => app.get().tabs.find((t) => t.id === app.get().active).facts)
     assert.ok(await button("Find and Remove").isEnabled())
     await prefs({ right: "protect" })
     assert.ok(await button("Check Signatures").isDisabled())
     await prefs({ right: "export" })
     assert.ok(await button("Pictures Inside the Document").isDisabled())
-    // Nothing hidden is left once everything has been removed.
     await page.evaluate(async () => {
-      const doc = feiye.get().active
-      const found = await feiye.call("sanitize.inspect", { doc })
-      await feiye.call("sanitize.apply", { doc, items: found.map((f) => f.id) })
-      await feiye.refresh(doc)
+      const doc = app.get().active
+      const found = await app.call("sanitize.inspect", { doc })
+      await app.call("sanitize.apply", { doc, items: found.map((f) => f.id) })
+      await app.refresh(doc)
     })
     await prefs({ right: "redact" })
-    await page.waitForFunction(() => feiye.get().tabs.find((t) => t.id === feiye.get().active).facts?.hidden === false)
+    await page.waitForFunction(() => app.get().tabs.find((t) => t.id === app.get().active).facts?.hidden === false)
     assert.ok(await button("Find and Remove").isDisabled())
   })
   await test("comments are what somebody wrote, all markup is everything", async () => {
@@ -718,8 +700,8 @@ try {
     await prefs({ right: null, left: "comments" })
     const doc = (await state()).doc.id
     await page.evaluate(async (doc) => {
-      await feiye.call("annot.add", { doc, annots: [{ page: 0, kind: "square", rect: [20, 20, 60, 60] }, { page: 0, kind: "note", rect: [80, 80, 100, 100], contents: "Look here" }] })
-      await feiye.refresh(doc)
+      await app.call("annot.add", { doc, annots: [{ page: 0, kind: "square", rect: [20, 20, 60, 60] }, { page: 0, kind: "note", rect: [80, 80, 100, 100], contents: "Look here" }] })
+      await app.refresh(doc)
     }, doc)
     await settled()
     const panel = page.locator("[data-panel=left]")
@@ -744,7 +726,6 @@ try {
     assert.equal(await page.locator("[data-bar=status]").count(), 0)
     await box.getByRole("tab", { name: "Appearance" }).click()
     await shot("settings")
-    // A trusted time server is there from the start. Taking it out is a choice, which stays.
     await box.getByRole("tab", { name: "Privacy and Updates" }).click()
     const server = box.getByRole("textbox", { name: "Timestamp Server" })
     assert.equal(await server.inputValue(), "http://timestamp.digicert.com")
@@ -752,13 +733,13 @@ try {
     await page.keyboard.press("Escape")
     await settled()
     await page.reload()
-    await page.waitForFunction(() => window.feiye)
-    const saved = await page.evaluate(() => feiye.get().prefs)
+    await page.waitForFunction(() => window.app)
+    const saved = await page.evaluate(() => app.get().prefs)
     assert.deepEqual([saved.timestamp_server, saved.palette, saved.status_bar, saved.hidden_tools], ["", false, false, ["measure"]])
     await prefs({ timestamp_server: "http://timestamp.digicert.com", palette: true, status_bar: true, hidden_tools: [] })
   })
   await test("an update says what is new, point by point", async () => {
-    await page.evaluate(() => feiye.dialog({ kind: "update", update: { version: "9.9.9", notes: "- First thing\n- Second thing\n" } }))
+    await page.evaluate(() => app.dialog({ kind: "update", update: { version: "9.9.9", notes: "- First thing\n- Second thing\n" } }))
     const box = page.getByRole("dialog", { name: "Version 9.9.9 Is Ready" })
     await box.getByRole("heading", { name: "Changelog" }).waitFor()
     assert.deepEqual(await box.getByRole("listitem").allTextContents(), ["First thing", "Second thing"])
@@ -766,15 +747,15 @@ try {
   })
   await test("long work shows how far it is and can be stopped", async () => {
     await page.evaluate(async (path) => {
-      const { id } = await feiye.call("doc.merge", { files: Array.from({ length: 40 }, () => ({ path })) })
-      feiye.host.pickSave = async () => path.replace("report.pdf", "long.docx")
-      await feiye.refresh(id)
-      await feiye.call("doc.save", { doc: id, path: path.replace("report.pdf", "long.pdf") })
-      await feiye.call("doc.close", { doc: id })
-      await feiye.open(path.replace("report.pdf", "long.pdf"))
+      const { id } = await app.call("doc.merge", { files: Array.from({ length: 40 }, () => ({ path })) })
+      app.host.pickSave = async () => path.replace("report.pdf", "long.docx")
+      await app.refresh(id)
+      await app.call("doc.save", { doc: id, path: path.replace("report.pdf", "long.pdf") })
+      await app.call("doc.close", { doc: id })
+      await app.open(path.replace("report.pdf", "long.pdf"))
     }, t.at("report.pdf"))
     await settled()
-    await page.evaluate(() => feiye.dialog({ kind: "export", format: "docx" }))
+    await page.evaluate(() => app.dialog({ kind: "export", format: "docx" }))
     await page.getByRole("dialog").getByRole("button", { name: "Export", exact: true }).click()
     const card = page.locator("[data-sonner-toast]").filter({ hasText: "Exporting" })
     const share = async () => parseInt((await card.textContent()).match(/(\d+)%/)?.[1] ?? "-1")
@@ -786,7 +767,6 @@ try {
     await card.getByRole("button", { name: "Cancel" }).click()
     await card.waitFor({ state: "detached" })
     await settled()
-    // Stopping it is what was asked for.
     assert.ok(t.problems.every((p) => p.includes("cancelled")), t.problems.join())
     t.problems.length = 0
   })

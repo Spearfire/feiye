@@ -1,8 +1,3 @@
-//! Finds the newest Feiye and makes sure that it is genuine.
-//!
-//! Where to look and whose signature counts are the settings of the app's own updater, so the
-//! two can never disagree.
-
 use base64::{engine::general_purpose::STANDARD, Engine};
 use minisign_verify::{PublicKey, Signature};
 use serde_json::Value;
@@ -11,10 +6,8 @@ use std::time::Duration;
 use ureq::tls::{RootCerts, TlsConfig};
 
 const APP: &str = include_str!("../../desktop/src-tauri/tauri.conf.json");
-/// Far more than an installer takes.
 const MAX_SIZE: u64 = 1 << 30;
 
-/// Written for the person installing.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Problem {
     #[error("This installer was built without an update channel.")]
@@ -31,7 +24,6 @@ pub enum Problem {
 
 pub struct Channel {
     pub endpoint: String,
-    /// As in the settings: the public key file in Base64.
     pub key: String,
 }
 
@@ -43,7 +35,6 @@ impl Channel {
         Ok(Channel { endpoint: text(&updater["endpoints"][0])?, key: text(&updater["pubkey"])? })
     }
 
-    /// The newest installer, checked. `progress` gets the share that has arrived.
     pub fn newest(&self, progress: impl Fn(f64)) -> Result<Vec<u8>, Problem> {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_connect(Some(Duration::from_secs(20)))

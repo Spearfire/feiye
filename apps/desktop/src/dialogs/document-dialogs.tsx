@@ -106,7 +106,6 @@ export function ExportDialog({ tab, format: first, protect: locked }: { tab: Tab
   const range = usePageRange(tab)
   const image = IMAGE.includes(format)
   const pdf = format === "pdf"
-  // Only faxes want pure black dots; everything else gets shades of gray.
   const tone = color === "mono" && format !== "tiff" ? "gray" : color
   const geo = tab.geometry[range.pages?.[0] ?? tab.view.page]
   const marks = tab.annots?.filter((a) => a.kind === "redact").length ?? 0
@@ -249,7 +248,6 @@ export function MergeDialog() {
   )
 }
 
-/** Which of the languages Windows can recognize to look for. They are asked for once `wanted`. */
 export function useOcrLanguage(wanted = true) {
   const [languages, setLanguages] = useState<{ id: string; name: string }[] | null>(null)
   const [language, setLanguage] = useState("")
@@ -308,7 +306,6 @@ export function InsertDialog({ tab }: { tab: Tab }) {
       const found = await probe(path)
       if (found) to += (await change<number>("page.insert_file", { at: to, path, password: found.password })) ?? 0
     }
-    // Nothing chosen or nothing that worked: the settings stay for another try.
     if (to > at) close()
   }
   return (

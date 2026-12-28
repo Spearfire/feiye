@@ -1,16 +1,8 @@
-/**
- * The grid of physical pixels. Windows scales by 125%, 150% and so on, where one CSS pixel is not a
- * whole number of physical ones. Whatever lands between two pixels looks blurred or half a pixel off
- * beside its neighbour, so sizes are multiples of 4 (whole at every 25% step) and the rest comes from here.
- */
 import { useLayoutEffect, useRef, useState } from "react"
 
 const ratio = () => devicePixelRatio || 1
-/** The nearest whole physical pixel, in CSS pixels. */
 export const snap = (v: number, k = ratio()) => Math.round(v * k) / k
-/** Downwards, forgiving what fractions lose on the way. */
 export const snapDown = (v: number, k = ratio()) => Math.floor(v * k + 0.1) / k
-/** A size that leaves two equal margins of whole pixels inside `space`. */
 export function snapInside(v: number, space: number, k = ratio()) {
   const [size, room] = [Math.max(1, Math.round(v * k)), Math.round(space * k)]
   const odd = (room - size) % 2 !== 0
@@ -21,11 +13,9 @@ function publish() {
   const k = ratio()
   const s = document.documentElement.style
   s.setProperty("--dot", `${1 / k}px`)
-  // As wide as a 1px border really is.
   s.setProperty("--hair", `${Math.max(1, Math.floor(k)) / k}px`)
 }
 const listeners = new Set<() => void>()
-/** Moving the window to another monitor changes the ratio, so this keeps watching. */
 export function watchPixels() {
   publish()
   matchMedia(`(resolution: ${ratio()}dppx)`).addEventListener("change", () => {
@@ -33,7 +23,6 @@ export function watchPixels() {
     listeners.forEach((f) => f())
   }, { once: true })
 }
-/** Draws a picture as the engine makes it: width, height, then four bytes for each pixel. */
 export function drawPicture(c: HTMLCanvasElement | OffscreenCanvas, picture: ArrayBuffer) {
   const [w, h] = new Uint32Array(picture, 0, 2)
   c.width = w
@@ -51,13 +40,11 @@ export function useRatio() {
   }, [])
   return k
 }
-/** Exact size of an element's content, which `clientWidth` rounds. */
 export function watchSize(el: Element, f: (width: number, height: number) => void) {
   const ro = new ResizeObserver(([e]) => f(snapDown(e.contentRect.width), snapDown(e.contentRect.height)))
   ro.observe(el)
   return () => ro.disconnect()
 }
-/** Moves a box between two flexible ones inwards to whole pixels. */
 export function useSnapped<T extends HTMLElement>() {
   const ref = useRef<T>(null)
   const k = useRatio()
@@ -77,13 +64,11 @@ export function useSnapped<T extends HTMLElement>() {
   }, [k])
   return ref
 }
-/** Centres a block in the area that scrolls it, on whole pixels, with at least `least` above and below. */
 export function useMiddle<T extends HTMLElement>(least: number) {
   const ref = useRef<T>(null)
   const k = useRatio()
   useLayoutEffect(() => {
     const el = ref.current!
-    // A margin on its way to its new value would be measured as it was before, and added twice.
     el.style.transitionProperty = "none"
     const place = () => {
       const [r, room] = [el.getBoundingClientRect(), el.parentElement!.getBoundingClientRect()]
@@ -99,7 +84,6 @@ export function useMiddle<T extends HTMLElement>(least: number) {
   }, [least, k])
   return ref
 }
-/** Centres a floating box in the window on whole pixels. `top` fixes its upper edge at that share of the window. */
 export function useCentred<T extends HTMLElement>(top?: number) {
   const ref = useRef<T>(null)
   const k = useRatio()

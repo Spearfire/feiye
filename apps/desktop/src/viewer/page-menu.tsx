@@ -1,4 +1,3 @@
-/** Right-click menu of the page area. What it offers depends on what is under the pointer. */
 import { useState } from "react"
 import { toast } from "sonner"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu"
@@ -24,7 +23,6 @@ type Under =
   | null
 
 let chosen: (() => unknown) | null = null
-/** A menu whose commands run once it has given the focus back, so whatever they focus keeps it. */
 export function Menu({ children }: { children: React.ReactNode }) {
   return (
     <ContextMenuContent className="min-w-52" onCloseAutoFocus={() => {
@@ -45,7 +43,6 @@ export function Item({ children, run, keys, disabled, danger }: { children: Reac
 const ActionItem = ({ id }: { id: string }) => (
   <Item run={() => runAction(id)} keys={byId[id].keys?.[0]} disabled={!isEnabled(byId[id])}>{byId[id].label}</Item>
 )
-/** The same page commands on the page itself and on its thumbnail. */
 export function PageItems({ page, count }: { page: number; count: number }) {
   return (
     <>

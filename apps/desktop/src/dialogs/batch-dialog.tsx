@@ -20,7 +20,6 @@ interface Input { doc?: number; path?: string; password?: string; name: string; 
 interface Outcome { name: string; files: string[]; bates: [string, string] | null; note: string | null; error: string | null }
 type StepId = "header_footer" | "watermark" | "background" | "bates" | "ocr" | "flatten" | "sanitize" | "reduce" | "protect"
 
-/** The same steps on many files, left what goes in, right what happens to it. */
 export function BatchDialog({ bates }: { bates?: boolean }) {
   const { tabs, active } = get()
   const fromTab = (t: Tab): Input => ({ doc: t.id, name: t.doc.name, count: t.doc.page_count })
@@ -46,7 +45,6 @@ export function BatchDialog({ bates }: { bates?: boolean }) {
     }
   }
 
-  // In the order they happen: what is recognized or stamped comes before what shrinks and locks.
   const all: { id: StepId; label: string; command: string; args?: object; ok?: boolean; ui?: React.ReactNode }[] = [
     ...(["header_footer", "watermark", "background", "bates"] as const).map((id) => ({ id, label: decor[id].title, command: `decor.${id}`, args: decor[id].args, ok: decor[id].ok, ui: decor[id].ui })),
     { id: "ocr", label: "Recognize Text in Scans", command: "ocr.run", args: { language: ocr.language, skip_text_pages: true }, ok: !!ocr.language, ui: ocr.ui },
@@ -58,7 +56,6 @@ export function BatchDialog({ bates }: { bates?: boolean }) {
     },
     { id: "protect", label: "Protect with a Password", command: "security.set", args: protection.value, ok: protection.ok, ui: protection.ui },
   ]
-  // What the dialog was opened for stands first.
   const shown = bates ? [...all].sort((a, b) => +(b.id === "bates") - +(a.id === "bates")) : all
   const steps = all.filter((s) => on.includes(s.id))
   const ok = files.length > 0 && (steps.length > 0 || format !== "pdf") && steps.every((s) => s.ok !== false)
@@ -75,7 +72,6 @@ export function BatchDialog({ bates }: { bates?: boolean }) {
     if (!r) return
     const made = r.flatMap((o) => o.files)
     if (made.length) toast.success(`${plural(made.length, "file")} saved`, openAction(made[0]))
-    // Numbers given out are worth writing down, and so is anything that went wrong.
     if (r.some((o) => o.error || o.note || o.bates)) setResults(r)
     else close()
   }

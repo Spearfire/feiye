@@ -13,11 +13,9 @@ import { checkForUpdate } from "@/lib/updates"
 import { close, Modal } from "./modal"
 
 const useOne = <K extends keyof Prefs>(k: K) => useStore((s) => s.prefs[k])
-/** A setting that is on or off. */
 function Switch({ of, label, disabled }: { of: { [K in keyof Prefs]: Prefs[K] extends boolean ? K : never }[keyof Prefs]; label: string; disabled?: boolean }) {
   return <Check label={label} checked={useOne(of)} disabled={disabled} onChange={(on) => setPrefs({ [of]: on })} />
 }
-/** Kept when the box is left, and also when Escape closes the dialog around it. */
 function TextSetting({ of, label, placeholder, disabled }: { of: "author" | "timestamp_server"; label: string; placeholder: string; disabled?: boolean }) {
   const saved = useOne(of)
   const [text, setText] = useState(saved)
@@ -114,7 +112,6 @@ function Privacy() {
 }
 
 const PARTS = [["general", "General", General], ["appearance", "Appearance", Appearance], ["features", "Features", Features], ["privacy", "Privacy and Updates", Privacy]] as const
-/** Everything about the app in one place. */
 export function SettingsDialog() {
   return (
     <Modal title="Settings" width={720} flush>

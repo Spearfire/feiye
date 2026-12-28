@@ -1,4 +1,3 @@
-/** The document's edits, floating over a bottom corner of the page. */
 import { ChevronDown, ChevronUp, X } from "lucide-react"
 import { useEffect, useRef } from "react"
 import { IconButton } from "@/components/parts"
@@ -8,7 +7,6 @@ import { useStore, type Tab } from "@/lib/store"
 import { cn } from "@/lib/utils"
 import { useDocData } from "@/panels/document-parts"
 
-/** The engine forgets what is older. */
 const REMEMBERED = 200
 
 export function HistoryPane({ tab }: { tab: Tab }) {

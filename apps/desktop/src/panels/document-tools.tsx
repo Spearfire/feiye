@@ -25,8 +25,7 @@ import { markMatches, Matches, type Match } from "./matches"
 import { SearchToggles } from "./search"
 import { Opacity, StyleEditor } from "./style-editor"
 
-/** Full-width command, icon in a fixed column. */
-function Command({ icon: Icon, children, onClick, id, disabled }: { icon: LucideIcon; children: React.ReactNode; onClick?: () => unknown; /** An entry of the action table, which knows whether there is anything to do. */ id?: string; disabled?: boolean }) {
+function Command({ icon: Icon, children, onClick, id, disabled }: { icon: LucideIcon; children: React.ReactNode; onClick?: () => unknown; id?: string; disabled?: boolean }) {
   useStore((s) => s.prefs.lockdown)
   return (
     <Button variant="ghost" disabled={disabled || (!!id && !isEnabled(byId[id]))} className="-mx-2 justify-start gap-2 font-normal" onClick={() => void (id ? runAction(id) : onClick?.())}>
@@ -160,7 +159,6 @@ export function RedactTools({ tab }: { tab: Tab }) {
   useEffect(() => void attempt(async () => setPatterns(await call("redact.patterns"))), [])
   const marks = tab.annots?.filter((a) => a.kind === "redact").length ?? 0
   const search = async () => {
-    // An expression may have commas of its own.
     const words = (how.regex ? [custom] : custom.split(",")).map((s) => s.trim()).filter(Boolean)
     const hits = await attempt(() => work<SearchHit[]>("redact.find", { doc: tab.id, patterns: on, custom: words, ...how }))
     if (hits) setFound(await markMatches(tab, hits))
@@ -169,7 +167,6 @@ export function RedactTools({ tab }: { tab: Tab }) {
     if (!(await confirm(`Apply ${plural(marks, "Redaction")}?`, "Everything under the marks is permanently removed from the file, not just covered. Save under a new name if you need to keep the original." + (tab.fields?.some((f) => f.signed) ? " The signatures in this document are cleared, because the signed content changes." : ""), "Apply Redactions", true))) return
     const r = await change<{ regions: number }>("redact.apply")
     if (!r) return
-    // What was found is gone.
     setFound(null)
     toast.success("Redactions applied", { description: "Metadata such as the author and dates may remain.", action: { label: "Check Now", onClick: () => openDialog({ kind: "sanitize" }) } })
   }

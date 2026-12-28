@@ -1,5 +1,4 @@
 const ICON: &str = "../desktop/src-tauri/icons/icon.ico";
-/// `asInvoker` because Feiye installs for the current user, version 6 for the progress dialog.
 const MANIFEST: &str = r#"<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges>
     <requestedExecutionLevel level="asInvoker" uiAccess="false"/>

@@ -14,6 +14,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Feiye",
         "width": 1280,
         "height": 860,
@@ -52,21 +53,13 @@
       "icons/icon.ico"
     ],
     "createUpdaterArtifacts": true,
-    "fileAssociations": [
-      {
-        "ext": [
-          "pdf"
-        ],
-        "name": "Feiye.pdf",
-        "description": "PDF Document",
-        "mimeType": "application/pdf",
-        "role": "Editor"
-      }
-    ],
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "installerHooks": "windows/hooks.nsh"
+        "installerHooks": "windows/hooks.nsh",
+        "customLanguageFiles": {
+          "English": "windows/English.nsh"
+        }
       }
     }
   },

@@ -1,5 +1,3 @@
-// Whole jobs through the command table, checked with independent tools (qpdf, poppler).
-// Needs `cargo build -p feiye-devserver`, qpdf and poppler-utils.
 import assert from "node:assert/strict"
 import { createServer } from "node:http"
 import { execFileSync, spawn } from "node:child_process"
@@ -9,10 +7,10 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const root = fileURLToPath(new URL("../../..", import.meta.url))
-const tmp = mkdtempSync(join(tmpdir(), "feiye-flow-"))
+const tmp = mkdtempSync(join(tmpdir(), "workflow-test-"))
 const at = (n) => join(tmp, n)
 const port = process.env.PORT ?? "4392"
-const server = spawn(process.env.DEVSERVER ?? join(root, "target/debug/feiye-devserver"), [".", port], { cwd: root, env: { ...process.env, FEIYE_DATA: at("data") }, stdio: "ignore" })
+const server = spawn(process.env.DEVSERVER ?? join(root, "target/debug/devserver"), [".", port], { cwd: root, env: { ...process.env, DATA_DIR: at("data") }, stdio: "ignore" })
 const post = (c, a) => fetch(`http://127.0.0.1:${port}/cmd/${c}`, { method: "POST", body: JSON.stringify(a ?? {}) })
 async function run(c, a) {
   const r = await post(c, a)
@@ -29,7 +27,6 @@ const open = async (f, password) => {
   return (await run("doc.open", { path: at(f), password })).id
 }
 const saveAs = async (doc, name) => { await run("doc.save", { doc, path: at(name) }); return at(name) }
-/** Every stream in the file, unpacked, to look for leftovers. */
 const raw = (f) => { execFileSync("qpdf", ["--qdf", "--object-streams=disable", f, `${f}.qdf`]); return readFileSync(`${f}.qdf`, "latin1") }
 
 let failed = 0
@@ -96,7 +93,6 @@ try {
     const doc = await open("report.pdf")
     await run("security.set", { doc, open_password: "correct horse battery", owner_password: "another long one", permissions: { print: "none", change: "none", copy: false, accessibility: true }, algorithm: "aes256" })
     const f = at("locked.pdf")
-    // Work on a copy: opening a file that is already open just returns to it.
     copyFileSync(await saveAs(doc, "original.pdf"), f)
     assert.match(check(f, "--password=correct horse battery"), /AESv3/)
     assert.throws(() => execFileSync("pdftotext", [f, "-"], { stdio: "pipe" }))
@@ -183,7 +179,6 @@ try {
     authority.close()
     check(at("stamped.pdf"))
     const [s] = await run("sign.list", { doc })
-    // Nobody vouches for this authority, so its time confirms nothing. The engine tests cover a trusted one.
     assert.equal(s.time_source, "claimed")
     assert.match(s.message, /timestamp authority is not known/)
     assert.equal(s.signer, "Test Timestamp Authority")

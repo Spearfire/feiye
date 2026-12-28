@@ -17,19 +17,16 @@ import { cn } from "@/lib/utils"
 const GROUPS: Action["group"][] = ["File", "Edit", "View", "Go", "Tools", "Document", "Settings", "Help"]
 const drag = { "data-tauri-drag-region": true }
 
-/** The window's own frame: menus left, command search on the centre line, window buttons right. */
 export const TitleBar = memo(function TitleBar() {
   const palette = useStore((s) => s.prefs.palette)
   const themes = useStore((s) => s.prefs.theme_button)
   return (
     <header {...drag} className="bg-sidebar centre-line h-[var(--bar)] shrink-0 border-b [--mid:28px] min-[1152px]:[--mid:192px] xl:[--mid:288px]" data-bar="title">
       <div {...drag} className="flex min-w-0 items-center">
-        {/* Above the icons of the bar at the left. */}
         <span {...drag} className="flex w-11 shrink-0 justify-center"><Logo className="pointer-events-none size-5" /></span>
         <Menubar className="h-7 gap-0 border-0 bg-transparent p-0">
           {GROUPS.map((g) => (
             <MenubarMenu key={g}>
-              {/* Menus open with a click. Passing over the others must not open them. */}
               <MenubarTrigger onPointerEnter={(e) => e.preventDefault()} className="w-words h-7 justify-center py-0 max-[1023px]:px-1.5 text-muted-foreground aria-expanded:text-foreground focus-visible:bg-muted">{g}</MenubarTrigger>
               <MenubarContent className="max-h-[calc(100vh-4rem)] w-80 overflow-y-auto">
                 {actions.filter((a) => a.group === g).map((a) => <Entry key={a.id} a={a} />)}
@@ -60,7 +57,6 @@ function Entry({ a }: { a: Action }) {
       {(a.keys ?? a.letter) && <MenubarShortcut>{a.keys?.[0] ?? a.letter!.toUpperCase()}</MenubarShortcut>}
     </>
   )
-  // Dialogs must open after the menu has returned focus.
   const run = () => setTimeout(() => runAction(a.id))
   return (
     <>
@@ -74,13 +70,11 @@ function Entry({ a }: { a: Action }) {
   )
 }
 
-/** Only there while Feiye is kept off the internet. */
 function Lockdown() {
   const on = useStore((s) => s.prefs.lockdown)
   return on && <IconButton icon={GlobeLock} label="Lockdown is on" onClick={() => runAction("settings.lockdown")} />
 }
 
-/** One click between light and dark. "Match Windows" stays available in Settings. */
 function ThemeToggle() {
   const dark = useDark()
   return <IconButton icon={dark ? Sun : Moon} label={dark ? "Light Mode" : "Dark Mode"} onClick={() => setPrefs({ theme: dark ? "light" : "dark" })} />

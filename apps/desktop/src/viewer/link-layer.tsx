@@ -82,7 +82,6 @@ export const LinkLayer = memo(function LinkLayer({ tab, page, t, active, editing
       style={{ ...t.box(l.rect), cursor: "pointer" }}
       onPointerDown={(e) => (pressed.current = [e.clientX, e.clientY])}
       onClick={(e) => {
-        // Dragging across a link is not following it.
         if (e.detail && Math.hypot(e.clientX - pressed.current[0], e.clientY - pressed.current[1]) > 5) return
         if (editing && !l.id.startsWith("web-")) void openDialog({ kind: "link", page, rect: l.rect, id: l.id })
         else void followTarget(l.target)

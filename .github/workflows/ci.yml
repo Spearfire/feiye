@@ -26,9 +26,8 @@ jobs:
       - run: npm run build
         working-directory: apps/desktop
       - run: cargo test --workspace --no-fail-fast
-      # One step each, so that the list on GitHub names what failed. The suites run even after another one did.
       - if: runner.os == 'Linux'
-        run: cargo build -p feiye-devserver
+        run: cargo build -p devserver
       - if: runner.os == 'Linux'
         run: npx playwright install --with-deps chromium
         id: browser

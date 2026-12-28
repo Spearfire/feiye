@@ -4,7 +4,6 @@ import { twMerge } from "tailwind-merge"
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
-/** Runs something on the next Escape, which then does nothing else. Returns a way to stop waiting. */
 export function onEscape(run: () => void) {
   const key = (e: KeyboardEvent) => {
     if (e.key !== "Escape") return
@@ -16,9 +15,7 @@ export function onEscape(run: () => void) {
 }
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
-/** The last part of a path. */
 export const fileName = (path: string) => path.split(/[\\/]/).pop()!
-/** A document's name without its ending. */
 export const stem = (name: string) => name.replace(/\.pdf$/i, "")
 
 export function formatBytes(n: number) {
@@ -39,7 +36,6 @@ export function formatDate(iso?: string | null, time = true) {
 }
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`
 
-/** "1-3, 7" -> [0,1,2,6]. Null when it cannot be read. */
 export function parsePages(text: string, count: number): number[] | null {
   const out = new Set<number>()
   for (const part of text.split(/[,;]/).map((s) => s.trim())) {
@@ -53,7 +49,6 @@ export function parsePages(text: string, count: number): number[] | null {
   }
   return out.size ? [...out].sort((a, b) => a - b) : null
 }
-/** [0,1,2,6] -> "1-3, 7" */
 export function formatPages(pages: number[]) {
   const s = [...pages].sort((a, b) => a - b)
   const parts: string[] = []

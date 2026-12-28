@@ -70,30 +70,49 @@ https://github.com/Spearfire/feiye/releases/latest/download/feiye_setup_x64.exe
 The newest version itself lies in the branch `updates`, which the workflow fills. Installed copies fetch it quietly, offer it, and restart as the new version with the same documents open.
 The installer is not signed with a Windows code signing certificate, so SmartScreen warns people the first time. Buying a certificate is the only cure.
 
+## What it installs
+
+Everything is in the folder you choose, `%LOCALAPPDATA%\Feiye` unless you pick another:
+
+```
+Feiye.exe
+uninstall.exe
+settings.json       every setting, in sections, plus recent files, certificates and printer settings
+dependencies/       PDFium and the licenses
+data/
+  recovery/         copies of unsaved work
+  engine/           copies of PDFium, so that pages are drawn side by side
+  window/           what the web view keeps
+```
+
+You can edit `settings.json` while Feiye is closed. If it cannot be read, Feiye starts with its defaults and keeps your file as `settings.unreadable.json`. In a folder Feiye may not write to, settings and data go to `%APPDATA%\app.feiye.viewer` instead.
+
+The registry only holds what Windows asks for there: the PDF file type, **Open with**, default apps and the entry in **Installed apps**. Uninstalling removes all of it together with the folder. Updating keeps your settings.
+
 ## How it is put together
 
-Each part is its own crate with one job. Only `feiye-platform` and the window in `apps/desktop/src-tauri` know about the operating system, so porting means adding an implementation there.
+Each part is its own crate with one job. Only `platform_engine` and the window in `apps/desktop/src-tauri` know about the operating system, so porting means adding an implementation there.
 
 ```
 crates/
-  feiye-core       shared types: colours, rectangles, errors
-  feiye-doc        the open document, undo, saving
-  feiye-render     drawing pages, text, search (PDFium)
-  feiye-content    writing text, shapes and images into pages
-  feiye-annot      comments and drawings
-  feiye-forms      form fields
-  feiye-edit       pages, content, links, bookmarks, watermarks
-  feiye-security   passwords, certificates, signatures
-  feiye-redact     redaction, blur, metadata
-  feiye-convert    export, import, file size, comparison
-  feiye-measure    lengths, areas and angles, the only place where anything is measured
-  feiye-print      print layout and preview, independent of the printer
-  feiye-platform   Windows printing, text recognition, shell
-  feiye-app        every command the interface can call
+  core_engine        shared types: colours, rectangles, errors
+  document_engine    the open document, undo, saving
+  render_engine      drawing pages, text, search (PDFium)
+  content_engine     writing text, shapes and images into pages
+  annotation_engine  comments and drawings
+  form_engine        form fields
+  edit_engine        pages, content, links, bookmarks, watermarks
+  security_engine    passwords, certificates, signatures
+  redaction_engine   redaction, blur, metadata
+  export_engine      export, import, file size, comparison
+  accuracy_engine    lengths, areas and angles, the only place where anything is measured
+  print_engine       print layout and preview, independent of the printer
+  platform_engine    Windows printing, text recognition, shell
+  app_engine         every command the interface can call
 apps/
-  desktop         the interface (React, shadcn/ui) and its Tauri window
-  devserver       the same engine behind a browser tab, for development and tests
-  setup           the small installer that fetches the newest version
+  desktop            the interface (React, shadcn/ui) and its Tauri window
+  devserver          the same engine behind a browser tab, for development and tests
+  setup              the small installer that fetches the newest version
 ```
 
 More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/COMMANDS.md](docs/COMMANDS.md) and [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md). The notes on which Acrobat features were kept or skipped, and why, are in [docs/research](docs/research).
@@ -107,7 +126,7 @@ cargo test
 The interface tests drive the real app in a browser, `test:align` measures the layout: at five Windows display scales and window sizes from 940 × 600 to 2560 × 1440, every control has to sit on whole physical pixels, in line with its neighbours, and centred where it should be:
 
 ```powershell
-cargo build -p feiye-devserver
+cargo build -p devserver
 cd apps/desktop
 npm run build
 npm run test:align

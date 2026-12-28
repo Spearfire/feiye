@@ -15,7 +15,6 @@ import { plural } from "@/lib/utils"
 import { close, Modal, usePageRange } from "./modal"
 
 type LayoutType = "size" | "poster" | "multiple" | "booklet"
-/** What the dialog remembers between prints. */
 const initial = {
   printer: "",
   copies: 1,
@@ -28,7 +27,6 @@ const initial = {
   type: "size" as LayoutType,
   mode: "shrink" as "fit" | "fill" | "actual" | "shrink" | "custom",
   scale: 100,
-  /** Paper as large as each page: the default for files, so nothing is added around the page. */
   own_size: null as boolean | null,
   poster_scale: 200,
   overlap: 14,
@@ -37,7 +35,6 @@ const initial = {
   only_large: false,
   cols: 2,
   rows: 1,
-  /** Chosen as a number of pages, so rows and columns may swap to keep pages upright. */
   either_way: true,
   order: "horizontal" as "horizontal" | "horizontal_reversed" | "vertical" | "vertical_reversed",
   border: false,
@@ -81,7 +78,6 @@ export function PrintDialog({ tab }: { tab: Tab }) {
       const last: Partial<Options> = saved.print ?? {}
       const printer = list.find((p) => p.id === last.printer) ?? list.find((p) => p.default) ?? list[0]
       setPrinters(list)
-      // What only made sense for the last document is not carried over.
       const { subset, reverse, type, booklet, orientation, own_size, copies, ...lasting } = last
       setAll({ ...initial, ...lasting, color: lasting.color && lasting.color !== "color" ? "gray" : "color", printer: printer?.id ?? "pdf" })
       setLoaded(true)
@@ -116,7 +112,6 @@ export function PrintDialog({ tab }: { tab: Tab }) {
   useEffect(() => {
     if (!loaded || !caps || !range.ok) return
     let live = true
-    // Typing in a number box should not queue one layout per keystroke.
     const timer = setTimeout(() => {
       call<PrintLayout>("print.layout", { doc: tab.id, settings }).then(
         (l) => live && (setLayout(l), setProblem(l.sides ? null : "No pages match these settings."), setSide((s) => Math.min(s, Math.max(0, l.sides - 1)))),
@@ -234,7 +229,6 @@ export function PrintDialog({ tab }: { tab: Tab }) {
   )
 }
 
-/** Drawn by the print engine itself, so what shows here is what comes out. */
 function Preview({ tab, settings, side, sides, setSide, ready, scale }: { tab: Tab; settings: unknown; side: number; sides: number; setSide: (n: number) => void; ready: boolean; scale: number | null }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [busy, setBusy] = useState(false)

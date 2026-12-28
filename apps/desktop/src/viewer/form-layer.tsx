@@ -8,13 +8,11 @@ import { endEditing } from "./api"
 import { Lifted, useHold } from "./lifted"
 import { useEscape } from "./use-escape"
 
-/** Live form controls over the page. The page itself shows committed values. */
 export const FormLayer = memo(function FormLayer({ tab, page, t, designing, shown }: { tab: Tab; page: number; t: PageTransform; designing: boolean; shown: number }) {
   const tool = useStore((s) => s.tool)
   const tint = useStore((s) => s.prefs.highlight_fields)
   const fields = tab.fields?.filter((f) => f.page === page) ?? []
   return (
-    // With a drawing tool they stay in sight and out of the way.
     <div className="contents" inert={!["select", "hand"].includes(tool)}>
       {fields.map((f) => (designing ? <Designer key={f.id} tab={tab} f={f} t={t} shown={shown} /> : <Control key={f.id} f={f} t={t} tint={tint} page={page} />))}
     </div>
@@ -22,7 +20,6 @@ export const FormLayer = memo(function FormLayer({ tab, page, t, designing, show
 })
 
 const setValue = (f: Field, value: Field["value"]) => change("form.set", { name: f.name, value })
-/** Arrow keys choose the next button of a group, as everywhere else. */
 function stepRadio(e: React.KeyboardEvent<HTMLElement>) {
   const dir = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
   if (!dir) return
@@ -36,7 +33,6 @@ function stepRadio(e: React.KeyboardEvent<HTMLElement>) {
 function Control({ f, t, tint, page }: { f: Field; t: PageTransform; tint: boolean; page: number }) {
   const box = t.box(f.rect)
   const name = f.label || f.name
-  // A second click may come before the answer to the first.
   const wanted = useRef(f.value)
   useEffect(() => void (wanted.current = f.value), [f.value])
   const toggle = () => {
@@ -143,9 +139,8 @@ function TextControl({ f, t, common, box }: { f: Field; t: PageTransform; common
 
 type Box = { left: number; top: number; width: number; height: number }
 
-/** Field box in Prepare Form: drag to move, corner to resize, double-click for properties. */
 function Designer({ tab, f, t, shown }: { tab: Tab; f: Field; t: PageTransform; shown: number }) {
-  const [drag, setDrag] = useState<{ size: boolean; from: Point; to: Point; moved?: boolean; /** Where it was let go. */ dropped?: Box } | null>(null)
+  const [drag, setDrag] = useState<{ size: boolean; from: Point; to: Point; moved?: boolean; dropped?: Box } | null>(null)
   const hold = useHold(shown, () => setDrag(null))
   const chosen = tab.selected.includes(`field:${f.id}`)
   const b = t.box(f.rect)
@@ -155,7 +150,6 @@ function Designer({ tab, f, t, shown }: { tab: Tab; f: Field; t: PageTransform; 
     return d.size ? { ...b, width: Math.max(6, b.width + dx), height: Math.max(6, b.height + dy) } : { ...b, left: b.left + dx, top: b.top + dy }
   }
   useEscape(!!drag && !drag.dropped, () => setDrag(null))
-  /** As it was before the drag, for the picture that is taken along. */
   const before = useRef(b)
   const start = (size: boolean) => (e: React.PointerEvent) => {
     if (e.button || drag) return

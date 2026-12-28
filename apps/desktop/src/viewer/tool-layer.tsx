@@ -25,7 +25,6 @@ const POLYS: Tool[] = ["polygon", "polyline", "perimeter", "area", "angle"]
 const MEASURES: Tool[] = ["distance", "perimeter", "area", "angle", "calibrate"]
 const CLICKS: Tool[] = ["note", "file", "caret", "typewriter", "add-text", "check", "cross", "dot", "date"]
 
-/** Default size in points when a box tool is clicked rather than dragged. */
 const CLICK_SIZE: Partial<Record<Tool, [number, number]>> = {
   stamp: [150, 48], signature: [150, 50], initials: [60, 36], textbox: [160, 60], "field-text": [160, 22], "field-checkbox": [16, 16],
   "field-radio": [16, 16], "field-combo": [140, 22], "field-list": [140, 60], "field-button": [100, 26], "field-signature": [180, 50],
@@ -37,17 +36,13 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
   const prefs = useStore((s) => s.prefs)
   const layer = useRef<HTMLDivElement>(null)
   const [draft, showDraft] = useState<Point[]>([])
-  /** Ahead of what is shown: several movements may come before the next frame. */
   const drawn = useRef(draft)
   const setDraft = (d: Point[]) => showDraft((drawn.current = d))
-  /** Drawn and on their way into the document. The next one can be drawn meanwhile. */
   const [sent, setSent] = useState<Sent[]>([])
   useEffect(() => setSent((l) => (l.some((x) => onPage(x, shown)) ? l.filter((x) => !onPage(x, shown)) : l)), [shown])
   const [hover, setHover] = useState<Point | null>(null)
-  /** Where the pointer would snap to. */
   const [mark, setMark] = useState<Snapped | null>(null)
   const asked = useRef(0)
-  /** The exact places on the page of the points drawn so far, as far as the drawing has any. */
   const exact = useRef<Promise<Point | null>[]>([])
   const mode = useRef<"text" | "box" | "line" | "ink" | "erase" | null>(null)
   const origin = useRef<Point>([0, 0])
@@ -61,14 +56,12 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
   const style = styleFor(prefs, tool)
 
   useEffect(() => {
-    // Picking another tool drops what was being drawn.
     mode.current = null
     layer.current?.removeAttribute("data-away")
     setDraft([])
     setHover(null)
     setMark(null)
   }, [tool])
-  // Zooming in on the next corner leaves the ones before where they are on the page.
   const seen = useRef(t)
   useLayoutEffect(() => {
     const old = seen.current
@@ -101,7 +94,6 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
     const r = layer.current!.getBoundingClientRect()
     return [e.clientX - r.left, e.clientY - r.top]
   }
-  /** Which page a drag has reached, for selections across pages. */
   const charUnder = (clientX: number, clientY: number): [number, number] | null => {
     const el = document.elementsFromPoint(clientX, clientY).find((n) => n.closest?.("[data-page]"))?.closest<HTMLElement>("[data-page]")
     const mine = el?.closest("[data-testid=viewer]") === layer.current?.closest("[data-testid=viewer]")
@@ -118,16 +110,13 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
     const c = charAt(text, u)
     if (!c) return null
     const i = c.index * 4
-    // Past the middle of a character counts as after it.
     const b = t.box([text.boxes[i], text.boxes[i + 1], text.boxes[i + 2], text.boxes[i + 3]])
     const [x] = at({ clientX, clientY })
     return [page, c.index + (x > b.left + b.width / 2 ? 1 : 0)]
   }
   if (focused) pageHooks.set(page, here)
 
-  /** Drawing stops at the edge of the page, where it would be lost. */
   const inside = ([x, y]: Point): Point => [clamp(x, 0, t.width), clamp(y, 0, t.height)]
-  /** Moves a box that would hang over the edge back onto the page. */
   const fitted = (a: Point, b: Point): [Point, Point] => {
     const shift = (lo: number, hi: number, full: number) => (lo < 0 ? -lo : hi > full ? Math.max(full - hi, -lo) : 0)
     const dx = shift(Math.min(a[0], b[0]), Math.max(a[0], b[0]), t.width)
@@ -135,7 +124,6 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
     return [inside([a[0] + dx, a[1] + dy]), inside([b[0] + dx, b[1] + dy])]
   }
 
-  /** Selecting past the edge of the window scrolls on. */
   const extend = (x: number, y: number) => {
     const f = charUnder(x, y)
     const sel = get().tabs.find((o) => o.id === tab.id)?.selection
@@ -153,12 +141,9 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
       }, 16)
   }
 
-  /** Called before waiting for the document, so that the next drag is not cut short. */
   const finished = () => {
-    // Another tool may have been picked meanwhile.
     if (!get().prefs.sticky && get().tool === tool) set({ tool: "select" })
   }
-  /** Leaves what was drawn on the page until the document shows it. */
   const send = async (shape: Point[], work: () => Promise<unknown>) => {
     const mine = { id: ++sends, tool, draft: shape, style }
     setDraft([])
@@ -166,14 +151,12 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
     try {
       await attempt(work)
     } finally {
-      // It leaves when the picture of the page that has it is there, or it would blink.
       const until = tabById(tab.id)?.doc.revision ?? 0
       setSent((l) => l.map((x) => (x === mine ? { ...x, until } : x)))
     }
   }
 
   const measuring = MEASURES.includes(tool)
-  /** Puts the end of what is drawn on the drawing's nearest corner or line as soon as it is known. */
   const follow = (p: Point, e: React.PointerEvent) => {
     const turn = ++asked.current
     if (e.shiftKey) return setMark(null)
@@ -185,14 +168,12 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
       else if (mode.current === "line") setDraft([drawn.current[0], s.at])
     })
   }
-  /** Moves a point just placed to where it was meant. */
   const settle = (index: number, e: React.PointerEvent) => {
     if (!measuring || e.shiftKey) return
     const list = exact.current
     const place = snapped(tab.id, page, t, drawn.current[index], e).then((s) => {
       const at = s && t.toUser(s.at)
       if (at && exact.current === list && list[index] === place && drawn.current[index]) {
-        // The page may have been zoomed meanwhile.
         const to = seen.current.toScreen(at)
         if (!index) origin.current = to
         setDraft(drawn.current.map((q, i) => (i === index ? to : q)))
@@ -201,14 +182,12 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
     })
     list[index] = place
   }
-  /** Takes what is finished along, so that the next one can begin while its places are still being found. */
   const taken = (d: Point[]) => {
     const [points, places] = [d.map((p) => t.toUser(p)), exact.current]
     exact.current = []
     return async () => (await Promise.all(places)).reduce((all, at, i) => (at && i < all.length ? all.with(i, at) : all), points)
   }
 
-  /** Pointing at the corner everything began with. */
   const closing = (p: Point) => drawn.current.length > 2 && Math.hypot(p[0] - drawn.current[0][0], p[1] - drawn.current[0][1]) <= CLOSE
 
   const down = (e: React.PointerEvent) => {
@@ -246,7 +225,6 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
         }
         return void finishPoly()
       }
-      // The second half of a double click.
       if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) <= 3) return
       setDraft([...drawn.current, e.shiftKey && last ? snap(last, p) : p])
       settle(drawn.current.length - 1, e)
@@ -272,7 +250,6 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
       extend(e.clientX, e.clientY)
       return pull(e.clientX, e.clientY)
     }
-    // Nothing is drawn out there, so the pointer does not promise it either.
     layer.current!.toggleAttribute("data-away", p[0] < 0 || p[1] < 0 || p[0] > t.width || p[1] > t.height)
     if (mode.current === "ink" || mode.current === "erase") {
       const more = e.nativeEvent.getCoalescedEvents?.().map(at) ?? []
@@ -284,7 +261,6 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
 
   const up = async (e: React.PointerEvent) => {
     const m = mode.current
-    // Where the button was let go counts, even without a movement before it.
     if (m === "text") clicks.current.count === 1 && extend(e.clientX, e.clientY)
     else if (m) move(e)
     mode.current = null
@@ -293,7 +269,6 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
     if (!m) return
     if (m === "line" && measuring && drawn.current[1]) {
       settle(1, e)
-      // Nothing that is still on its way may move it afterwards.
       asked.current++
       setMark(null)
     }
@@ -306,7 +281,6 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
       }
       if (sel && tool !== "select") {
         await markSelection(tool as NewAnnot["kind"])
-        // Text markup stays active: people highlight many things in a row.
       }
       return
     }
@@ -337,13 +311,11 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
     const places = taken([a, b])
     finished()
     const points = await places()
-    // Both ends found the same corner.
     if (String(points[0]) === String(points[1])) return
     if (tool === "calibrate") {
       return void openDialog({ kind: "calibrate", length: Math.hypot(points[1][0] - points[0][0], points[1][1] - points[0][1]) * t.geo.unit })
     }
     if (tool === "callout") {
-      // Dragging goes from the thing pointed at to where the text box should sit.
       const right = b[0] >= a[0]
       const [w, h] = [150 * t.scale, 44 * t.scale]
       const box: [Point, Point] = right ? [[b[0], b[1] - h / 2], [b[0] + w, b[1] + h / 2]] : [[b[0] - w, b[1] - h / 2], [b[0], b[1] + h / 2]]
@@ -502,15 +474,12 @@ interface Sent {
   tool: Tool
   draft: Point[]
   style: Style
-  /** The revision that has it. */
   until?: number
 }
 const onPage = (x: Sent, shown: number) => x.until != null && shown >= x.until
 let sends = 0
-/** Names of fields on their way into each document. */
 const given = new Map<number, string[]>()
 const ERASER = 9
-/** How near a click has to be to the first corner to close a shape, in pixels. */
 const CLOSE = 10
 const pageHooks = new Map<number, (x: number, y: number) => [number, number] | null>()
 
@@ -521,14 +490,12 @@ const square = (a: Point, b: Point): Point => {
   const s = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]))
   return [a[0] + s * Math.sign(b[0] - a[0] || 1), a[1] + s * Math.sign(b[1] - a[1] || 1)]
 }
-/** Nearest 45 degree direction. */
 const snap = (a: Point, b: Point): Point => {
   const step = Math.PI / 4
   const ang = Math.round(Math.atan2(b[1] - a[1], b[0] - a[0]) / step) * step
   const len = Math.hypot(b[0] - a[0], b[1] - a[1])
   return [a[0] + Math.cos(ang) * len, a[1] + Math.sin(ang) * len]
 }
-/** Largest box of the given proportions centred in `r`. */
 export function contain(r: Rect, aspect?: number): Rect {
   if (!aspect) return r
   const [w, h] = [r[2] - r[0], r[3] - r[1]]
@@ -536,14 +503,12 @@ export function contain(r: Rect, aspect?: number): Rect {
   const [cx, cy] = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]
   return [cx - nw / 2, cy - nh / 2, cx + nw / 2, cy + nh / 2]
 }
-/** The box a turned stamp needs to stay as large as it was drawn. */
 function turned(r: Rect, degrees: number): Rect {
   const [w, h, a] = [r[2] - r[0], r[3] - r[1], (degrees * Math.PI) / 180]
   const [dx, dy] = [(w * Math.abs(Math.cos(a)) + h * Math.abs(Math.sin(a)) - w) / 2, (w * Math.abs(Math.sin(a)) + h * Math.abs(Math.cos(a)) - h) / 2]
   return [r[0] - dx, r[1] - dy, r[2] + dx, r[3] + dy]
 }
 function ink(d: Point[], t: PageTransform, style: Style, page: number): NewAnnot {
-  // Drop points closer than a pixel and a half: smaller files, same curve.
   const kept = d.filter((p, i) => {
     if (!i || i === d.length - 1) return true
     const q = d[i - 1]
@@ -564,14 +529,12 @@ async function snapshot(doc: number, page: number, t: PageTransform, turns: numb
   })
 }
 
-/** Beside the pointer: what has been measured so far, and how to finish. */
 function Tip({ tool, draft, at, t, measure }: { tool: Tool; draft: Point[]; at: Point; t: PageTransform; measure: { scale: number; unit: string; precision: number } }) {
   const line = tool === "distance" ? draft : [...draft, at]
   const closed = tool === "area" || tool === "polygon"
   const enough = MEASURES.includes(tool) && line.length > (closed || tool === "angle" ? 2 : 1)
   const value = useMeasured(enough ? tool : null, line.map((p) => t.toUser(p)), measure, t.geo.unit)
   const how = tool === "distance" ? "" : tool === "angle" ? (draft.length < 2 ? "Click the corner" : "Click the other end") : draft.length < (closed ? 3 : 2) ? (closed ? "Click to add corners" : "Click to add points") : closed ? "Click the first corner to finish" : "Double-click to finish"
-  // On the side with more room.
   const [right, low] = [at[0] > t.width / 2, at[1] > t.height - 56]
   return (
     <div data-testid="tip" className="bg-popover text-popover-foreground pointer-events-none absolute z-10 flex h-7 items-center gap-2 rounded-md border px-2 text-xs whitespace-nowrap shadow-md"
@@ -600,7 +563,6 @@ function Preview({ tool, draft, hover, style, scale }: { tool: Tool; draft: Poin
   else if (POLYS.includes(tool)) {
     const all = (hover ? [...draft, hover] : draft).map((p) => p.join(",")).join(" ")
     const closed = tool === "polygon" || tool === "area"
-    // The dots are for drawing on. What is on its way into the document has none.
     const dots = hover && draft.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={!i && draft.length > 2 ? (hover === p ? 7 : 5) : 3} fill={!i && draft.length > 2 ? "white" : style.color} stroke={style.color} strokeWidth={1.5} />)
     shape = (
       <>
@@ -621,9 +583,7 @@ function Preview({ tool, draft, hover, style, scale }: { tool: Tool; draft: Poin
     else if (tool === "square") shape = <rect x={b.left} y={b.top} width={b.width} height={b.height} {...stroke} {...fill} />
     else if (tool === "highlight") shape = <rect x={b.left} y={b.top} width={b.width} height={b.height} fill={style.color} fillOpacity={0.45} />
     else if (tool === "blur" || tool === "pixelate")
-      // Softens what is below at once; the document follows a moment later.
       return <div data-testid="preview" className="pointer-events-none absolute bg-black/5 backdrop-blur-[5px]" style={b} />
-    // Marked is outlined, covered is covered: what comes out shows while drawing.
     else if (tool === "redact") shape = <rect x={b.left} y={b.top} width={b.width} height={b.height} fill={style.color} fillOpacity={0.12} stroke={style.color} />
     else if (tool === "blackout" || tool === "whiteout")
       shape = <rect x={b.left} y={b.top} width={b.width} height={b.height} fill={tool === "blackout" ? "#000000" : "#ffffff"} className={tool === "whiteout" ? "stroke-marker" : undefined} strokeDasharray="4 3" />

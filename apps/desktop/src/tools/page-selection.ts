@@ -1,6 +1,5 @@
 import { create } from "zustand"
 import { activeTab } from "@/lib/store"
-/** Pages ticked in the organizer; dialogs offer them as the default range. */
 export const useSelectedPages = create<{ doc: number | null; pages: number[] }>(() => ({ doc: null, pages: [] }))
 export function selectAllPages() {
   const t = activeTab()

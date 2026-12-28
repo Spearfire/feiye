@@ -17,7 +17,6 @@ import { imageAspect, loadSignatures, removeSignature, placeSignature, type Save
 import { StyleEditor } from "./style-editor"
 
 type ToolItem = [Tool, string, LucideIcon]
-/** Even grid of tools; every cell is the same size in every panel. */
 export function ToolGrid({ items }: { items: ToolItem[] }) {
   const tool = useStore((s) => s.tool)
   return (
@@ -80,7 +79,6 @@ function Stamps() {
       <ToggleGroup type="single" variant="outline" spacing={1} className="grid w-full grid-cols-2" value={tool === "stamp" ? (pending?.stamp ?? "") : ""}
         onValueChange={(stamp) => set(stamp ? { tool: "stamp", pending: { stamp } } : { tool: "select", pending: null })}>
         {stamps.filter((s) => s.category === category).map((s) => (
-          // The picture is the stamp's real artwork on paper white, so what you pick is what you place.
           <ToggleGroupItem key={s.id} value={s.id} aria-label={s.label} title={s.label} className="h-12 w-full bg-white! p-2 hover:bg-neutral-100! data-[state=on]:ring-2 data-[state=on]:ring-ring">
             <img src={`data:image/svg+xml,${encodeURIComponent(s.svg)}`} alt="" draggable={false} className="max-h-full max-w-full" />
           </ToggleGroupItem>

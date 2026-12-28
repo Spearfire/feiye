@@ -25,7 +25,6 @@ import { CompareView } from "@/tools/compare-view"
 import { OrganizeView } from "@/tools/organize-view"
 import { Viewer } from "@/viewer/viewer"
 
-/** The way out of read mode and full screen, always in sight. */
 function LeaveReading() {
   const fullscreen = useStore((s) => s.fullscreen)
   return (
@@ -37,7 +36,6 @@ function LeaveReading() {
   )
 }
 
-/** The open document with everything around it. Kept apart from the window, which need not follow every step of scrolling. */
 function Desk() {
   const tab = useTab()
   const reading = useStore((s) => s.reading)
@@ -73,7 +71,6 @@ export function App() {
   const fullscreen = useStore((s) => s.fullscreen)
   const status = useStore((s) => s.prefs.status_bar)
   const dark = useDark()
-  // Moving between two panes must not rebuild them.
   const split = useStore((s) => !!s.split)
 
   useEffect(() => {

@@ -15,7 +15,6 @@ async function start() {
   watchPixels()
   await initHost()
   await loadPrefs().catch(() => {})
-  // Before the first paint, so a dark window never starts white.
   document.documentElement.classList.toggle("dark", isDark(get().prefs.theme))
   watchJobs()
   installShortcuts()
@@ -32,7 +31,7 @@ async function start() {
     await openAgain(await invoke<string[]>("ready"))
     watchUpdates()
   }
-  if (host.kind === "browser") Object.assign(window, { feiye: { open: (p: string) => openFiles([p]), call, get, refresh, dialog: openDialog, set, view: patchView, host, checkForUpdate, openAgain } })
+  if (host.kind === "browser") Object.assign(window, { app: { open: (p: string) => openFiles([p]), call, get, refresh, dialog: openDialog, set, view: patchView, host, checkForUpdate, openAgain } })
   keepCopies()
   await offerRecovery()
 }

@@ -17,7 +17,6 @@ import { addSignature, loadSignatures, trimmed, type SavedSignature } from "@/to
 import { close, Modal, Radios } from "./modal"
 import { useProtection, type Permissions } from "./protection"
 
-/** True when the document will be saved without protection. */
 export async function removeProtection() {
   const ok = (await change("security.remove")) !== undefined
   if (ok) toast.success("Protection is removed when you save")
@@ -34,7 +33,6 @@ export function ProtectDialog({ tab }: { tab: Tab }) {
     const s = await call<Security>("security.get", { doc: tab.id })
     setNow(s)
     if (s.protected) form.load(s.permissions, s.has_owner_password, s.has_open_password)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [tab.id])
   return (
     <Modal title="Password Protection" width={480} action="Protect" disabled={!form.ok} onAction={async () => {
@@ -48,7 +46,6 @@ export function ProtectDialog({ tab }: { tab: Tab }) {
   )
 }
 
-/** Has an independent authority confirm that the file existed today. */
 export function TimestampDialog({ tab }: { tab: Tab }) {
   const [url, setUrl] = useState(get().prefs.timestamp_server || defaultPrefs.timestamp_server)
   return (
@@ -75,7 +72,6 @@ export function SanitizeDialog({ tab }: { tab: Tab }) {
     const all = await call<{ id: string; label: string; count: number; detail: string }[]>("sanitize.inspect", { doc: tab.id })
     const list = all.filter((i) => i.count)
     setFound(list)
-    // What people can see is only removed when asked for.
     setOn(list.map((i) => i.id).filter((id) => !["comments", "form_data", "links", "bookmarks", "signatures", "hidden_text"].includes(id)))
   }), [tab.id])
   return (
@@ -95,7 +91,6 @@ export function SanitizeDialog({ tab }: { tab: Tab }) {
   )
 }
 
-/** Draw, type or import a picture of a signature. */
 export function SignPadDialog() {
   const [kind, setKind] = useState<"signature" | "initials">("signature")
   const [how, setHow] = useState<"draw" | "type" | "image">("draw")
@@ -122,7 +117,6 @@ export function SignPadDialog() {
       }
       for (let i = 1; i < s.length; i++) {
         const [a, b, d] = [s[Math.max(0, i - 2)], s[i - 1], s[i]]
-        // Slower strokes are thicker, like a pen.
         const speed = Math.hypot(d[0] - b[0], d[1] - b[1]) / Math.max(1, d[2] - b[2])
         g.lineWidth = 9 - Math.min(5, speed * 0.8)
         g.beginPath()
@@ -160,7 +154,6 @@ export function SignPadDialog() {
     c.height = bmp.height * k
     const g = c.getContext("2d")!
     g.drawImage(bmp, 0, 0, c.width, c.height)
-    // White paper becomes transparent so the signature sits on the page, not in a box.
     const d = g.getImageData(0, 0, c.width, c.height)
     for (let i = 0; i < d.data.length; i += 4) {
       const light = Math.min(d.data[i], d.data[i + 1], d.data[i + 2])
@@ -190,7 +183,6 @@ export function SignPadDialog() {
             onPointerMove={(e) => {
               if (!(e.buttons & 1)) return
               const p = at(e)
-              // Several movements may come before the next frame.
               setStrokes((all) => (all.length ? [...all.slice(0, -1), [...all.at(-1)!, p]] : all))
             }} />
         </TabsContent>
@@ -243,7 +235,6 @@ export function SignDialog({ tab, page, rect, field, certify }: { tab: Tab; page
   const one = list?.find((i) => i.id === id)
   const visible = !!rect || !!field
   if (making) return <NewIdentity onDone={(made) => (setMaking(false), void load(made?.id))} />
-  // At its full size from the start.
   if (!list) return null
   const go = async () => {
     const path = await host.pickSave({ title: "Save Signed Document As", name: `${stem(tab.doc.name)} (signed).pdf`, filters: PDF })

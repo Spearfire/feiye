@@ -1,16 +1,13 @@
 import type { Geometry, Point, Quad, Rect } from "./types"
 
-/** CSS pixels per PDF point at 100%. */
 export const CSS_PER_PT = 96 / 72
 
-/** Maps raw PDF user space to CSS pixels on one displayed page, and back. */
 export class PageTransform {
   readonly rot: number
   readonly width: number
   readonly height: number
   constructor(
     readonly geo: Geometry,
-    /** CSS px per point. */
     readonly scale: number,
     turns: number,
   ) {
@@ -48,7 +45,6 @@ export class PageTransform {
         return [x0 + a, y1 - b]
     }
   }
-  /** -> CSS box. */
   box(r: Rect) {
     const [a, b] = [this.toScreen([r[0], r[1]]), this.toScreen([r[2], r[3]])]
     const left = Math.min(a[0], b[0])
@@ -67,7 +63,6 @@ export function boundsOf(points: Point[], pad = 0): Rect {
   const ys = points.map((p) => p[1])
   return [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) + pad, Math.max(...ys) + pad]
 }
-/** Corners in the order the reader sees them, whatever the page rotation. */
 export function quadOf(r: Rect, rot: number): Quad {
   const [x0, y0, x1, y1] = r
   const c: Quad = [[x0, y1], [x1, y1], [x0, y0], [x1, y0]]
@@ -76,5 +71,4 @@ export function quadOf(r: Rect, rot: number): Quad {
   if (rot === 270) return [c[1], c[3], c[0], c[2]]
   return c
 }
-/** Stand-in until exact page boxes have been read. */
 export const roughGeometry = ([w, h]: [number, number]): Geometry => ({ crop: [0, 0, w, h], rotate: 0, width: w, height: h, unit: 1 })

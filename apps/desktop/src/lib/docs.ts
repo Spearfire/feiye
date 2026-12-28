@@ -1,4 +1,3 @@
-/** Opening, saving, refreshing and editing documents. */
 import { createElement } from "react"
 import { toast } from "sonner"
 import { JobNotice } from "@/components/job-notice"
@@ -11,10 +10,8 @@ import type { Annot, DocState, Field, Geometry, NewAnnot, RecentFile } from "./t
 export const PDF = [{ name: "PDF Documents", extensions: ["pdf"] }]
 export const IMAGES = [{ name: "Images", extensions: ["png", "jpg", "jpeg", "tif", "tiff", "bmp", "gif", "webp"] }]
 
-/** What can be opened: images become pages. */
 export const OPENABLE = [{ name: "PDF Documents and Images", extensions: ["pdf", ...IMAGES[0].extensions] }]
 
-/** Runs something the user asked for; failures become a toast. Undefined means it failed. */
 export async function attempt<T>(f: () => Promise<T>): Promise<T | undefined> {
   try {
     return await f()
@@ -25,13 +22,11 @@ export async function attempt<T>(f: () => Promise<T>): Promise<T | undefined> {
 }
 
 let queue: Promise<unknown> = Promise.resolve()
-/** Asks the user something. Questions wait for each other instead of replacing one another. */
 export function ask<T>(make: (resolve: (v: T) => void) => AskState): Promise<T> {
   const mine = queue.then(() => new Promise<T>((resolve) => set({ ask: make((v) => (set({ ask: null }), resolve(v))) })))
   queue = mine
   return mine
 }
-/** Runs something that may need a password, asking until it fits. Cancelling is a quiet failure. */
 export async function withPassword<T>(path: string, run: (password?: string) => Promise<T>): Promise<T> {
   let password: string | undefined
   for (;;) {
@@ -47,20 +42,15 @@ export async function withPassword<T>(path: string, run: (password?: string) => 
   }
 }
 
-/** Looks at a file that is about to be used, asking for its password now rather than when all is chosen. */
 export const probe = (path: string) => attempt(() => withPassword(path, async (password) => ({ password, ...(await call<{ page_count: number }>("doc.probe", { path, password })) })))
 
-/** Changes under way and the document each belongs to. */
 const running = new Map<Promise<unknown>, number>()
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
-/** Work that is held back for a moment, such as a nudge that may be followed by another. */
 const held: (() => Promise<unknown>)[] = []
 export const beforeSettling = (finish: () => Promise<unknown>) => void held.push(finish)
-/** Stores text that is still being typed and waits for changes under way. */
 export async function settle(ms = 15_000) {
   const el = document.activeElement
   if (el instanceof HTMLElement && el.matches("input[data-interactive], textarea[data-interactive]")) el.blur()
-  // Something stuck must not hold up everything after it, least of all closing the window.
   const patience = pause(ms)
   await Promise.race([Promise.all(held.map((finish) => finish())), patience])
   if (!running.size) return
@@ -71,11 +61,8 @@ export async function settle(ms = 15_000) {
 
 export async function loadPrefs() {
   const saved = await call<Partial<Prefs>>("settings.get")
-  // These panels replace the page, which is not how a document should greet anyone.
   if (saved.right === "pages" || saved.right === "compare") saved.right = null
-  // Older versions rounded the size of a point.
   if (saved.measure?.scale === 0.352778) saved.measure.scale = defaultPrefs.measure.scale
-  // Older versions kept an address only once one had been used.
   const { timestamp_url } = saved as { timestamp_url?: string }
   set({ prefs: { ...defaultPrefs, ...(timestamp_url && { timestamp_server: timestamp_url }), ...saved, colors: { ...defaultPrefs.colors, ...saved.colors } } })
   await refreshRecent()
@@ -84,13 +71,11 @@ export function setPrefs(patch: Partial<Prefs>) {
   set((s) => ({ prefs: { ...s.prefs, ...patch } }))
   void attempt(() => call("settings.set", patch))
 }
-/** Keeps Feiye off the internet, or lets it back on. Shown only once the engine has done it. */
 export async function setLockdown(lockdown: boolean) {
   if (!lockdown && !(await confirm("Turn Off Lockdown?", "Feiye can then go online for updates, timestamps and links you open.", "Turn Off"))) return
   if (!(await attempt(() => call<Partial<Prefs>>("settings.set", { lockdown })))) return
   set((s) => ({ prefs: { ...s.prefs, lockdown } }))
   if (!lockdown) return void toast.success("Lockdown is off")
-  // An update that is waiting cannot be installed now.
   toast.dismiss("update")
   toast.success("Lockdown is on", { description: "Feiye makes no connections to the internet." })
 }
@@ -108,7 +93,6 @@ export async function openFiles(paths?: string[]) {
   for (const p of list) if (!images.includes(p)) await openOne(p)
   if (images.length) await adopt(attempt(() => work<DocState>("create.from_images", { paths: images })))
 }
-/** Opens a file in a tab of its own without going there. Gives the tab's number. */
 export const openBehind = (path: string) => openOne(path, false)
 async function openOne(path: string, front = true) {
   try {
@@ -124,7 +108,6 @@ async function openOne(path: string, front = true) {
     await refreshRecent()
   }
 }
-/** Shows a session the engine just created (merge, new, from images…). */
 export async function adopt(state: Promise<DocState | undefined>) {
   const s = await state
   if (s) await show(s)
@@ -138,13 +121,11 @@ async function show(doc: DocState, front = true) {
   const { prefs } = get()
   await refreshRecent()
   const page = prefs.restore ? (get().recent.find((r) => r.path === doc.path)?.page ?? 0) : 0
-  // Another request for the same file may have finished first.
   if (known()) return go()
   set((s) => ({ tabs: [...s.tabs, makeTab(doc, sizes, prefs, page)], ...(front && { active: doc.id, tool: "select" }) }))
   void loadDetails(doc.id)
   loadFacts(doc.id)
 }
-/** Looked for in the background, once changes have come to rest. */
 let looking: ReturnType<typeof setTimeout>
 function loadFacts(id: number) {
   clearTimeout(looking)
@@ -155,7 +136,6 @@ function loadFacts(id: number) {
   }, 300)
 }
 
-/** Second stage after first paint: exact boxes, comments and fields. */
 async function loadDetails(id: number, known?: Geometry[]) {
   const revision = tabById(id)?.doc.revision
   const [geometry, annots, fields, labels] = await Promise.all([
@@ -167,7 +147,6 @@ async function loadDetails(id: number, known?: Geometry[]) {
   patchTab(id, (t) => {
     if (t.doc.revision !== revision) return {}
     return {
-      // A damaged file may not describe every page it can still show.
       ...(geometry?.length === t.geometry.length && { geometry, exact: true }),
       labels: labels.length === t.geometry.length && labels.some((l, i) => l !== String(i + 1)) ? labels : null,
       annots: annots ?? [],
@@ -177,14 +156,11 @@ async function loadDetails(id: number, known?: Geometry[]) {
   })
 }
 
-/** Re-reads everything a change may have touched. `shapes` is false when pages kept their size and turn. */
 export async function refresh(id: number, state?: DocState, shapes = true) {
   const doc = state ?? (await call<DocState>("doc.state", { doc: id }))
-  // With two changes in a row, the answer to the first may come last.
   const late = () => (tabById(id)?.doc.revision ?? Infinity) > doc.revision
   if (late()) return
   const pagesChanged = tabById(id)!.doc.page_count !== doc.page_count
-  // A turned page is shown together with its new shape, never drawn into the old one.
   const boxes = shapes || pagesChanged ? await call<Geometry[]>("page.geometry", { doc: id }).catch(() => []) : []
   const exact = boxes.length === doc.page_count
   const sizes = pagesChanged && !exact ? await call<[number, number][]>("page.sizes", { doc: id }) : []
@@ -205,9 +181,7 @@ export async function refresh(id: number, state?: DocState, shapes = true) {
   await loadDetails(id, exact ? boxes : undefined)
 }
 
-/** Drawn or typed on the page. Everything else can be waited for. */
 const ON_PAGE = /^(annot|form|content|link|redact)\./
-/** Runs a command that changes the active document, then refreshes it. */
 export async function change<T = void>(command: string, args: Record<string, unknown> = {}): Promise<T | undefined> {
   const t = activeTab()
   if (!t) return
@@ -219,7 +193,6 @@ export async function change<T = void>(command: string, args: Record<string, unk
   running.set(mine, t.id)
   void mine.finally(() => running.delete(mine))
   if (!ON_PAGE.test(command)) return mine
-  // An answer that never comes must not leave the page waiting. The change itself may well be there.
   const late = pause(20_000).then(() => {
     if (!running.delete(mine)) return undefined
     toast.warning("The last change is taking unusually long", { description: "You can go on working and save." })
@@ -230,7 +203,6 @@ export async function change<T = void>(command: string, args: Record<string, unk
 }
 export async function addAnnots(annots: NewAnnot[], select = false) {
   const author = get().prefs.author
-  // Clicking into the other pane may make another document the active one meanwhile.
   const t = activeTab()
   const made = await change<Annot[]>("annot.add", { annots: annots.map((a) => ({ author, ...a })) })
   if (made && select && t) patchTab(t.id, { selected: made.map((a) => a.id) })
@@ -244,16 +216,13 @@ export async function undo(redo = false) {
   await attempt(async () => refresh(t.id, await call<DocState>(redo ? "doc.redo" : "doc.undo", { doc: t.id })))
 }
 
-/** Shows the document as it was after so many steps of its history. */
 export async function goToStep(to: number) {
   await settle()
   const t = activeTab()
   if (t) await attempt(async () => refresh(t.id, await call<DocState>("doc.go", { doc: t.id, to })))
 }
 
-/** Documents whose marks may stay marks when saving over the same file. */
 const keepMarks = new Set<number>()
-/** Marked is not removed. Saying so when saving is the last good moment. False when the user backs out. */
 async function settleRedactions(t: Tab, as: boolean): Promise<boolean> {
   const count = (t.annots ?? (await call<Annot[]>("annot.list", { doc: t.id }))).filter((a) => a.kind === "redact").length
   if (!count || (!as && keepMarks.has(t.id))) return true
@@ -292,7 +261,6 @@ export async function save(id = get().active, as = false): Promise<boolean> {
   }))
 }
 
-/** Goes in front of any other question, which comes back when the answer is to stay. */
 const askNow = <T,>(make: (resolve: (v: T) => void) => AskState) =>
   new Promise<T>((resolve) => {
     const waiting = get().ask
@@ -300,9 +268,7 @@ const askNow = <T,>(make: (resolve: (v: T) => void) => AskState) =>
   })
 let leaving = false
 
-/** Closes tabs, offering to save changes. False when the user backs out. */
 export async function closeTabs(ids: number[]): Promise<boolean> {
-  // Already being asked: the answer decides.
   if (leaving) return false
   leaving = true
   try {
@@ -311,7 +277,6 @@ export async function closeTabs(ids: number[]): Promise<boolean> {
     leaving = false
   }
 }
-/** Stops work that would go on unseen or be cut off halfway. False when they should finish. */
 async function stopJobs(ids: number[]): Promise<boolean> {
   const all = get().tabs.every((t) => ids.includes(t.id))
   const mine = () => get().jobs.filter((j) => !j.brief && (all || ids.includes(j.doc!)))
@@ -335,7 +300,6 @@ async function leave(ids: number[]): Promise<boolean> {
   for (const id of ids) {
     const t = tabById(id)
     if (!t) continue
-    // Neither may keep a tab or the window open.
     const tidy = async () => {
       if (t.doc.path) await call("recent.update", { path: t.doc.path, page: t.view.page }).catch(() => {})
       await call("doc.close", { doc: id }).catch(() => {})
@@ -345,7 +309,6 @@ async function leave(ids: number[]): Promise<boolean> {
     set((s) => {
       const i = s.tabs.findIndex((x) => x.id === id)
       const tabs = s.tabs.filter((x) => x.id !== id)
-      // With two panes, the one that remains takes the whole space.
       if (s.split && s.active === id && s.split.id !== id)
         return { tabs: tabs.map((x) => (x.id === s.split!.id ? { ...x, view: s.split!.view } : x)), active: s.split.id, split: null }
       return { tabs, split: s.split?.id === id ? null : s.split, active: s.active === id ? (tabs[Math.min(i, tabs.length - 1)]?.id ?? null) : s.active }
@@ -359,9 +322,7 @@ export const confirm = (title: string, body: string, action: string, danger = fa
   ask<boolean>((resolve) => ({ kind: "confirm", title, body, action, danger, resolve }))
 
 let jobs = 0
-/** What is over sooner is not worth a message. */
 const SOON = 400
-/** Runs a command and shows how far it is as soon as it takes a moment. */
 async function track<T>(label: string, command: string, args: Record<string, unknown>, brief: boolean, notice = true): Promise<T> {
   const id = `job-${++jobs}`
   set((s) => ({ jobs: [...s.jobs, { id, doc: args.doc as number | undefined, label, done: 0, total: 0, brief }] }))
@@ -374,9 +335,7 @@ async function track<T>(label: string, command: string, args: Record<string, unk
     toast.dismiss(id)
   }
 }
-/** A long command the user can go on working beside, and cancel. Without `notice` its dialog shows how far it is. */
 export const runJob = <T,>(label: string, command: string, args: Record<string, unknown>, notice = true) => attempt(() => track<T>(label, command, args, false, notice))
-/** Usually over at once, but not in every document. */
 const NAMES: Record<string, string> = {
   "access.check": "Checking Accessibility",
   "annot.flatten": "Flattening",

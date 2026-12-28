@@ -1,4 +1,3 @@
-/** Keeps a copy of unsaved work, so a crash or power cut costs seconds instead of hours. */
 import { ask, attempt, adopt, withPassword } from "./docs"
 import { call } from "./host"
 import { get } from "./store"

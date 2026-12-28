@@ -22,13 +22,11 @@ const END_NAMES: [LineEnd, string][] = [
   ["butt", "Bar"], ["slash", "Slash"], ["open_arrow_reversed", "Open Arrow, Reversed"], ["closed_arrow_reversed", "Arrow, Reversed"],
 ]
 
-/** Edits the selected annotation, or the defaults of the current tool when nothing is selected. */
 export function StyleEditor({ tab }: { tab: Tab }) {
   const tool = useStore((s) => s.tool)
   const prefs = useStore((s) => s.prefs)
   const chosen = tab.annots?.filter((a) => tab.selected.includes(a.id)) ?? []
   const one = chosen[0]
-  // Signatures are stamps too, but should not lend their look to them.
   const kind = one?.kind === "stamp" && one.subject === "Signature" ? "signature" : (one?.kind ?? tool)
   if (!one && ["select", "hand", "eraser", "snapshot", "zoom"].includes(tool)) return null
 
@@ -45,7 +43,6 @@ export function StyleEditor({ tab }: { tab: Tab }) {
       }
     : fallback
   const apply = async (patch: Partial<Style>) => {
-    // The next thing drawn looks like the last thing styled.
     setPrefs({ styles: { ...get().prefs.styles, [kind]: { ...get().prefs.styles[kind], ...patch } } })
     const ids = chosen.filter((a) => !a.locked && a.editable).map((a) => a.id)
     if (ids.length) await change("annot.update", { ids, patch })
@@ -104,7 +101,6 @@ export function Opacity({ value, onChange, label = "Opacity" }: { value: number;
   )
 }
 
-/** Look of text, or the source of a picture, that belongs to the page itself. */
 function ContentStyle({ tab, id }: { tab: Tab; id: string }) {
   const [o, setO] = useState<ContentObject | null>(null)
   const [, at, ...rest] = id.split(":")

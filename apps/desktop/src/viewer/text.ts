@@ -1,4 +1,3 @@
-/** Page text on the client: hit testing and selection geometry. */
 import { call } from "@/lib/host"
 import type { Selection } from "@/lib/store"
 import type { PageText, Point, Rect } from "@/lib/types"
@@ -21,7 +20,6 @@ export function loadText(doc: number, revision: number, page: number): Promise<P
 const isBreak = (c: string) => c === "\r" || c === "\n"
 const isWord = (c: string) => /[\p{L}\p{N}_'’-]/u.test(c)
 
-/** Character under or nearest to a point, with its distance in points. */
 export function charAt(t: PageText, [x, y]: Point): { index: number; distance: number } | null {
   let best = -1
   let bestD = Infinity
@@ -34,7 +32,6 @@ export function charAt(t: PageText, [x, y]: Point): { index: number; distance: n
     const dx = x < x0 ? x0 - x : x > x1 ? x - x1 : 0
     const dy = y < y0 ? y0 - y : y > y1 ? y - y1 : 0
     if (!dx && !dy) return { index: i, distance: 0 }
-    // Staying on the same line matters more than being close sideways.
     const d = dx + dy * 4
     if (d < bestD) {
       bestD = d
@@ -59,7 +56,6 @@ export function lineAt(t: PageText, i: number): [number, number] {
   return [a, b]
 }
 
-/** One rectangle per visual line. */
 export function rangeRects(t: PageText, start: number, end: number): Rect[] {
   const out: Rect[] = []
   let fresh = true
@@ -82,12 +78,10 @@ export function rangeRects(t: PageText, start: number, end: number): Rect[] {
   return out
 }
 
-/** Ordered start (inclusive) and end (exclusive). */
 export function ordered(s: Selection): [[number, number], [number, number]] {
   const [a, b] = [s.anchor, s.focus]
   return a[0] < b[0] || (a[0] === b[0] && a[1] <= b[1]) ? [a, b] : [b, a]
 }
-/** Selected `[page, start, end]` ranges. `length` gives characters per page when known. */
 export function ranges(s: Selection, length: (page: number) => number): [number, number, number][] {
   const [a, b] = ordered(s)
   const out: [number, number, number][] = []

@@ -11,11 +11,9 @@ import { Lifted, useHold } from "./lifted"
 import { replacePicture } from "./page-menu"
 import { useEscape } from "./use-escape"
 
-/** Outlines existing text lines and pictures so they can be edited, moved or removed. */
 export const ContentLayer = memo(function ContentLayer({ tab, page, t, shown }: { tab: Tab; page: number; t: PageTransform; shown: number }) {
   const [{ objects, known }, setObjects] = useState<{ objects: ContentObject[]; known: number }>({ objects: [], known: 0 })
   const [drag, setDrag] = useState<{ id: string; from: Point; to: Point; dropped?: boolean } | null>(null)
-  // It lands when both its picture and its frame are there.
   const hold = useHold(Math.min(shown, known), () => setDrag(null))
   useEffect(() => {
     let live = true

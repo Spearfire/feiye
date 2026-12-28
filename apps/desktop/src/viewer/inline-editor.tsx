@@ -10,7 +10,6 @@ const cssFont = (f?: Font | null): React.CSSProperties => ({
   fontStyle: f?.italic ? "italic" : "normal",
 })
 
-/** Text entry directly on the page: new text, text boxes and existing page text. */
 export function InlineEditor({ tab, t, editing }: { tab: Tab; t: PageTransform; editing: NonNullable<ReturnType<typeof get>["editing"]> }) {
   const annot = editing.annot ? tab.annots?.find((a) => a.id === editing.annot) : undefined
   const content = editing.content ? (JSON.parse(editing.content) as ContentObject) : undefined
@@ -24,7 +23,6 @@ export function InlineEditor({ tab, t, editing }: { tab: Tab; t: PageTransform; 
   const area = useRef<HTMLTextAreaElement>(null)
   const done = useRef(false)
   useEffect(() => {
-    // The click that opened the editor would otherwise take focus straight back.
     const id = requestAnimationFrame(() => {
       area.current?.focus()
       area.current?.select()
@@ -44,10 +42,8 @@ export function InlineEditor({ tab, t, editing }: { tab: Tab; t: PageTransform; 
     const el = area.current!
     const [w, h] = [el.scrollWidth + 4, el.scrollHeight]
     set({ editing: null })
-    // A text box nobody wrote in is not worth keeping.
     if (annot && !annot.contents && !text) return void (await change("annot.delete", { ids: [annot.id] }))
     if (annot) {
-      // The box grows with the text, so nothing is cut off on the page.
       const grown = box && annot.kind !== "callout" && h > box.height + 1 ? { rect: normRect(t.toUser([box.left, box.top]), t.toUser([box.left + box.width, Math.min(box.top + h + 4 * t.scale, t.height)])) } : {}
       if (text !== annot.contents) await change("annot.update", { id: annot.id, patch: { contents: text, ...grown } })
     } else if (content) {

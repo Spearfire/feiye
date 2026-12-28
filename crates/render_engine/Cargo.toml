@@ -1,0 +1,17 @@
+[package]
+name = "render_engine"
+description = "Rendering, text extraction and search on top of PDFium."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+core_engine.workspace = true
+libloading.workspace = true
+parking_lot.workspace = true
+regex.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+content_engine.workspace = true
+document_engine.workspace = true

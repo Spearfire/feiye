@@ -1,21 +1,14 @@
-/**
- * Pictures arrive packed without loss: `width, height`, then blocks that begin with `count << 2 | kind`.
- * The other half is `shelf.rs` in feiye-render.
- */
 const RUN = 1
 const GRAY = 2
 const grays = Uint32Array.from({ length: 256 }, (_, g) => ((255 << 24) | (g << 16) | (g << 8) | g) >>> 0)
 
-/** Kept between pictures: asking for fresh memory costs more than filling it. */
 let room = new Uint32Array(0)
 
-/** Puts a picture on a canvas of its own size. */
 export function paint(packed: ArrayBuffer, canvas: HTMLCanvasElement) {
   const words = new Uint32Array(packed)
   const bytes = new Uint8Array(packed)
   const [w, h] = words
   const total = w * h
-  // Room for an unusually large picture is given back with the next one.
   if (room.length < total || room.length > total * 4) room = new Uint32Array(total)
   const out = room
   let to = 0

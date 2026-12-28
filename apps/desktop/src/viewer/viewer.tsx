@@ -13,18 +13,14 @@ import { PageView } from "./page-view"
 import { lookOf } from "./picture"
 import { LATER, requestRender, type Ticket } from "./render-queue"
 
-/** A point on a page that should stay put when the layout changes. */
 interface Anchor {
   page: number
-  /** Fractions of the page box. */
   fx: number
   fy: number
-  /** Offset inside the viewport. */
   sx: number
   sy: number
 }
 
-/** Where each open document was left, to the point rather than the page. */
 const places = new Map<string, Anchor>()
 
 export function Viewer() {
@@ -49,13 +45,10 @@ export function Viewer() {
   )
 }
 
-/** Half of the split view: which document, and a way out. */
 function Pane({ tab, focused, right }: { tab: Tab; focused: boolean; right: boolean }) {
   const tabs = useStore((s) => s.tabs)
   const ref = useSnapped<HTMLElement>()
-  // Before the page itself reacts, so that a click lands in the pane it was meant for.
   const use = () => {
-    // Two events in a row may both come before the next render.
     if (get().split?.side !== (right ? "right" : "left")) return
     endEditing()
     swapPanes()
@@ -67,7 +60,6 @@ function Pane({ tab, focused, right }: { tab: Tab; focused: boolean; right: bool
         <Choice label="Document in This Pane" className={cn("w-full justify-center border-transparent bg-transparent!", !focused && "text-muted-foreground")} value={tab.id} onChange={(id) => set({ active: id })} options={tabs.map((t) => [t.id, t.doc.name] as const)} />
         <IconButton icon={X} label="Close This Pane" onClick={() => {
           const s = get()
-          // The other document stays, at the place it was.
           if (s.split) swapPanes()
           set({ split: null })
         }} />
@@ -81,7 +73,6 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
   const place = `${tab.id} ${side}`
   const inUse = useRef(focused)
   inUse.current = focused
-  // The pane not in use keeps its own page and zoom.
   const patch = useCallback((view: Partial<View>) => {
     const { active, split } = get()
     if (inUse.current && active === tab.id) patchView(view, tab.id)
@@ -102,19 +93,16 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
     return watchSize(el, (width, height) => setSize((s) => (s.width === width && s.height === height ? s : { width, height })))
   }, [])
 
-  // Scrolling never changes the layout, so the zoom cannot change while reading.
   const shownPage = paged ? view.page : 0
   const ratio = useRatio()
   const layout = useMemo(
     () => computeLayout(geometry, view, size.width, size.height),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [geometry, view.mode, view.cover, view.zoom, view.fit, view.turns, shownPage, size, ratio],
   )
   useLayoutEffect(() => void (size.width && reportZoom(side, layout.zoom)), [side, layout.zoom, size.width])
   const live = useRef({ layout, view, paged })
   live.current = { layout, view, paged }
 
-  /** A place in the window, counted from where the pages begin: the scroll bar has room kept on both sides. */
   const within = useCallback((x: number, y: number): [number, number] => {
     const el = box.current!
     const r = el.getBoundingClientRect()
@@ -152,15 +140,12 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
     [capture],
   )
 
-  // First display: go to the remembered page once sizes are known.
   const placed = useRef(false)
   useLayoutEffect(() => {
     const el = box.current!
     if (!size.width) return
     if (!placed.current) {
       placed.current = true
-      // Splitting and joining the view moves a document between panes. A page chosen while
-      // another document was in front wins over the old place.
       const known = [place, `${tab.id} left`, `${tab.id} right`].map((p) => places.get(p)).find((k) => k && Math.abs(k.page - view.page) < (paged ? 1 : 2))
       if (!known) return scrollTo(view.page)
       anchor.current = known
@@ -168,12 +153,10 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
     const a = anchor.current
     const p = a && layout.pages.find((p) => p.page === a.page)
     if (!a) return
-    // Without scrolling, only the page being read is laid out.
     if (!p) return scrollTo(view.page)
     el.scrollLeft = p.x + a.fx * p.t.width - a.sx
     el.scrollTop = p.y + a.fy * p.t.height - a.sy
     follow(el)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout])
 
   const pointer = useRef<[number, number] | null>(null)
@@ -245,13 +228,11 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
       let current = atEnd ? layout.pages[layout.pages.length - 1] : layout.pages[firstVisible(layout, mid)]
       if (!atEnd)
         for (const p of layout.pages.slice(layout.pages.indexOf(current), layout.pages.indexOf(current) + 4)) if (p.y <= mid && p.y > current.y) current = p
-      // Both pages of a spread are "current": keep whichever is set.
       const sameRow = layout.pages.find((p) => p.page === view.page)?.y === current.y
       if (current.page !== view.page && !sameRow) patch({ page: current.page })
     })
   }
 
-  // Ctrl+wheel and touchpad pinch zoom around the pointer.
   useEffect(() => {
     const el = box.current!
     const wheel = (e: WheelEvent) => {
@@ -278,7 +259,6 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
   }, [capture, within, patch])
   const lastTurn = useRef(0)
 
-  // Hand tool, middle button and space-drag all pan.
   const pan = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
   const onPointerDown = (e: React.PointerEvent) => {
     const el = box.current!
@@ -287,7 +267,6 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
       pan.current = { x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop }
       el.setPointerCapture(e.pointerId)
     } else if (e.button === 0 && !(e.target as Element).closest("[data-page]")) {
-      // First, because deselecting a comment takes the box with its text away.
       endEditing()
       const t = activeTab()
       if (t && (t.selection || t.selected.length)) patchTab(t.id, { selection: null, selected: [] })
@@ -303,7 +282,6 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
   const shown: Placed[] = []
   if (size.width) {
     const from = firstVisible(layout, scroll.top - overscan)
-    // The rows before and after are always there, so that turning the page finds it drawn.
     const above = firstVisible(layout, scroll.top) - (view.mode === "double-continuous" ? 2 : 1)
     let after = view.mode === "double-continuous" ? 2 : 1
     for (let i = Math.max(0, Math.min(from, above)); i < layout.pages.length; i++) {
@@ -312,8 +290,6 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
       shown.push(p)
     }
   }
-  // The page a selection started on receives the pointer until the drag ends, and one that is
-  // being typed on keeps its text.
   const editing = useStore((s) => s.editing?.page)
   const field = document.activeElement?.closest<HTMLElement>("[data-page]")
   const typing = field && box.current?.contains(field) ? Number(field.dataset.page) : undefined
@@ -322,7 +298,6 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
       const p = page != null && layout.pages.find((p) => p.page === page)
       if (p && !shown.includes(p)) shown.push(p)
     }
-  // While nothing happens: the next zoom step both ways, and without scrolling the next page both ways.
   const hidden = useStore((s) => s.prefs.hide_annots)
   const onScreen = shown.filter((p) => p.y < scroll.top + size.height && p.y + p.h > scroll.top).map((p) => p.page).join()
   useEffect(() => {
@@ -347,7 +322,6 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
       clearTimeout(timer)
       tickets.forEach((t) => t.cancel())
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onScreen, layout, tab.doc.revision, hidden, focused])
 
   const mid = scroll.top + size.height / 2
@@ -389,7 +363,6 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
               w={p.w}
               h={p.h}
               visible={on ? v : null}
-              // In steps, so that pages out of sight are left alone while scrolling.
               priority={on ? 0 : Math.ceil(Math.abs(p.y + p.h / 2 - mid) / size.height)}
               focused={focused}
             />

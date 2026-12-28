@@ -33,7 +33,6 @@ export function FieldDialog({ tab, id }: { tab: Tab; id: string }) {
   const calc = !f.calculate ? "none" : "op" in f.calculate ? f.calculate.op : "expr"
   const numbers = tab.fields?.filter((x) => x.kind === "text" && x.name !== field.name).map((x) => x.name) ?? []
   const chosen = f.calculate && "op" in f.calculate ? f.calculate.fields : []
-  /** Buttons of one group need different values, or choosing one would choose them all. */
   const distinct = (p: Partial<Field>) => {
     if (f.kind !== "radio") return p
     const taken = tab.fields!.filter((x) => x.id !== id && x.name === f.name).map((x) => x.on_value)
@@ -117,7 +116,6 @@ export function FieldDialog({ tab, id }: { tab: Tab; id: string }) {
   )
 }
 
-/** A number that may be left out. Keeps half-typed text such as "-" or "2.". */
 function Limit({ label, value, onChange }: { label: string; value?: number | null; onChange: (v: number | null) => void }) {
   const [text, setText] = useState(value == null ? "" : String(value))
   const bad = !!text.trim() && Number.isNaN(+text)

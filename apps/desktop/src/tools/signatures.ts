@@ -1,4 +1,3 @@
-/** Saved signature pictures. Stored only in the app's own settings on this computer. */
 import { call } from "@/lib/host"
 import { attempt } from "@/lib/docs"
 import { set } from "@/lib/store"
@@ -6,7 +5,6 @@ import { set } from "@/lib/store"
 export interface SavedSignature {
   id: string
   kind: "signature" | "initials"
-  /** Base64 PNG with transparency. */
   image: string
   aspect: number
 }
@@ -26,7 +24,6 @@ export const removeSignature = async (id: string) => store((await loadSignatures
 export function placeSignature(s: SavedSignature) {
   set({ tool: s.kind, pending: { image_data: s.image, aspect: s.aspect } })
 }
-/** Width / height of an image file. The web view cannot read local paths, so the engine opens it. */
 export async function imageAspect(path: string): Promise<number | undefined> {
   try {
     const { width, height } = await call<{ width: number; height: number }>("image.size", { path })
@@ -35,7 +32,6 @@ export async function imageAspect(path: string): Promise<number | undefined> {
     return undefined
   }
 }
-/** Crops a drawing to its ink and returns base64 PNG. */
 export function trimmed(c: HTMLCanvasElement): { image: string; aspect: number } | null {
   const g = c.getContext("2d", { willReadFrequently: true })!
   const { data, width, height } = g.getImageData(0, 0, c.width, c.height)

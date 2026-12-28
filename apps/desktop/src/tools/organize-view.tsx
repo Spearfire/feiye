@@ -89,7 +89,6 @@ export function OrganizeView({ tab }: { tab: Tab }) {
   const none = !picked.length
   return (
     <div className="flex h-full flex-col">
-      {/* In a narrow window the page tools get a row of their own. */}
       <header className="@container bg-background shrink-0 border-b" data-header>
         <div className="centre-line h-[calc(var(--bar)-var(--hair))] px-2 [--mid:188px] @max-[440px]:h-auto @max-[440px]:grid-cols-[1fr_auto]! @max-[440px]:py-1 @max-[440px]:gap-y-1" data-center-of="">
         <span className="text-muted-foreground min-w-0 truncate px-2 text-xs/relaxed">{none ? plural(n, "page") : `${picked.length.toLocaleString()} of ${n.toLocaleString()} selected`}</span>

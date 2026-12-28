@@ -1,0 +1,23 @@
+[package]
+name = "export_engine"
+description = "Export, creation, optimisation and comparison."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+core_engine.workspace = true
+document_engine.workspace = true
+content_engine.workspace = true
+accuracy_engine.workspace = true
+render_engine.workspace = true
+lopdf.workspace = true
+serde.workspace = true
+image.workspace = true
+flate2.workspace = true
+png = "0.18"
+jpeg-encoder = "0.7"
+fax = "0.2"
+tiff = "0.11"
+ttf-parser = "0.25"
+similar = "3"

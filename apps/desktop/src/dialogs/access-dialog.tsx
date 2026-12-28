@@ -1,4 +1,3 @@
-/** Makes a document work with screen readers: structure, language, title and descriptions. */
 import { CircleAlert, CircleCheck } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { Choice, Row, TextInput } from "@/components/parts"
@@ -48,7 +47,6 @@ export function AccessDialog({ tab }: { tab: Tab }) {
   useEffect(() => void load(), [tab.id])
   if (!report) return null
 
-  // Buttons of one group share their description.
   const fields = (tab.fields ?? []).filter((f, i, all) => f.kind !== "signature" && all.findIndex((o) => o.name === f.name) === i)
   const bare = report.figures.filter((f) => !(alt[f.id] ?? f.alt).trim()).length
   const mute = fields.filter((f) => !(labels[f.id] ?? f.label).trim()).length
@@ -115,7 +113,6 @@ export function AccessDialog({ tab }: { tab: Tab }) {
 }
 
 const BOX = [72, 48] as const
-/** The described part of the page, small. */
 function Glimpse({ tab, page, rect }: { tab: Tab; page: number | null; rect: Rect | null }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const key = `${tab.id} ${tab.exact} ${page} ${rect}`

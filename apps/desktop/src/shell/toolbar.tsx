@@ -15,15 +15,10 @@ import { useStore, type Tab } from "@/lib/store"
 import { goTo, useZoom, viewer, zoomTo } from "@/viewer/api"
 
 const Divider = () => <Separator orientation="vertical" className="mx-1 h-5! self-center! max-[1063px]:hidden" />
-/** "1:1", drawn like the other icons. */
 const ActualSize = createLucideIcon("actual-size", [
   ["path", { d: "m4 9 3-3v12", key: "a" }], ["path", { d: "m16 9 3-3v12", key: "b" }], ["path", { d: "M12 9.5h.01", key: "c" }], ["path", { d: "M12 15.5h.01", key: "d" }],
 ])
 
-/**
- * Groups left and right mirror each other. In the middle two steppers of the same size, page and zoom,
- * meet on the window's centre line, with three pointer tools on one side and three sizes on the other.
- */
 export function Toolbar({ tab }: { tab: Tab }) {
   const tool = useStore((s) => s.tool)
   const typing = useStore((s) => s.typing)
@@ -82,10 +77,8 @@ function Sizes({ tab }: { tab: Tab }) {
   )
 }
 
-/** Both boxes in the middle: the same size, with their text in the middle too. */
 const readout = "border-input bg-clip-padding bg-input/20 dark:bg-input/30 h-7 w-24 min-[1064px]:w-28 px-1 text-center font-normal"
 
-/** Shows "3 / 12"; while typing it holds just the page to go to. */
 function PageBox({ tab }: { tab: Tab }) {
   const [draft, setDraft] = useState<string | null>(null)
   const label = pageLabel(tab, tab.view.page)
@@ -113,14 +106,12 @@ function PageBox({ tab }: { tab: Tab }) {
           viewer()?.focus()
         }}
       />
-      {/* A text box sets its text up to a pixel lower than a button does, so at rest both boxes use the same one. */}
       {draft == null && <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden px-1 text-xs/relaxed whitespace-nowrap"><span data-centred>{shown}</span></span>}
       </span>
     </Tip>
   )
 }
 
-/** After a view choice the arrow keys should scroll, not reopen the menu. */
 const toPage = (e: Event) => {
   e.preventDefault()
   viewer()?.focus()

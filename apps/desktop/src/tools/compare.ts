@@ -15,7 +15,6 @@ export interface ComparePage {
   b?: number | null
   changes: Change[]
 }
-/** One stop on the way through the differences: a change, or a page that only one version has. */
 export interface Difference {
   pair: number
   kind: Change["kind"]
@@ -23,7 +22,6 @@ export interface Difference {
 }
 type CompareBy = "text" | "visual"
 interface Comparison {
-  /** The older version. */
   a: number
   b: number
   revisions: [number, number]
@@ -32,7 +30,6 @@ interface Comparison {
 }
 interface State {
   by: CompareBy
-  /** Leave out pages that are the same in both. */
   only: boolean
   result: Comparison | null
   current: number
@@ -47,7 +44,6 @@ const differences = (pages: ComparePage[]) =>
     return p.changes.map((change) => ({ pair, kind: change.kind, change }))
   })
 
-/** The comparison a document takes part in, while both versions are open. */
 export function useComparison(tab: Tab | null) {
   const result = useCompare((s) => s.result)
   const a = useStore((s) => s.tabs.find((t) => t.id === result?.a))

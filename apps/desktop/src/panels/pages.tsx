@@ -8,7 +8,6 @@ import { clamp, cn, onEscape } from "@/lib/utils"
 import { goTo, viewer } from "@/viewer/api"
 import { Menu, PageItems } from "@/viewer/page-menu"
 
-/** The panel less a scrollbar's width on either side. */
 const INNER = 300 - 2 * 12
 const BOX = 168
 const ROW = BOX + 40
@@ -22,7 +21,6 @@ export function PagesPanel({ tab }: { tab: Tab }) {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  // Follow the reader without fighting their own scrolling.
   useEffect(() => {
     const el = ref.current!
     const top = tab.view.page * ROW
@@ -85,7 +83,6 @@ export function PagesPanel({ tab }: { tab: Tab }) {
             onClick={(e) => {
               if (moved.current) return
               goTo(p)
-              // The arrow keys and Space go on in the document.
               if (e.detail) viewer()?.focus()
             }}
             className={cn("group absolute inset-x-0 flex flex-col items-center justify-end gap-2 pb-2 outline-none", drag?.page === p && "opacity-40")}

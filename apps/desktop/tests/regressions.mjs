@@ -1,15 +1,12 @@
-// What people have run into, step by step as they described it.
-// Build first: `npm run build` here and `cargo build -p feiye-devserver` at the root.
 import assert from "node:assert/strict"
 import { copyFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs"
 import { start } from "./harness.mjs"
 
 const t = await start(["report", "form", "rotated", "damaged"])
 const { page, test, open, state, command, settled, mouse, shot, at } = t
-// Large enough that an export can be stopped before it is over.
 const DPI = Number(process.env.EXPORT_DPI ?? 400)
 const first = () => page.locator('main [data-page="0"]').first().boundingBox()
-const prefs = (p) => page.evaluate((p) => feiye.set({ tool: "select", prefs: { ...feiye.get().prefs, ...p } }), p)
+const prefs = (p) => page.evaluate((p) => app.set({ tool: "select", prefs: { ...app.get().prefs, ...p } }), p)
 const titled = (name) => page.getByRole("dialog", { name })
 const dirty = async () => (await state()).doc.dirty
 async function box(x = 60, y = 60, w = 120, h = 80) {
@@ -28,8 +25,7 @@ try {
   await test("undoing everything leaves nothing to save", async () => {
     await page.keyboard.press("r")
     await box()
-    // The engine's first edit can take a moment.
-    await page.waitForFunction(() => feiye.get().tabs[0].doc.dirty)
+    await page.waitForFunction(() => app.get().tabs[0].doc.dirty)
     await page.keyboard.press("Control+z")
     await settled()
     assert.equal(await dirty(), false)
@@ -97,7 +93,6 @@ try {
     await pick(/^Check/)
     const label = page.locator("[data-field-id]").first()
     assert.ok(await label.isVisible())
-    // Drawing straight over it makes the next field and does not move this one.
     const before = await label.boundingBox()
     await box(80, 325, 20, 20)
     assert.deepEqual(await label.boundingBox(), before)
@@ -117,7 +112,6 @@ try {
     await apply()
     await settled()
     assert.deepEqual(await labels(), was)
-    // One part changed, the others kept.
     await command("Page Labels")
     await page.waitForTimeout(200)
     await titled("Page Labels").getByLabel("Part", { exact: true }).click()
@@ -160,7 +154,6 @@ try {
     await titled("Replace the Newer File?").getByRole("button", { name: "Replace" }).click()
     await settled()
     assert.equal(await dirty(), false)
-    // Its own writing is no reason to ask again.
     await page.keyboard.press("r")
     await box(200, 60)
     await page.keyboard.press("Control+s")
@@ -201,8 +194,8 @@ try {
     const id = (await state()).active
     const export_ = () => page.evaluate(([doc, dir, dpi]) => {
       const job = "job-test"
-      feiye.set((s) => ({ jobs: [...s.jobs, { id: job, doc, label: "Exporting", done: 0, total: 0 }] }))
-      void feiye.call("export.images", { doc, dir, name: "{name} {page}", format: "png", dpi, job }).catch(() => {}).then(() => feiye.set((s) => ({ jobs: s.jobs.filter((j) => j.id !== job) })))
+      app.set((s) => ({ jobs: [...s.jobs, { id: job, doc, label: "Exporting", done: 0, total: 0 }] }))
+      void app.call("export.images", { doc, dir, name: "{name} {page}", format: "png", dpi, job }).catch(() => {}).then(() => app.set((s) => ({ jobs: s.jobs.filter((j) => j.id !== job) })))
     }, [id, at("pictures"), DPI])
     assert.equal(await dirty(), false)
     await export_()
@@ -213,11 +206,11 @@ try {
     await shot("stop")
     await question.getByRole("button", { name: "Cancel" }).click()
     assert.equal((await state()).active, id, "the tab stays")
-    if (await page.evaluate(() => feiye.get().jobs.length)) {
+    if (await page.evaluate(() => app.get().jobs.length)) {
       await page.keyboard.press("Control+w")
       await question.getByRole("button", { name: "Stop" }).click()
-      await page.waitForFunction((id) => !feiye.get().tabs.some((t) => t.id === id), id, { timeout: 15000 })
-      await page.waitForFunction(() => !feiye.get().jobs.length, null, { timeout: 15000 })
+      await page.waitForFunction((id) => !app.get().tabs.some((t) => t.id === id), id, { timeout: 15000 })
+      await page.waitForFunction(() => !app.get().jobs.length, null, { timeout: 15000 })
       assert.deepEqual(readdirSync(at("pictures")), [])
     } else assert.fail("the export was over before it could be stopped")
     t.problems.length = 0
@@ -234,7 +227,6 @@ try {
   })
   await test("messages are in sight under the rules of the finished app", async () => {
     const { csp, dangerousDisableAssetCspModification: kept = [] } = JSON.parse(readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8")).app.security
-    // Tauri adds a nonce unless told not to, and a nonce switches 'unsafe-inline' off.
     const rules = csp.replace("connect-src", "connect-src 'self'").replace("style-src", kept === true || kept.includes("style-src") ? "style-src" : "style-src 'nonce-1'")
     const other = await t.browser.newPage({ viewport: { width: 1280, height: 860 } })
     try {
@@ -268,8 +260,7 @@ try {
     await page.getByText("The last change is taking unusually long").waitFor({ timeout: 25000 })
     await page.getByTestId("preview").waitFor({ state: "detached" })
     await shot("late")
-    // What was drawn is there all the same.
-    await page.waitForFunction(() => { const s = feiye.get(); return s.tabs.find((t) => t.id === s.active).annots?.some((a) => a.kind === "square") })
+    await page.waitForFunction(() => { const s = app.get(); return s.tabs.find((t) => t.id === s.active).annots?.some((a) => a.kind === "square") })
     await page.keyboard.press("Control+s")
     await settled()
     assert.equal(await dirty(), false)
@@ -277,9 +268,8 @@ try {
   })
   await test("turning a page never stretches it", async () => {
     await page.reload()
-    await page.waitForFunction(() => window.feiye)
+    await page.waitForFunction(() => window.app)
     await open("report.pdf")
-    // Slow enough to see what is on the screen until the new picture arrives.
     const asked = []
     let last = 0
     const quiet = async () => { while (performance.now() - last < 700) await page.waitForTimeout(100) }
@@ -289,7 +279,6 @@ try {
       if (url.endsWith("page.render")) asked.push(JSON.parse(r.request().postData()))
       if (/render|geometry/.test(url)) await new Promise((ok) => setTimeout(ok, 250))
       if (!url.endsWith("page.geometry")) return r.continue()
-      // Until the page knows its new shape, zoom steps drawn ahead of time still have the old one.
       const response = await r.fetch()
       asked.length = 0
       await r.fulfill({ response })
@@ -311,7 +300,7 @@ try {
     const upright = await ratio()
     for (const [how, turn] of [
       ["the view", () => page.getByRole("button", { name: "Rotate View Clockwise" }).click()],
-      ["the page", () => page.evaluate(() => feiye.view({ turns: 0 })).then(quiet).then(() => ((asked.length = 0), command("Rotate Pages Right")))],
+      ["the page", () => page.evaluate(() => app.view({ turns: 0 })).then(quiet).then(() => ((asked.length = 0), command("Rotate Pages Right")))],
       ["undoing it", () => page.keyboard.press("Control+z")],
     ]) {
       await quiet()
@@ -322,7 +311,6 @@ try {
       const [worst, now] = [await page.evaluate(() => ((window.watching = false), window.worst)), await ratio()]
       assert.ok(worst < 1.02, `${how}: stretched ${worst.toFixed(2)} times`)
       assert.ok(how === "undoing it" ? Math.abs(now - upright) < 0.01 : Math.abs(now - 1 / upright) < 0.01, `${how}: ${now}`)
-      // Nor is it drawn for the shape it had before.
       const drawn = asked.filter((a) => a.page === 0 && a.tile && a.packed).map((a) => a.tile[2] / a.tile[3])
       if (how !== "the view") assert.ok(drawn.length && Math.abs(drawn[0] - now) < 0.02, `${how}: drawn as ${drawn}`)
     }
@@ -331,12 +319,12 @@ try {
   await test("drawing tools stay on the page", async () => {
     const cursor = (x, y) => page.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x, y)).cursor, [x, y])
     for (const tool of ["snapshot", "square", "ink", "zoom", "note"]) {
-      await page.evaluate((tool) => feiye.set({ tool }), tool)
+      await page.evaluate((tool) => app.set({ tool }), tool)
       const p = await first()
       assert.equal(await cursor(p.x + 60, p.y + 60), tool === "zoom" ? "zoom-in" : "crosshair", tool)
       assert.match(await cursor(p.x - 8, p.y + 60), /auto|default/, `${tool} beside the page`)
     }
-    await page.evaluate(() => feiye.set({ tool: "snapshot" }))
+    await page.evaluate(() => app.set({ tool: "snapshot" }))
     const p = await first()
     await page.mouse.move(p.x + 80, p.y + 60)
     await page.mouse.down()
@@ -349,7 +337,7 @@ try {
     assert.equal(await layer.evaluate((e) => getComputedStyle(e).cursor), "crosshair")
     await page.keyboard.press("Escape")
     await page.mouse.up()
-    await page.evaluate(() => feiye.set({ tool: "select" }))
+    await page.evaluate(() => app.set({ tool: "select" }))
   })
   await test("the pointer shows what can be clicked", async () => {
     const wrong = () => page.evaluate(() => [...document.querySelectorAll('button, label:has(input), [role=tab], [role=radio], [role=checkbox], [role=combobox], [role^=menuitem], [role=option]')]
@@ -368,8 +356,7 @@ try {
     await page.keyboard.press("Escape")
     await page.keyboard.press("Escape")
     await page.getByRole("dialog").waitFor({ state: "detached" })
-    // The hand tool opens over the page and closes while it holds it.
-    await page.evaluate(() => feiye.set({ tool: "hand" }))
+    await page.evaluate(() => app.set({ tool: "hand" }))
     await settled()
     const p = await first()
     const cursor = () => page.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x, y)).cursor, [p.x + 20, p.y + 40])
@@ -378,11 +365,11 @@ try {
     await page.mouse.down()
     assert.equal(await cursor(), "grabbing")
     await page.mouse.up()
-    await page.evaluate(() => feiye.set({ tool: "select" }))
+    await page.evaluate(() => app.set({ tool: "select" }))
   })
   await test("merging says merge from start to finish", async () => {
     await page.reload()
-    await page.waitForFunction(() => window.feiye)
+    await page.waitForFunction(() => window.app)
     await open("report.pdf")
     await open("rotated.pdf")
     await command("Merge PDFs and Files")
@@ -393,29 +380,27 @@ try {
   })
   await test("an update stays inside the app", async () => {
     await page.reload()
-    await page.waitForFunction(() => window.feiye)
+    await page.waitForFunction(() => window.app)
     await open("report.pdf")
     await open("form.pdf")
     await page.keyboard.press("r")
     await box()
-    const paths = () => page.evaluate(() => feiye.get().tabs.map((t) => t.doc.path))
+    const paths = () => page.evaluate(() => app.get().tabs.map((t) => t.doc.path))
     const both = await paths()
-    // Stands in for GitHub. Installing would close the app; here it says what it found and fails.
     await page.evaluate(() => {
       const log = (window.steps = [])
       const update = {
         version: "9.9.9", notes: "Fixes.",
-        download: async () => void log.push(`download, ${feiye.get().tabs.length} open`),
+        download: async () => void log.push(`download, ${app.get().tabs.length} open`),
         install: async () => {
-          log.push(`install, ${feiye.get().tabs.length} open`)
-          window.kept = (await feiye.call("settings.get")).reopen
+          log.push(`install, ${app.get().tabs.length} open`)
+          window.kept = (await app.call("settings.get")).reopen
           throw new Error("no")
         },
       }
-      feiye.host.checkUpdate = async () => update
-      return feiye.checkForUpdate(false)
+      app.host.checkUpdate = async () => update
+      return app.checkForUpdate(false)
     })
-    // Offered when it has arrived, without taking over the window.
     assert.equal((await state()).dialog, undefined)
     assert.deepEqual(await page.evaluate(() => steps), ["download, 2 open"])
     await page.getByText("Version 9.9.9 is ready").waitFor()
@@ -426,27 +411,25 @@ try {
     await dialog.getByRole("button", { name: "Update Now" }).click()
     await titled(/unsaved|save/i).getByRole("button", { name: "Cancel" }).click()
     await settled()
-    // Changing one's mind keeps everything open.
     assert.deepEqual(await paths(), both)
     assert.deepEqual(await page.evaluate(() => steps.filter((s) => s.startsWith("install"))), [])
     await dialog.getByRole("button", { name: "Update Now" }).click()
     await titled(/unsaved|save/i).getByRole("button", { name: /^Save/ }).click()
-    // It could not be installed, so all is as it was.
     await page.getByText("The update could not be installed").waitFor()
     assert.equal(await page.evaluate(() => steps.at(-1)), "install, 0 open")
     assert.deepEqual(await page.evaluate(() => kept), { version: "9.9.9", paths: both, active: both[1] })
     assert.deepEqual(await paths(), both)
-    assert.equal(await page.evaluate(() => feiye.call("settings.get").then((s) => s.reopen)), undefined)
+    assert.equal(await page.evaluate(() => app.call("settings.get").then((s) => s.reopen)), undefined)
   })
   await test("updates can be turned off from their own notice", async () => {
     await page.reload()
-    await page.waitForFunction(() => window.feiye)
+    await page.waitForFunction(() => window.app)
     const offer = (during = false) => page.evaluate((during) => {
-      const update = { version: "9.9.9", notes: "", install: async () => {}, download: async () => void (during && feiye.set((s) => ({ prefs: { ...s.prefs, update_check: false } }))) }
-      feiye.host.checkUpdate = async () => update
-      return feiye.checkForUpdate(false)
+      const update = { version: "9.9.9", notes: "", install: async () => {}, download: async () => void (during && app.set((s) => ({ prefs: { ...s.prefs, update_check: false } }))) }
+      app.host.checkUpdate = async () => update
+      return app.checkForUpdate(false)
     }, during)
-    const saved = () => page.evaluate(() => feiye.call("settings.get").then((s) => s.update_check))
+    const saved = () => page.evaluate(() => app.call("settings.get").then((s) => s.update_check))
     const notice = page.getByText("Version 9.9.9 is ready")
     await offer()
     await notice.waitFor()
@@ -458,58 +441,56 @@ try {
     assert.equal(await saved(), false)
     await page.getByRole("button", { name: "Later" }).click()
     await notice.waitFor({ state: "detached" })
-    // The same switch in the Settings menu.
     await command("Get Updates Automatically")
     assert.equal(await saved(), true)
-    // Turned off while one is still being fetched: nothing is announced.
     await offer(true)
     await settled()
     assert.equal(await notice.count(), 0)
   })
   await test("lockdown keeps the app offline until it is turned off", async () => {
     await page.reload()
-    await page.waitForFunction(() => window.feiye)
+    await page.waitForFunction(() => window.app)
     await open("report.pdf")
     const sign = page.getByRole("button", { name: "Lockdown is on" })
     assert.equal(await sign.count(), 0)
     await Promise.all([page.getByText("Feiye makes no connections to the internet.").waitFor(), command("Lockdown Mode")])
     await sign.waitFor()
-    const stamp = () => page.evaluate(() => feiye.call("sign.timestamp", { doc: feiye.get().active, path: "x.pdf", url: "http://127.0.0.1:9/" }).then(() => "", (e) => e.code))
+    const stamp = () => page.evaluate(() => app.call("sign.timestamp", { doc: app.get().active, path: "x.pdf", url: "http://127.0.0.1:9/" }).then(() => "", (e) => e.code))
     assert.equal(await stamp(), "lockdown")
     await settled()
-    // The refusal is what was asked for.
     t.problems.length = 0
-    // What needs the internet cannot be chosen.
-    await page.evaluate(() => feiye.dialog({ kind: "settings" }))
+    await page.evaluate(() => app.dialog({ kind: "settings" }))
     const settings = titled("Settings")
     await settings.getByRole("tab", { name: "Privacy and Updates" }).click()
     assert.ok(await settings.getByLabel("Get Updates Automatically").isDisabled())
     const box = settings.getByLabel("Lockdown Mode")
     assert.ok(await box.isChecked())
-    // Turning it off is never a slip of the hand.
     await box.click()
     await titled("Turn Off Lockdown?").getByRole("button", { name: "Cancel" }).click()
     assert.ok(await box.isChecked())
-    // It outlasts the app.
     await page.reload()
     await sign.click()
     await titled("Turn Off Lockdown?").getByRole("button", { name: "Turn Off" }).click()
     await sign.waitFor({ state: "detached" })
-    assert.equal(await page.evaluate(() => feiye.call("settings.get").then((s) => s.lockdown)), false)
+    assert.equal(await page.evaluate(() => app.call("settings.get").then((s) => s.lockdown)), false)
+  })
+  await test("every setting has its section in the settings file", async () => {
+    await page.evaluate(() => app.call("settings.set", app.get().prefs))
+    const file = JSON.parse(readFileSync(at("data/settings.json"), "utf8"))
+    assert.equal(file.other, undefined)
+    assert.equal(file.appearance.theme, await page.evaluate(() => app.get().prefs.theme))
   })
   await test("the new version opens what the old one had open", async () => {
     await page.reload()
-    await page.waitForFunction(() => window.feiye)
+    await page.waitForFunction(() => window.app)
     const [report, form, rotated] = ["report", "form", "rotated"].map((f) => at(`${f}.pdf`))
     const start = (version) => page.evaluate(async ([version, paths, asked]) => {
-      await feiye.call("settings.set", { reopen: { version, paths, active: paths[0] } })
-      await feiye.openAgain(asked)
-      const s = feiye.get()
+      await app.call("settings.set", { reopen: { version, paths, active: paths[0] } })
+      await app.openAgain(asked)
+      const s = app.get()
       return [s.tabs.map((t) => t.doc.path), s.tabs.find((t) => t.id === s.active).doc.path]
     }, [version, [report, form], [rotated]])
-    // The version that runs is the new one: the file it was once started with stays closed.
     assert.deepEqual(await start("dev"), [[report, form], report])
-    // Still the old one: somebody started it to see that file.
     assert.deepEqual(await start("9.9.9"), [[report, form, rotated], rotated])
   })
 } finally {

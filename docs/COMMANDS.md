@@ -7,7 +7,7 @@ Conventions
 - Pages are 0-based. `pages` is an array of page indexes; omitted or null means all pages.
 - Coordinates are raw PDF user space (points, origin bottom-left, page `/Rotate` **not** applied).
   `Rect = [x0,y0,x1,y1]`, `Point = [x,y]`, `Quad = [TL,TR,BL,BR]` points. Colours are `"#rrggbb"`; null means none.
-- `Font = { family: "sans"|"serif"|"mono", bold, italic }` (`feiye_content::Font`).
+- `Font = { family: "sans"|"serif"|"mono", bold, italic }` (`content_engine::Font`).
 - Object ids travel as strings: `"12 0"`.
 - Optional args may be omitted. Every arg below marked `?` is optional and has a sensible default.
 - Commands that change the document return after the display is refreshed. The UI re-reads `doc.state`
@@ -16,7 +16,7 @@ Conventions
 
 ## Core: doc.*, page.sizes/geometry/render/lift/text/web_links, text.*, search.pages, settings.*, recent.*, image.size {path} -> {width,height}
 
-Their arguments are the structs in `commands/document.rs` and `commands/view.rs` of feiye-app.
+Their arguments are the structs in `commands/document.rs` and `commands/view.rs` of app_engine.
 ```
 doc.history {doc} -> {steps:string[],at}   (every step oldest first; `at` of them are in the document now)
 doc.go {doc,to} -> State   (undoes or redoes until `to` steps are in the document)
@@ -26,7 +26,7 @@ page.lift {doc,page,scale,turns?=0,ids? | content?,only?:bool=false,patch?} -> f
   What is dragged: the page without it, or with `only` the thing alone on nothing. `ids` are comments or fields, `content` is text or a picture of the page.
 ```
 
-## annot (crate feiye-annot)
+## annot (crate annotation_engine)
 ```
 Annot = { id, page, kind, rect, quads?:Quad[], points?:Point[], strokes?:Point[][],
   color, fill, text_color, opacity, width, dash:"solid"|"dashed"|"dotted",
@@ -56,14 +56,14 @@ annot.stamps  {}                                   -> { id, label, category:"sta
 annot.save_attachment {doc, id, path}
 ```
 
-## measure (crate feiye-measure)
+## measure (crate accuracy_engine)
 Every value comes from here, shown while drawing or written on the page.
 ```
 measure.label {kind:"distance"|"perimeter"|"area"|"angle", points:Point[], measure:Measure, unit} -> "12.50 m²"   (`unit` from page.geometry; an angle is end, corner, end)
 measure.snap  {doc, page, at:Point, reach}  -> {at:Point, kind:"corner"|"crossing"|"middle"|"line"} | null   (the best place of the drawing within `reach`)
 ```
 
-## form (crate feiye-forms)
+## form (crate form_engine)
 ```
 Field = { id (widget), name, label, kind:"text"|"checkbox"|"radio"|"combo"|"list"|"button"|"signature", page, rect,
   value: string | string[] | null (checkbox/radio: selected on-value or null), on_value?, options:{value,label}[],
@@ -83,7 +83,7 @@ form.update  {doc, id, patch} -> Field ; form.delete {doc, ids}
 form.flatten {doc, pages?} -> count
 ```
 
-## edit (crate feiye-edit)
+## edit (crate edit_engine)
 ```
 page.rotate {doc,pages?,degrees} page.delete {doc,pages} page.move {doc,pages,to} page.duplicate {doc,pages}
 page.insert_blank {doc,at,width,height,count?} page.insert_file {doc,at,path,password?,pages?}  (PDF or image) -> count
@@ -115,7 +115,7 @@ content.add_text {doc,page,rect,text,font?,size?,color?,align?} content.add_imag
 content.edit_text {doc,page,id,text,font?,size?,color?} content.move {doc,page,id,rect} content.delete {doc,page,ids} content.replace_image {doc,page,id,path}
 ```
 
-## security (crates feiye-security, feiye-redact)
+## security (crates security_engine, redaction_engine)
 ```
 Permissions = {print:"none"|"low"|"high", change:"none"|"assemble"|"fill"|"comment"|"any", copy:bool, accessibility:bool}
 security.get {doc} -> {protected, has_open_password, has_owner_password, algorithm, permissions, pending:bool}
@@ -137,7 +137,7 @@ redact.patterns {} -> {id,label}[] ; redact.find {doc,patterns:string[],custom?:
 sanitize.inspect {doc} -> {id,label,count,detail}[] ; sanitize.apply {doc,items:string[]} -> {removed}
 ```
 
-## convert (crate feiye-convert)
+## convert (crate export_engine)
 ```
 export.images {doc,dir,name (pattern with {name} {page}),format:"png"|"jpg"|"tiff"|"webp"|"bmp",pages?,dpi?=150,color?:"rgb"|"gray"|"mono" (one bit, shades become dots),
    quality?=85,multipage?:bool (tiff),transparent?:bool (png/webp),annotations?=true,job?} -> string[]
@@ -149,7 +149,7 @@ create.from_images {paths,page?:"image"|"a4"|"letter",orientation?:"auto"|"portr
 compare.run {a,b,mode:"text"|"visual",job?} -> {summary:{added,removed,changed,pages_added,pages_removed},pages:{a?:number,b?:number,changes:{kind:"added"|"removed"|"changed",a_rects:Rect[],b_rects:Rect[],a_text?,b_text?}[]}[]}
 ```
 
-## access (crate feiye-convert, module tagging)
+## access (crate export_engine, module tagging)
 ```
 access.check {doc} -> { tagged, language, headings, figures: { id, page|null, rect|null (page space), alt }[], silent_pages: number[], signed }
 access.tag   {doc, language, title?, replace?:bool=false, job?} -> { elements }
@@ -158,7 +158,7 @@ access.tag   {doc, language, title?, replace?:bool=false, job?} -> { elements }
 access.set   {doc, language?, title?, alt?: {figure id: text}, labels?: {field id: text}}   (one undo step)
 ```
 
-## batch (crate feiye-app)
+## batch (crate app_engine)
 ```
 batch.run {files:{path?, doc?, password?}[], steps:{command, args}[], dir, name, format, options, job?}
   -> { name, files: string[], bates: [first, last]|null, note, error }[]
@@ -166,7 +166,7 @@ batch.run {files:{path?, doc?, password?}[], steps:{command, args}[], dir, name,
   Bates numbers go on from file to file. The originals and existing files are never changed.
 ```
 
-## print (crates feiye-print, feiye-platform)
+## print (crates print_engine, platform_engine)
 ```
 print.printers {} -> {id,name,default,status,location}[]     (the last entry is always {id:"pdf"}: "Save as PDF")
 print.capabilities {printer} -> {papers:{id,name,width,height,margins:[t,r,b,l]}[] (points),bins:{id,name}[],duplex,color,collate,max_copies,dpis:number[],default_paper,default_dpi}
@@ -185,7 +185,7 @@ platform.info {} -> {os,version,default_pdf_app:bool,scale?} ; platform.reveal {
 platform.set_default_app {} ; ocr.languages {} -> {id,name}[] ; ocr.run {doc,pages?,language?,skip_text_pages?=true,job?} -> {pages} (adds an invisible, searchable text layer)
 ```
 
-## recovery (crate feiye-app)
+## recovery (crate app_engine)
 ```
 recovery.write {doc} -> bool   (keeps a copy of unsaved work; removed again by doc.save and doc.close)
 recovery.list {} -> {id,name,path?,time}[]   (left behind by an earlier run)

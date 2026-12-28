@@ -1,4 +1,3 @@
-/** Small building blocks used across bars, panels and dialogs. Everything visible is a stock shadcn/ui component; this file only arranges them. */
 import type { LucideIcon } from "lucide-react"
 import { useId, useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -35,14 +34,12 @@ interface IconButtonProps extends Omit<React.ComponentProps<typeof Button>, "siz
   side?: "top" | "bottom" | "left" | "right"
   pressed?: boolean
 }
-/** An icon with a tooltip: shadcn's Toggle when it has an on state, its Button otherwise. */
 export function IconButton({ icon: Icon, label, keys, side, pressed, className, variant, onClick, ...props }: IconButtonProps) {
   return (
     <Tip label={label} keys={keys} side={side}>
       {pressed === undefined ? (
         <Button variant={variant ?? "ghost"} size="icon" aria-label={label} className={className} onClick={onClick} {...props}><Icon /></Button>
       ) : (
-        // The wrapper keeps the tooltip's own open state off the toggle.
         <span className={cn("inline-flex", className)}>
           <Toggle pressed={pressed} aria-label={label} className="w-7 [&_svg]:size-3.5!" disabled={props.disabled} onClick={onClick}><Icon /></Toggle>
         </span>
@@ -50,13 +47,11 @@ export function IconButton({ icon: Icon, label, keys, side, pressed, className, 
     </Tip>
   )
 }
-/** Button for an entry of the action table. */
 export function ActionButton({ id, icon, ...rest }: { id: string } & Partial<IconButtonProps> & { icon: LucideIcon }) {
   const a = byId[id]
   return <IconButton icon={icon} label={a.label.replace("…", "")} keys={a.keys?.[0]} disabled={!isEnabled(a)} onClick={() => runAction(id)} {...rest} />
 }
 
-/** Label left, control right, fixed split so stacked rows line up. */
 export function Row({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return (
     <Field orientation="horizontal" className="grid grid-cols-[minmax(0,1fr)_round(calc((100%_-_8px)*0.6),4px)]">
@@ -110,7 +105,6 @@ export function Choice<T extends string | number>({ value, onChange, options, la
     </Select>
   )
 }
-/** A choice under headings. */
 export function GroupedChoice<T extends string>({ value, onChange, groups, label }: { value: T; onChange: (v: T) => void; groups: readonly (readonly [string, readonly (readonly [T, string])[]])[]; label: string }) {
   return (
     <Select value={value} onValueChange={(v) => onChange(v as T)}>
@@ -126,7 +120,6 @@ export function GroupedChoice<T extends string>({ value, onChange, groups, label
     </Select>
   )
 }
-/** Number box that commits on blur or Enter, so half-typed values never apply. */
 export function NumberInput({ value, onChange, min, max, step = 1, unit, label, disabled }: {
   value: number
   onChange: (v: number) => void
@@ -187,7 +180,6 @@ export function ColorPicker({ value, onChange, label, none }: { value: Color | n
       <PopoverContent className="w-auto" align="end">
         <SwatchGroup label={label} value={value} onChange={onChange} colors={SWATCHES} />
         <div className="flex items-center gap-2">
-          {/* React calls every step of a drag a change; the browser's own event comes once, at the end. */}
           <Input key={value} type="color" aria-label="Custom Color" defaultValue={value ?? "#000000"} ref={(el) => void (el && (el.onchange = () => onChange(el.value)))} className="flex-1 p-1" />
           {none && <Button variant="outline" onClick={() => onChange(null)}>None</Button>}
         </div>

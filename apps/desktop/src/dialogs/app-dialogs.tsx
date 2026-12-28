@@ -63,7 +63,6 @@ export function GotoDialog({ tab }: { tab: Tab }) {
     </Modal>
   )
 }
-/** Every word typed must begin a word of the command or one of its other names. */
 function match(value: string, search: string, keywords?: string[]) {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean)
   const label = value.toLowerCase()
@@ -73,7 +72,6 @@ function match(value: string, search: string, keywords?: string[]) {
   return words.every((w) => starts(all, w)) ? 0.6 : 0
 }
 export function PaletteDialog() {
-  // The list comes with the box: Enter right after typing has to find it.
   const open = actions.filter(isEnabled)
   return (
     <CommandDialog open onOpenChange={(o) => !o && close()} title="Find a Command" description="Type to search every command" showCloseButton={false}>
@@ -86,7 +84,6 @@ export function PaletteDialog() {
             {open.filter((a) => a.group === g).map((a) => (
               <CommandItem key={a.id} value={a.label} keywords={a.words ? [a.words, a.group] : [a.group]} onSelect={() => {
                 close()
-                // Let the palette give focus back before the command takes it.
                 setTimeout(() => runAction(a.id), 0)
               }}>
                 {a.label}
@@ -138,7 +135,6 @@ export function AboutDialog() {
   )
 }
 export function UpdateDialog({ update }: Of<"update">) {
-  // One change per line or per bullet.
   const changes = update.notes.split(/\r?\n|•/).map((l) => l.replace(/^\s*[-*]\s+/, "").trim()).filter(Boolean)
   const [progress, setProgress] = useState<number | null | undefined>(undefined)
   const go = async () => {

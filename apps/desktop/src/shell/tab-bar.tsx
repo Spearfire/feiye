@@ -11,10 +11,8 @@ import { set, splitWith, useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
 import { endEditing, viewer } from "@/viewer/api"
 
-/** shadcn's line tabs, as tall as their bar, with the line along the top edge. */
 const tab = "h-full max-w-60 flex-none rounded-none border-0 border-r border-border! w-words pr-4 pl-[15px] after:inset-x-0! after:top-0! after:bottom-auto! data-active:bg-background!"
 
-/** After a click the keyboard belongs to the document. With the keyboard, focus stays to go on to the next tab. */
 const read = (e: React.MouseEvent) => e.detail > 0 && requestAnimationFrame(() => viewer()?.focus())
 
 export const TabBar = memo(function TabBar() {

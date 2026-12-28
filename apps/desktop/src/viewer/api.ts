@@ -1,4 +1,3 @@
-/** Handle to the mounted viewer, for commands that live outside React. */
 import { create } from "zustand"
 import { quadOf } from "@/lib/geometry"
 import { call } from "@/lib/host"
@@ -10,20 +9,14 @@ import { loadText, rangeRects, ranges } from "./text"
 import { rows } from "./layout"
 
 interface ViewerHandle {
-  /** Scroll so that `y` (user space) or the page top is at the top of the view. */
   scrollTo(page: number, y?: number | null): void
-  /** Bring a rectangle into view without moving when it already is. */
   reveal(page: number, rect: Rect): void
-  /** Zoom keeping a client point fixed; the view centre by default. */
   zoomTo(zoom: number, at?: { x: number; y: number }): void
   zoomToRect(page: number, rect: Rect): void
   zoom(): number
-  /** The page and user-space point under a client position. */
   locate(x: number, y: number): { page: number; at: [number, number] } | null
-  /** The same for the pointer, while it is over the pages. */
   hovered(): { page: number; at: [number, number] } | null
   scrollBy(dx: number, dy: number): void
-  /** Nothing more to see in this direction. */
   atEdge(dir: 1 | -1): boolean
   toEnd(): void
   focus(): void
@@ -33,10 +26,8 @@ export type Side = "left" | "right"
 const handles = new Map<Side, ViewerHandle>()
 export const setViewer = (side: Side, h: ViewerHandle | null) => void (h ? handles.set(side, h) : handles.delete(side))
 const inUse = (split: { side: Side } | null): Side => (split?.side === "left" ? "right" : "left")
-/** The viewer in use. Asked for each time, because one click can move from one pane to the other. */
 export const viewer = () => handles.get(inUse(get().split)) ?? null
 
-/** The zoom each viewer really shows. Viewers report it, so a label can never lag behind the page. */
 const useZooms = create<Record<Side, number>>(() => ({ left: 1, right: 1 }))
 export const reportZoom = (side: Side, zoom: number) => useZooms.getState()[side] !== zoom && useZooms.setState({ [side]: zoom })
 export function useZoom() {
@@ -56,12 +47,10 @@ export function goTo(page: number, y?: number | null, remember = true) {
   const t = activeTab()
   if (!t) return
   const p = clamp(page, 0, t.doc.page_count - 1)
-  // What is typed on a page must be stored before that page leaves the screen.
   if (p !== t.view.page) endEditing()
   if (remember && Math.abs(p - t.view.page) > 0)
     patchTab(t.id, { history: { back: [...t.history.back.slice(-50), t.view.page], forward: [] } })
   patchView({ page: p })
-  // After React has laid out a paged view on the new page.
   requestAnimationFrame(() => viewer()?.scrollTo(p, y))
 }
 export function reveal(page: number, rect: Rect) {
@@ -74,7 +63,6 @@ export function reveal(page: number, rect: Rect) {
   }
   requestAnimationFrame(() => viewer()?.reveal(page, rect))
 }
-/** `reading` arrives at the foot of the previous page, where reading backwards goes on. */
 export function turnPage(dir: 1 | -1, reading = false) {
   const t = activeTab()
   if (!t) return
@@ -96,14 +84,12 @@ export function travel(dir: "back" | "forward") {
   goTo(to, null, false)
 }
 
-/** Keeps what is being typed on the page and leaves its editor. */
 export function endEditing() {
   const el = document.activeElement
   if (el instanceof HTMLElement && el.matches("input[data-interactive], textarea[data-interactive]")) el.blur()
   if (get().editing) set({ editing: null })
 }
 
-/** Selected text as page ranges. */
 export async function selectedRanges(t: Tab) {
   if (!t.selection) return []
   const [a, b] = [t.selection.anchor[0], t.selection.focus[0]].sort((x, y) => x - y)
@@ -130,7 +116,6 @@ export async function selectAll() {
   const n = (await loadText(t.id, t.doc.revision, last)).text.length
   patchTab(t.id, { selection: { anchor: [0, 0], focus: [last, n] } })
 }
-/** Turns the text selection into markup annotations, one per page. */
 export async function markSelection(kind: NewAnnot["kind"], extra: Partial<NewAnnot> = {}) {
   const t = activeTab()
   if (!t?.selection) return

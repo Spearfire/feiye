@@ -28,10 +28,8 @@ export const KIND: Record<AnnotKind, [string, LucideIcon]> = {
   cloud: ["Cloud", Square], stamp: ["Stamp", Stamp], file: ["Attached File", Paperclip], redact: ["Redaction Mark", Square],
   distance: ["Distance", Ruler], perimeter: ["Perimeter", Ruler], area: ["Area", Ruler], angle: ["Angle", Ruler], other: ["Comment", MessageSquare],
 }
-/** What the page itself says with these is not a remark on it. */
 const PAGE_TEXT: AnnotKind[] = ["textbox", "typewriter", "stamp"]
 const REMARKS: AnnotKind[] = ["note", "caret", "replace", "callout"]
-/** Something somebody wrote, rather than only drew or highlighted. */
 const written = (a: Annot, replies: Annot[]) =>
   REMARKS.includes(a.kind) || replies.length > 0 || (!!a.status && a.status !== "None") || (!PAGE_TEXT.includes(a.kind) && !!a.contents.trim() && a.contents !== a.measure?.label)
 const STATUS = ["None", "Accepted", "Rejected", "Completed", "Cancelled"]
@@ -53,7 +51,6 @@ export function CommentsPanel({ tab }: { tab: Tab }) {
       author: (a, b) => a.author.localeCompare(b.author),
       kind: (a, b) => a.kind.localeCompare(b.kind),
     }
-    // What is selected on the page can always be commented on.
     const wanted = (t: { root: Annot; replies: Annot[] }) => show === "all" || written(t.root, t.replies) || tab.selected.includes(t.root.id)
     return roots.map((r) => ({ root: r, replies: all.filter((a) => a.reply_to === r.id) })).filter((t) => wanted(t) && (match(t.root) || t.replies.some(match))).sort((a, b) => by[sort](a.root, b.root))
   }, [all, filter, exact, sort, show, tab.selected])
@@ -185,7 +182,6 @@ function NoteBox({ a }: { a: Annot }) {
       onKeyDown={(e) => (e.key === "Escape" || (e.key === "Enter" && e.ctrlKey)) && e.currentTarget.blur()} />
   )
 }
-/** Click to change a reply. */
 function ReplyText({ r }: { r: Annot }) {
   const [text, setText] = useState<string | null>(null)
   if (text == null)

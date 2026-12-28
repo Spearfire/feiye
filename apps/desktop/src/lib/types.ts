@@ -1,4 +1,3 @@
-/** Wire types. See docs/COMMANDS.md. */
 export type Point = [number, number]
 export type Rect = [number, number, number, number]
 export type Quad = [Point, Point, Point, Point]
@@ -20,7 +19,6 @@ export interface Geometry {
   rotate: number
   width: number
   height: number
-  /** Real points per unit of all of these. Only very large sheets differ from 1. */
   unit: number
 }
 export interface SearchOptions {
@@ -145,7 +143,6 @@ export interface Field {
 }
 
 export interface OutlineItem {
-  /** Sent back unchanged so the engine keeps details it does not expose. */
   id?: string
   title: string
   page?: number | null

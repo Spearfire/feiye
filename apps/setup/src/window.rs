@@ -1,6 +1,4 @@
-//! The progress dialog, which is one that Windows provides, and starting what was downloaded.
-
-use feiye_setup::{Channel, Problem};
+use setup::{Channel, Problem};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -11,7 +9,6 @@ use windows::Win32::UI::Controls::*;
 use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, IDCANCEL, IDRETRY};
 
 const TITLE: PCWSTR = w!("Feiye Setup");
-/// The number build.rs gives the icon.
 const ICON: PCWSTR = PCWSTR(1 as _);
 
 #[derive(Default)]
@@ -30,7 +27,6 @@ pub fn run() {
             let _ = mine.result.set(result);
         });
         show_progress(&work);
-        // Cancelled when there is no result yet. The download ends with this program.
         let Some(result) = work.result.get() else { return };
         match result.as_ref().map_err(Clone::clone).and_then(|data| install(data)) {
             Ok(()) => return,
@@ -57,7 +53,6 @@ fn show_progress(work: &Work) {
     let _ = unsafe { TaskDialogIndirect(&config, None, None, None) };
 }
 
-/// Windows calls this about five times a second.
 unsafe extern "system" fn tick(dialog: HWND, event: TASKDIALOG_NOTIFICATIONS, _: WPARAM, _: LPARAM, work: isize) -> HRESULT {
     if event == TDN_TIMER {
         // SAFETY: `show_progress` holds on to it until the dialog is gone.
@@ -73,7 +68,6 @@ unsafe extern "system" fn tick(dialog: HWND, event: TASKDIALOG_NOTIFICATIONS, _:
     S_OK
 }
 
-/// Runs the installer from a folder of its own and clears up after it.
 fn install(data: &[u8]) -> Result<(), Problem> {
     let folder = std::env::temp_dir().join(format!("feiye-setup-{}", std::process::id()));
     let program = folder.join("Feiye-setup.exe");

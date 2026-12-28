@@ -1,5 +1,3 @@
-// Turns on automatic updates for your GitHub repository.
-// Usage: node scripts/setup-updates.mjs OWNER/REPO
 import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"

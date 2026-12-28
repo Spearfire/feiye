@@ -1,4 +1,3 @@
-/** The two ends of a side panel. */
 import { X } from "lucide-react"
 import { IconButton } from "@/components/parts"
 

@@ -1,8 +1,8 @@
-//! `feiye-devserver [ui-dist-dir] [port]`: the real engine behind a browser tab.
+//! `devserver [ui-dist-dir] [port]`: the real engine behind a browser tab.
 //! Development only: it binds to localhost and is never shipped.
 
 use serde_json::{json, Value};
-use feiye_app::{App, Paths, Reply};
+use app_engine::{App, Paths, Reply};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::io::Write;
@@ -12,15 +12,15 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let dist = PathBuf::from(args.next().unwrap_or_else(|| "apps/desktop/dist".into()));
     let port = args.next().unwrap_or_else(|| "4317".into());
-    let engine = std::env::var_os("FEIYE_ENGINE").map(PathBuf::from).unwrap_or_else(|| {
+    let library = std::env::var_os("PDFIUM_PATH").map(PathBuf::from).unwrap_or_else(|| {
         let dir = if cfg!(windows) { "win-x64/bin/pdfium.dll" } else { "linux-x64/lib/libpdfium.so" };
         Path::new("vendor/pdfium").join(dir)
     });
-    let data = std::env::var_os("FEIYE_DATA").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("feiye-dev"));
+    let folder = std::env::var_os("DATA_DIR").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("devserver"));
     let events: Arc<Mutex<Vec<Value>>> = Default::default();
     let sink = events.clone();
     let app = App::new(
-        Paths { engine, data },
+        Paths { library, copies: std::env::current_exe().expect("own path").with_file_name("engine"), folder },
         Box::new(move |name, payload| sink.lock().unwrap().push(json!({ "event": name, "payload": payload }))),
     )
     .expect("engine");
@@ -41,8 +41,6 @@ fn main() {
     }
 }
 
-/// Head and body leave in one piece. Sent one after the other, the body waits up to 40 ms for the
-/// browser to confirm the head, which the real window's channel never does.
 fn reply(rq: tiny_http::Request, status: u16, mime: &str, body: Vec<u8>) {
     let mut out = format!("HTTP/1.1 {status} -\r\nContent-Type: {mime}\r\nContent-Length: {}\r\n\r\n", body.len()).into_bytes();
     out.extend_from_slice(&body);

@@ -12,7 +12,6 @@ import { cn, plural } from "@/lib/utils"
 
 const PAGE = 300
 
-/** How words are looked for, the same wherever they are. */
 export function SearchToggles({ value, onToggle }: { value: SearchOptions; onToggle: (k: keyof SearchOptions) => void }) {
   return (
     <div className="flex gap-1">
@@ -34,7 +33,6 @@ export function SearchPanel({ tab }: { tab: Tab }) {
     if (text === s.text) return
     const id = setTimeout(() => void startSearch({ text }), 250)
     return () => clearTimeout(id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text])
   let page = -1
   return (

@@ -1,4 +1,3 @@
-/** SVG outlines for annotations: used for hit areas, drag ghosts and drawing previews. */
 import type { PageTransform } from "@/lib/geometry"
 import type { Annot, Point } from "@/lib/types"
 
@@ -34,7 +33,6 @@ export function hitShape(a: Annot, t: PageTransform, props: React.SVGProps<any>)
   return <rect x={b.left} y={b.top} width={Math.max(b.width, 8)} height={Math.max(b.height, 8)} fill="transparent" {...props} />
 }
 
-/** Scalloped outline through a closed polygon, in screen space. */
 export function cloudPath(p: Point[], size = 12) {
   let d = ""
   for (let i = 0; i < p.length; i++) {

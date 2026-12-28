@@ -1,9 +1,6 @@
-//! Which files a command line asks for.
-
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-/// Existing files named by `args`, resolved against `cwd`. Options are ignored.
 pub fn files(args: impl Iterator<Item = OsString>, cwd: &Path) -> Vec<PathBuf> {
     args.filter(|a| !a.to_string_lossy().starts_with('-'))
         .map(|a| match a.to_str().and_then(from_file_url) {
@@ -13,7 +10,6 @@ pub fn files(args: impl Iterator<Item = OsString>, cwd: &Path) -> Vec<PathBuf> {
         .filter(|p| p.is_file())
         .collect()
 }
-/// Only `file://` counts as a URL: `C:\a.pdf` would otherwise parse as scheme "c".
 fn from_file_url(s: &str) -> Option<PathBuf> {
     s.get(..7).filter(|p| p.eq_ignore_ascii_case("file://"))?;
     tauri::Url::parse(s).ok()?.to_file_path().ok()

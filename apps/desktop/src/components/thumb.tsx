@@ -4,7 +4,6 @@ import type { Geometry } from "@/lib/types"
 import { LATER, requestRender } from "@/viewer/render-queue"
 import { paint } from "@/viewer/unpack"
 
-/** A page picture that fits inside a square of `box` px, and sits exactly central in `space` px of width. */
 export const Thumb = memo(function Thumb({ doc, revision, page, geo, turns = 0, box, space = box }: { doc: number; revision: number; page: number; geo: Geometry; turns?: number; box: number; space?: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [w, h] = turns % 2 ? [geo.height, geo.width] : [geo.width, geo.height]

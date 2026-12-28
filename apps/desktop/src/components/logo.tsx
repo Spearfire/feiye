@@ -1,4 +1,3 @@
-/** The logo: a page being turned, cut to its edges. */
 export function Logo({ className }: { className?: string }) {
   return (
     <svg viewBox="120 80 272 352" role="img" aria-label="Feiye" className={className} fill="currentColor">

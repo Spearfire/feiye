@@ -1,5 +1,3 @@
-//! Desktop shell. It opens a window, hands commands to `feiye-app`, and passes on files the
-//! system asks us to open. Nothing here knows what a PDF is.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod launch;
@@ -7,22 +5,19 @@ mod updates;
 
 use parking_lot::Mutex;
 use serde_json::Value;
-use feiye_app::{App, Paths, Reply};
-use feiye_core::Error;
-use std::path::PathBuf;
+use app_engine::{App, Paths, Reply};
+use core_engine::Error;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::ipc::Response;
-use tauri::{Emitter, Manager, State, WebviewWindow};
+use tauri::{Emitter, Manager, State, WebviewWindow, WebviewWindowBuilder};
 
 type Engine<'a> = State<'a, Arc<App>>;
-/// Files to open, kept until the interface asks for them. `None` once it listens itself.
 struct Launch(Mutex<Option<Vec<PathBuf>>>);
-/// The interface has answered the last wish to close the window.
 #[derive(Default)]
 struct Answered(AtomicBool);
-/// Long enough for a busy page, short enough for somebody who wants to leave.
 const PATIENCE: Duration = Duration::from_secs(5);
 
 async fn run(app: Arc<App>, command: String, args: Value) -> Result<Reply, Error> {
@@ -45,20 +40,16 @@ async fn dispatch_bytes(app: Engine<'_>, command: String, args: Value) -> Result
         Reply::Json(_) => Err(Error::Invalid("This command does not return binary data.".into())),
     }
 }
-/// The interface has painted: show the window and hand over files to open.
 #[tauri::command]
 fn ready(window: WebviewWindow, files: State<'_, Launch>) -> Vec<PathBuf> {
     let _ = window.show();
     let _ = window.set_focus();
     files.0.lock().take().unwrap_or_default()
 }
-/// The interface is about to ask what should happen to unsaved changes.
 #[tauri::command]
 fn closing(answered: State<'_, Answered>) {
     answered.0.store(true, Ordering::Relaxed);
 }
-/// The close button works even when the interface no longer does. Unsaved work is offered again
-/// at the next start.
 fn close_anyway(window: &tauri::Window) {
     let window = window.clone();
     window.state::<Answered>().0.store(false, Ordering::Relaxed);
@@ -70,17 +61,26 @@ fn close_anyway(window: &tauri::Window) {
     });
 }
 
-fn engine_path(app: &tauri::App) -> PathBuf {
-    let name = if cfg!(windows) {
-        "pdfium.dll"
-    } else if cfg!(target_os = "macos") {
-        "libpdfium.dylib"
-    } else {
-        "libpdfium.so"
-    };
-    let beside_exe = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(name)));
-    let bundled = app.path().resource_dir().ok().map(|d| d.join(name));
-    bundled.into_iter().chain(beside_exe).find(|p| p.is_file()).unwrap_or_else(|| PathBuf::from(name))
+fn home(app: &tauri::App) -> tauri::Result<PathBuf> {
+    let own = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.to_path_buf()));
+    match own.filter(|d| cfg!(windows) && writable(d)) {
+        Some(d) => Ok(d),
+        None => app.path().app_config_dir(),
+    }
+}
+fn writable(dir: &Path) -> bool {
+    let probe = dir.join(format!("probe-{}", std::process::id()));
+    std::fs::write(&probe, b"").and_then(|()| std::fs::remove_file(&probe)).is_ok()
+}
+fn move_in(app: &tauri::App, folder: &Path) -> tauri::Result<()> {
+    if let Err(e) = app_engine::adopt(folder, &app.path().app_config_dir()?) {
+        eprintln!("The settings of an earlier version stay where they were: {e}");
+    }
+    let cache = app.path().app_local_data_dir()?;
+    if !folder.starts_with(&cache) {
+        std::thread::spawn(move || std::fs::remove_dir_all(cache));
+    }
+    Ok(())
 }
 
 fn main() {
@@ -122,17 +122,23 @@ fn main() {
             let cwd = std::env::current_dir().unwrap_or_default();
             app.manage(Launch(Mutex::new(Some(launch::files(std::env::args_os().skip(1), &cwd)))));
             let handle = app.handle().clone();
-            let paths = Paths { engine: engine_path(app), data: app.path().app_config_dir()? };
+            let folder = home(app)?;
+            // A development build must leave the settings of the installed one alone.
+            if !cfg!(debug_assertions) {
+                move_in(app, &folder)?;
+            }
+            let data = folder.join("data");
+            let library = app.path().resource_dir()?.join("dependencies").join(render_engine::library_name());
+            let paths = Paths { library, copies: data.join("engine"), folder };
             let core = App::new(paths, Box::new(move |name, payload| drop(handle.emit(name, payload))))
                 .map_err(|e| format!("Feiye could not start: {e}"))?;
             app.manage(core);
-            // The window stays hidden until it has something to show, but never for long.
-            if let Some(w) = app.get_webview_window("main") {
-                std::thread::spawn(move || {
-                    std::thread::sleep(Duration::from_secs(3));
-                    let _ = w.show();
-                });
-            }
+            let config = &app.config().app.windows[0];
+            let window = WebviewWindowBuilder::from_config(app, config)?.data_directory(data.join("window")).build()?;
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(3));
+                let _ = window.show();
+            });
             Ok(())
         })
         .run(context)

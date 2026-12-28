@@ -1,6 +1,3 @@
-# Puts what release.yml built where people and the app find it. The universal installer is the only thing
-# on the releases page. The version that it and the app's own updates fetch lies in the branch "updates",
-# which holds nothing else and starts afresh each time, so that the repository does not grow.
 set -euo pipefail
 
 version=$(node -p "require('./apps/desktop/package.json').version")
@@ -28,8 +25,6 @@ app="feiye-$version.update"
 blob=$(git hash-object -w --no-filters "$built")
 commit=$(printf '100644 blob %s\t%s\n' "$blob" "$app" | git mktree | xargs git commit-tree -m "Feiye $version")
 
-# What the app and the universal installer read to find the newest version. The address names the commit,
-# so it goes on working for whoever read it just before the next version.
 export VERSION="$version" SIGNATURE="$built.sig" FILE="$commit/$app"
 node > target/latest.json <<'END'
 const { VERSION, FILE, SIGNATURE, NOTES, GITHUB_REPOSITORY } = process.env
@@ -56,11 +51,9 @@ if grep -qxF latest.json <<< "$names"; then
 fi
 gh release edit installer --draft=false --latest \
   --notes "Download **feiye_setup_x64.exe**. It always installs the newest version of Feiye."
-# So that the source code on its page is this version's.
 gh api --silent --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/installer" -f sha="$GITHUB_SHA" -F force=true ||
   echo "::warning::The source code on the release page is still the one before"
 
-# Where versions used to lie.
 for name in $names; do
   case "$name" in
     feiye-*.update | Feiye_*_x64-setup.exe) gh release delete-asset installer "$name" --yes ;;

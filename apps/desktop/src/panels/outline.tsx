@@ -16,7 +16,6 @@ import { followTarget } from "@/viewer/link-layer"
 import { PanelFooter } from "./panel"
 
 type Path = number[]
-/** Returns a copy of the tree with the list containing `path` replaced. */
 function edit(items: OutlineItem[], path: Path, f: (list: OutlineItem[], i: number) => OutlineItem[]): OutlineItem[] {
   if (path.length === 1) return f([...items], path[0])
   return items.map((it, i) => (i === path[0] ? { ...it, children: edit(it.children, path.slice(1), f) } : it))
@@ -41,7 +40,6 @@ export function OutlinePanel({ tab }: { tab: Tab }) {
     store([...(items ?? []), { title, page: tab.view.page, children: [] }])
     setRenaming(String(items?.length ?? 0))
   }
-  // The deepest entry at or before the current page.
   let current = ""
   const scan = (list: OutlineItem[], prefix: string) =>
     list.forEach((it, i) => {

@@ -11,7 +11,6 @@ import type { Annot, NewAnnot, Rect, SearchHit } from "@/lib/types"
 import { plural } from "@/lib/utils"
 import { reveal } from "@/viewer/api"
 
-/** Something found for redaction, and the mark on it. */
 export interface Match {
   hit: SearchHit
   mark: string | null
@@ -19,14 +18,12 @@ export interface Match {
 const PAGE = 100
 
 const marks = (tab: Tab) => tab.annots?.filter((a) => a.kind === "redact") ?? []
-/** The mark that already lies on a match. Searching again must not mark the same words twice. */
 function markOn(tab: Tab, { page, rects }: SearchHit) {
   const covers = (a: Annot, [x0, y0, x1, y1]: Rect) =>
     a.page === page && a.rect[0] <= (x0 + x1) / 2 && a.rect[2] >= (x0 + x1) / 2 && a.rect[1] <= (y0 + y1) / 2 && a.rect[3] >= (y0 + y1) / 2
   const on = rects.map((r) => marks(tab).find((a) => covers(a, r)))
   return on.every(Boolean) ? on[0]!.id : null
 }
-/** Marks what was found and is not marked yet. */
 export async function markMatches(tab: Tab, hits: SearchHit[]): Promise<Match[]> {
   const list = hits.filter((h) => h.rects.length).map((hit) => ({ hit, mark: markOn(tab, hit) }))
   const open = list.filter((m) => !m.mark)
@@ -36,7 +33,6 @@ export async function markMatches(tab: Tab, hits: SearchHit[]): Promise<Match[]>
   return list
 }
 
-/** Every match with the words around it. A click shows it on its page, the box takes its mark away or puts it back. */
 export function Matches({ tab, list, onChange }: { tab: Tab; list: Match[]; onChange: (list: Match[]) => void }) {
   const [limit, setLimit] = useState(PAGE)
   const known = new Set(marks(tab).map((a) => a.id))
@@ -50,7 +46,6 @@ export function Matches({ tab, list, onChange }: { tab: Tab; list: Match[]; onCh
     patchTab(tab.id, { selected: marked(m) ? [m.mark!] : [], selection: null })
     reveal(m.hit.page, m.hit.rects[0])
   }
-  // It opens below what was filled in, perhaps out of sight.
   const top = useRef<HTMLParagraphElement>(null)
   useEffect(() => void top.current?.scrollIntoView({ block: "start", behavior: "smooth" }), [])
   if (!list.length) return <FieldDescription>No matches found.</FieldDescription>

@@ -1,0 +1,26 @@
+[package]
+name = "app_engine"
+description = "Application layer: sessions, settings and the command table. Knows nothing about windows or webviews."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+core_engine.workspace = true
+document_engine.workspace = true
+render_engine.workspace = true
+content_engine.workspace = true
+accuracy_engine.workspace = true
+platform_engine.workspace = true
+print_engine.workspace = true
+export_engine.workspace = true
+redaction_engine.workspace = true
+security_engine.workspace = true
+edit_engine.workspace = true
+form_engine.workspace = true
+annotation_engine.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+parking_lot.workspace = true
+log.workspace = true
+image.workspace = true

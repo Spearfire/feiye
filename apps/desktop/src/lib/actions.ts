@@ -1,7 +1,3 @@
-/**
- * Every command the interface offers, once. Menus, the command palette, tooltips and
- * keyboard shortcuts are all generated from this table.
- */
 import { selectAllPages } from "@/tools/page-selection"
 import { copySelection, endEditing, goTo, selectAll, selectedText, travel, turnPage, viewer, zoomStep, zoomTo } from "@/viewer/api"
 import { canCopyItems, canPasteItems, copyItems, duplicateItems, nudgeItems, pasteItems } from "./clipboard"
@@ -18,17 +14,12 @@ export interface Action {
   id: string
   label: string
   group: "File" | "Edit" | "View" | "Go" | "Tools" | "Document" | "Settings" | "Help"
-  /** "Ctrl+Shift+S" style. The first is shown. */
   keys?: string[]
-  /** Single-key tool shortcut, active when enabled in settings. */
   letter?: string
-  /** Works without an open document. */
   always?: boolean
   enabled?: () => boolean
   checked?: () => boolean
-  /** Other names people look for in the command search. */
   words?: string
-  /** Starts a new group in its menu. */
   divide?: boolean
   run: () => unknown
 }
@@ -41,7 +32,6 @@ export const toggleLeft = (p: LeftPanel) => setPrefs({ left: get().prefs.left ==
 export function toggleRight(p: RightPanel) {
   const right = get().prefs.right === p ? null : p
   setPrefs({ right })
-  // These two fill the middle by themselves.
   set({ tool: "select", pending: null, editing: null, ...((right === "pages" || right === "compare") && { split: null }) })
 }
 export const pickTool = (tool: Tool) => set((s) => ({ tool: s.tool === tool && tool !== "select" ? "select" : tool, editing: null }))
@@ -55,12 +45,10 @@ export async function leaveReading() {
   set({ reading: false })
 }
 async function openFind() {
-  // Its panel is hidden while reading.
   await leaveReading()
   setPrefs({ left: "search" })
   requestAnimationFrame(() => document.querySelector<HTMLInputElement>("#find")?.select())
 }
-/** Looks for the selected words. */
 export async function findSelected() {
   const words = (await selectedText()).replace(/\s+/g, " ").trim()
   await leaveReading()
@@ -144,7 +132,6 @@ export const actions: Action[] = [
   { id: "view.fit_page", label: "Fit Page", group: "View", keys: ["Ctrl+0"], checked: () => activeTab()?.view.fit === "page", run: () => {
     patchView({ fit: "page" })
     setPrefs({ fit: "page" })
-    // While scrolling, show the whole of one page rather than parts of two.
     const v = activeTab()!.view
     if (v.mode === "continuous" || v.mode === "double-continuous") goTo(v.page, null, false)
   } },
@@ -279,7 +266,6 @@ export function runAction(id: string) {
   if (a && isEnabled(a)) void attempt(async () => a.run())
 }
 
-/** "Ctrl+Shift+S" for a keyboard event. */
 function chord(e: KeyboardEvent) {
   const parts = []
   if (e.ctrlKey || e.metaKey) parts.push("Ctrl")
@@ -298,7 +284,6 @@ export function installShortcuts() {
     const el = e.target as HTMLElement
     const typing = el.matches("input, textarea, select, [contenteditable]")
     const c = chord(e)
-    // Never let the web view reload, zoom, print or search on its own.
     if (/^(Ctrl\+([RPFGSONDHLJUBMEK0=+-]|F5)|Ctrl\+Shift\+[RIDPGSFN=+-]|(Shift\+)?F5|F3|F7)$/.test(c)) e.preventDefault()
     if (get().dialog || get().ask || el.closest("[role=menu], [role=dialog], [role=listbox]:not([data-shortcuts])")) return
     if (e.key === "Escape") {
@@ -312,7 +297,6 @@ export function installShortcuts() {
     if (e.ctrlKey && e.key === "Tab") {
       e.preventDefault()
       const { tabs, active } = get()
-      // From the start page, forward is the first document and backward the last.
       const i = active == null ? (e.shiftKey ? 0 : -1) : tabs.findIndex((t) => t.id === active)
       endEditing()
       if (tabs.length > (active == null ? 0 : 1)) set({ active: tabs[(i + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length].id })
@@ -329,7 +313,6 @@ export function installShortcuts() {
     const step = e.shiftKey ? 10 : 1
     const nudge = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key]
     if (nudge && !e.ctrlKey && !e.altKey && !el.closest("[data-panel], [data-bar]") && nudgeItems(nudge[0], nudge[1])) return e.preventDefault()
-    // Focused controls keep the keys they understand.
     if (e.key === " " && el.closest("button, a, [role=button], [role=checkbox], [role=radio]")) return
     if (e.key.startsWith("Arrow") && el.closest("[role=tab], [role=radio], [role=slider], [role=toolbar] [role=radiogroup]")) return
     const v = viewer()

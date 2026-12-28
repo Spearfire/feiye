@@ -9,7 +9,6 @@ export interface Placed {
   page: number
   x: number
   y: number
-  /** Size of the paper: `t`'s, on whole physical pixels. */
   w: number
   h: number
   t: PageTransform
@@ -21,7 +20,6 @@ export interface Layout {
   zoom: number
 }
 
-/** Pages shown together on one row. */
 export function rows(view: View, count: number): number[][] {
   if (view.mode === "single" || view.mode === "continuous") return Array.from({ length: count }, (_, i) => [i])
   const out: number[][] = []
@@ -42,8 +40,6 @@ export function computeLayout(geo: Geometry[], view: View, vw: number, vh: numbe
   const shown = paged ? all.slice(current, current + 1) : all
   const double = view.mode === "double" || view.mode === "double-continuous"
 
-  // One page at a time is fitted by itself. While scrolling, the largest page decides for all,
-  // because a zoom that changed under the reader's eyes would be worse than a margin.
   let zoom = view.zoom
   if (view.fit !== "none") {
     let [w, h] = [1, 1]
@@ -62,7 +58,6 @@ export function computeLayout(geo: Geometry[], view: View, vw: number, vh: numbe
   const rowWidth = (r: { t: PageTransform }[]) =>
     double ? Math.max(...r.map((p) => p.t.width)) * 2 + GAP : (r[0]?.t.width ?? 0)
   const widest = placedRows.reduce((m, r) => Math.max(m, rowWidth(r)), 0) + GAP * 2
-  // Room beside the pages is the window's own, or grows by the same whole pixels on both sides.
   const width = widest > vw + 0.5 ? vw + 2 * snapDown((widest - vw) / 2 + 1) : vw
   const pages: Placed[] = []
   let y = GAP
@@ -73,7 +68,6 @@ export function computeLayout(geo: Geometry[], view: View, vw: number, vh: numbe
       h: snapDown(t.height + 0.5 / (devicePixelRatio || 1)),
     }))
     const h = Math.max(...sizes.map((s) => s.h))
-    // Facing pages meet at the centre line.
     const left = snapDown((width - GAP) / 2)
     r.forEach(({ page, t }, i) => {
       const s = sizes[i]
@@ -87,7 +81,6 @@ export function computeLayout(geo: Geometry[], view: View, vw: number, vh: numbe
   return { pages, width, height: Math.max(total, paged ? vh : 0), zoom }
 }
 
-/** Index of the first page whose bottom edge is below `y` (pages are sorted by y). */
 export function firstVisible(l: Layout, y: number) {
   let lo = 0
   let hi = l.pages.length - 1

@@ -14,7 +14,6 @@ const POSITIONS = [["tl", "Top Left"], ["tc", "Top Center"], ["tr", "Top Right"]
 type Position = (typeof POSITIONS)[number][0]
 
 type Decor = "header_footer" | "watermark" | "background" | "bates"
-/** The settings of one decoration: for a dialog of its own, or as a step of a batch. */
 export function useDecor(what: Decor) {
   const [font, setFont] = useState<Font["family"]>("sans")
   const [size, setSize] = useState(what === "watermark" ? 0 : 9)
@@ -134,7 +133,6 @@ export function LabelsDialog({ tab }: { tab: Tab }) {
   }), [tab.id])
   const part = parts[at]
   const put = (patch: Partial<LabelRange>) => setParts(parts.map((p, i) => (i === at ? { ...p, ...patch } : p)))
-  // A new part starts at the page being read, or after the last one.
   const free = [tab.view.page, parts[parts.length - 1].from + 1].find((p) => p > 0 && p < n && parts.every((o) => o.from !== p))
   const add = () => {
     const next = [...parts, { from: free!, style: "decimal", prefix: null, start: 1 } as LabelRange].sort((a, b) => a.from - b.from)

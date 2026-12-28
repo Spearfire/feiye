@@ -19,7 +19,6 @@ export function ComparePanel({ tab }: { tab: Tab }) {
   return pair ? <Differences tab={tab} pair={pair} /> : <Chooser tab={tab} />
 }
 
-/** One click on the other version is all it takes. */
 function Chooser({ tab }: { tab: Tab }) {
   const tabs = useStore((s) => s.tabs)
   const recent = useStore((s) => s.recent)
@@ -119,7 +118,6 @@ function Differences({ tab, pair: { result, a, b } }: { tab: Tab; pair: NonNulla
 const pageName = (a?: number | null, b?: number | null) =>
   a != null && b != null && a !== b ? `Page ${a + 1}, Now ${b + 1}` : `Page ${(b ?? a ?? 0) + 1}`
 
-/** What it was and what it is now. */
 function Words({ d: { kind, change } }: { d: Difference }) {
   const what = { added: "Added", removed: "Removed", changed: "Changed" }[kind]
   if (!change) return <span className="min-w-0 text-left">Page {what}</span>

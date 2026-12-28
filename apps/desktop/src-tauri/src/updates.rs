@@ -1,6 +1,4 @@
-//! Getting new versions. Nothing else in the shell goes online.
-
-use feiye_core::{net, Error, Result};
+use core_engine::{net, Error, Result};
 use parking_lot::Mutex;
 use serde::Serialize;
 use std::future::{poll_fn, Future};
@@ -11,7 +9,6 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-/// The newest version found, and its installer once that has been fetched.
 #[derive(Default)]
 pub struct Found(Mutex<Option<(Update, Option<Vec<u8>>)>>);
 
@@ -21,12 +18,10 @@ pub struct Offer {
     notes: String,
 }
 
-/// Builds without a signing key have no update channel.
 pub fn configured(config: &tauri::Config) -> bool {
     config.plugins.0.get("updater").and_then(|u| u["pubkey"].as_str()).is_some_and(|k| !k.is_empty())
 }
 
-/// Does `work` unless lockdown is on, and drops it with its connection when lockdown is turned on.
 async fn online<T, E>(work: impl Future<Output = std::result::Result<T, E>>, failed: &str) -> Result<T> {
     let lockdown = async {
         loop {
@@ -61,7 +56,6 @@ pub async fn update_check(app: AppHandle, found: State<'_, Found>) -> Result<Opt
     Ok(Some(offer))
 }
 
-/// Fetches the version found. Its signature is checked before it is kept.
 #[tauri::command]
 pub async fn update_download(found: State<'_, Found>, progress: Channel<Option<f64>>) -> Result<()> {
     let failed = "The update could not be downloaded.";
@@ -83,7 +77,6 @@ pub async fn update_download(found: State<'_, Found>, progress: Channel<Option<f
     Ok(())
 }
 
-/// Starts the installer, which on Windows closes the app. It may go online itself, so not in lockdown.
 #[tauri::command]
 pub async fn update_install(found: State<'_, Found>) -> Result<()> {
     net::check()?;
@@ -103,13 +96,11 @@ mod tests {
     fn lockdown_prevents_and_cuts_off() {
         tauri::async_runtime::block_on(async {
             assert_eq!(online(async { Ok::<_, ()>(1) }, "").await.unwrap(), 1);
-            // Turned on while something is under way that would never end by itself.
             let endless = tauri::async_runtime::spawn(online(std::future::pending::<std::result::Result<(), ()>>(), ""));
             tokio::time::sleep(Duration::from_millis(120)).await;
             net::set_lockdown(true);
             let cut = tokio::time::timeout(Duration::from_secs(5), endless).await.expect("cut off").unwrap();
             assert_eq!(cut.unwrap_err().code(), "lockdown");
-            // While it is on, nothing even starts.
             let started = AtomicBool::new(false);
             let work = async {
                 started.store(true, Ordering::Relaxed);

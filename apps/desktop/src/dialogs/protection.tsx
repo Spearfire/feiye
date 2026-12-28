@@ -1,4 +1,3 @@
-/** Everything there is to choose about password protection. Used by Password protection, PDF export and batches. */
 import { Eye, EyeOff, WandSparkles } from "lucide-react"
 import { useState } from "react"
 import { Check, Choice, Row } from "@/components/parts"
@@ -13,7 +12,6 @@ export interface Permissions {
 }
 const EVERYTHING: Permissions = { print: "high", change: "any", copy: true, accessibility: true }
 
-/** Four groups of five from an alphabet without look-alikes: about 98 bits. */
 function strongPassword() {
   const letters = "abcdefghjkmnpqrstuvwxyz23456789"
   const pick = () => {
@@ -34,7 +32,6 @@ export function useProtection() {
   const [algorithm, setAlgorithm] = useState<"aes256" | "aes128">("aes256")
   const [hideMetadata, setHideMetadata] = useState(true)
   const [shown, setShown] = useState(false)
-  /** The document already needs a password to open. */
   const [had, setHad] = useState(false)
   const [drop, setDrop] = useState(false)
 
@@ -84,7 +81,6 @@ export function useProtection() {
   )
   return {
     ui, ok,
-    /** Starts from what a document already has. */
     load(p: Permissions, limited: boolean, opens: boolean) {
       setHad(opens)
       setPerms(p)

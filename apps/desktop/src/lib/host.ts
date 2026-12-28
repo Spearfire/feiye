@@ -1,7 +1,3 @@
-/**
- * Everything the interface needs from its surroundings. Two adapters: Tauri (the app) and
- * plain HTTP (a browser tab talking to feiye-devserver). Only the start in main.tsx knows Tauri too.
- */
 interface FileFilter {
   name: string
   extensions: string[]
@@ -9,9 +5,7 @@ interface FileFilter {
 export interface Update {
   version: string
   notes: string
-  /** Fetches it once, however often it is asked for. */
   download(onProgress: (fraction: number | null) => void): Promise<void>
-  /** Closes the app, which comes back as the new version. */
   install(): Promise<void>
 }
 interface Host {
@@ -27,11 +21,9 @@ interface Host {
   window: {
     minimize(): void
     toggleMaximize(): void
-    /** Asks like the system's own close button would. */
     close(): void
     onMaximized(cb: (on: boolean) => void): () => void
   }
-  /** Return true to allow the window to close. */
   onClose(cb: () => Promise<boolean>): void
   onDropFiles(cb: (paths: string[]) => void): void
   checkUpdate(): Promise<Update | null>
@@ -85,9 +77,7 @@ async function tauriHost(): Promise<Host> {
     },
     onClose(cb) {
       void win.onCloseRequested(async (e) => {
-        // Tells the window that somebody is dealing with it.
         void invoke("closing").catch(() => {})
-        // A failure on the way must not leave a window that cannot be closed.
         if (!(await cb().catch(() => true))) e.preventDefault()
       })
     },
@@ -117,7 +107,6 @@ async function tauriHost(): Promise<Host> {
         },
         async install() {
           await run("update_install")
-          // On Windows the installer has closed the app by now and starts it again.
           await (await import("@tauri-apps/plugin-process")).relaunch()
         },
       }
@@ -164,5 +153,4 @@ export let host: Host
 export async function initHost() {
   host = "__TAURI_INTERNALS__" in window ? await tauriHost() : browserHost()
 }
-/** Shorthand for JSON commands. */
 export const call = <T = void>(command: string, args: unknown = {}) => host.call<T>(command, args)

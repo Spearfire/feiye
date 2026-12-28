@@ -14,7 +14,6 @@ import { Shade } from "./shade"
 import { ProtectDialog, SanitizeDialog, SignDialog, SignPadDialog, TimestampDialog } from "./security-dialogs"
 
 type Kind = NonNullable<DialogState>["kind"]
-/** Dialogs that act on the open document receive it as `tab`. */
 const DOCUMENT: Partial<Record<Kind, ComponentType<any>>> = {
   print: PrintDialog, properties: PropertiesDialog, protect: ProtectDialog, sanitize: SanitizeDialog, timestamp: TimestampDialog, optimize: OptimizeDialog, ocr: OcrDialog, insert: InsertDialog,
   crop: CropDialog, resize: ResizeDialog, replace: ReplaceDialog, zoom: ZoomDialog, extract: ExtractDialog, labels: LabelsDialog, export: ExportDialog, decor: DecorDialog, sign: SignDialog, link: LinkDialog, calibrate: CalibrateDialog, access: AccessDialog, field: FieldDialog, goto: GotoDialog,

@@ -1,4 +1,3 @@
-// Starts the interface against a fresh engine, with a folder of sample files.
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { copyFileSync, mkdtempSync, rmSync } from "node:fs"
@@ -10,30 +9,26 @@ import { fileURLToPath } from "node:url"
 const { chromium } = createRequire(import.meta.url)("playwright")
 const root = fileURLToPath(new URL("../../..", import.meta.url))
 
-/** A fresh engine with a folder of its own. */
 export function serve(files, port) {
-  const tmp = mkdtempSync(join(tmpdir(), "feiye-ui-"))
+  const tmp = mkdtempSync(join(tmpdir(), "ui-test-"))
   for (const f of files) copyFileSync(join(root, `tests/fixtures/${f}.pdf`), join(tmp, `${f}.pdf`))
-  const exe = process.env.DEVSERVER ?? join(root, "target/debug/feiye-devserver")
-  const server = spawn(exe, ["apps/desktop/dist", port], { cwd: root, env: { ...process.env, FEIYE_DATA: join(tmp, "data") }, stdio: "ignore" })
+  const exe = process.env.DEVSERVER ?? join(root, "target/debug/devserver")
+  const server = spawn(exe, ["apps/desktop/dist", port], { cwd: root, env: { ...process.env, DATA_DIR: join(tmp, "data") }, stdio: "ignore" })
   return {
     url: `http://127.0.0.1:${port}`,
     at: (f) => join(tmp, f),
     async stop() {
       server.kill()
-      // Windows lets go of its files a moment later.
       rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
     },
   }
 }
-/** Newer browsers answer these with a promise, and Windows keeps the one the app runs in up to date. */
 const promising = () => {
   for (const name of ["scrollIntoView", "scrollTo", "scrollBy", "scroll"]) {
     const plain = Element.prototype[name]
     Element.prototype[name] = function (...args) { return Promise.resolve(plain.apply(this, args)) }
   }
 }
-/** Opens the interface, which may be asked for before the engine is up. */
 async function visit(page, url) {
   await page.addInitScript(promising)
   for (let i = 0; ; i++) {
@@ -53,14 +48,12 @@ export async function start(files, port = process.env.PORT ?? "4397") {
   await visit(page, url)
   await page.locator("h1").waitFor()
 
-  // The engine may take its time on a busy machine: quiet is when nothing was asked of it for a while.
   const asking = new Set()
   let last = 0
   page.on("request", (r) => r.url().includes("/cmd/") && (asking.add(r), (last = Date.now())))
   for (const over of ["requestfinished", "requestfailed"]) page.on(over, (r) => asking.delete(r) && (last = Date.now()))
   const settled = async () => {
     const start = Date.now()
-    // One that is never answered must not hold up everything.
     while (Date.now() - start < 350 || ((asking.size || Date.now() - last < 150) && Date.now() - start < 8000)) await page.waitForTimeout(50)
     await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
   }
@@ -70,9 +63,9 @@ export async function start(files, port = process.env.PORT ?? "4397") {
   return {
     page, shot, problems, browser, url, at,
     call: (name, args) => page.evaluate(async ([n, a]) => (await fetch(`/cmd/${n}`, { method: "POST", body: JSON.stringify(a) })).json(), [name, args]),
-    state: () => page.evaluate(() => { const s = feiye.get(); const t = s.tabs.find((t) => t.id === s.active); return { ...t, active: s.active, split: s.split, tabs: s.tabs.length, dialog: s.dialog?.kind, ask: s.ask?.kind, tool: s.tool, prefs: s.prefs } }),
+    state: () => page.evaluate(() => { const s = app.get(); const t = s.tabs.find((t) => t.id === s.active); return { ...t, active: s.active, split: s.split, tabs: s.tabs.length, dialog: s.dialog?.kind, ask: s.ask?.kind, tool: s.tool, prefs: s.prefs } }),
     async open(f) {
-      await page.evaluate((p) => feiye.open(p), at(f))
+      await page.evaluate((p) => app.open(p), at(f))
       await page.locator("main canvas").first().waitFor()
       await settled()
     },
@@ -113,10 +106,6 @@ export async function start(files, port = process.env.PORT ?? "4397") {
   }
 }
 
-/**
- * A page at a true Windows display scale. Playwright's own deviceScaleFactor only magnifies the picture:
- * borders are not fitted to physical pixels as they are on a real screen, so measuring it proves nothing.
- */
 export async function scaledPage(url, scale) {
   const browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"], args: [`--force-device-scale-factor=${scale}`] })
   const context = await browser.newContext({ viewport: null })

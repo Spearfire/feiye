@@ -12,7 +12,6 @@ import { PageCanvas } from "./page-canvas"
 import { loadText, ordered, rangeRects } from "./text"
 import { ToolLayer } from "./tool-layer"
 
-/** The rest work beside the page too, or bring their own. */
 const CROSS: Tool[] = ["hand", "select", "edit-content", "eraser"]
 const cursorFor = (tool: Tool) => (tool === "zoom" ? "cursor-zoom-in" : CROSS.includes(tool) ? "" : "cursor-crosshair")
 
@@ -26,7 +25,6 @@ interface Props {
   h: number
   visible: { left: number; top: number; right: number; bottom: number } | null
   priority: number
-  /** Belongs to the pane in use. */
   focused: boolean
 }
 
@@ -81,7 +79,6 @@ function usePageText(doc: number, revision: number, page: number, wanted: boolea
   return text
 }
 
-/** Search hits by page, sorted once for all pages. */
 const byPage = new WeakMap<SearchHit[], Map<number, { hit: SearchHit; i: number }[]>>()
 function hitsOn(hits: SearchHit[], page: number) {
   let pages = byPage.get(hits)
@@ -95,7 +92,6 @@ function hitsOn(hits: SearchHit[], page: number) {
   }
   return pages.get(page) ?? []
 }
-/** Search hits and the text selection, under everything interactive. */
 const TextHighlights = memo(function TextHighlights({ tab, page, t, text }: { tab: Tab; page: number; t: PageTransform; text: PageText | null }) {
   const { hits, current } = tab.search
   let selected: Rect[] = []

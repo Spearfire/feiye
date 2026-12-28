@@ -1,15 +1,12 @@
-//! A small server plays the part of the releases page.
-use feiye_setup::{Channel, Problem};
+use setup::{Channel, Problem};
 use std::cell::Cell;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 
-/// Made for this test. Nobody has the private half any more.
 const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQxOEI3NEExRDA3MDk2RTYKUldUbWxuRFFvWFNMMFZSLzZXTmN3RTd5MTRUdnlBWnZnSjY0SVFkTWs5eURnamw2VWlCaHdua0UK";
 const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbWxuRFFvWFNMMGE2NmY2dXRuaGx1VFQwdmF5VWFaOGpkb2I0VEFFVGVRWS9ZQkkzcVNpSWg1U0w5cytqQ1FsMzh2RE8zeXNlMjh4Rlh3SWlyeEFKUkZpT1JzR2p0V2drPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzM3NzE3CWZpbGU6c2FtcGxlLmJpbgpPczJkL2pmWUlONWFBdVNJOUdVV29HNXVtazh1QjUwMnM2eEdzemVWbEt6T0t4ZzRXcDN2N0FmTnZkSUVialZEK2ZGS1lSRWJwNEtWdElKYmdySmVBdz09Cg==";
 const INSTALLER: &str = "not really an installer";
 
-/// `list` is what /latest.json says, with HERE for the address of the server.
 fn publish(list: Option<String>, installer: &'static str) -> Channel {
     let server = TcpListener::bind("127.0.0.1:0").unwrap();
     let here = format!("http://{}", server.local_addr().unwrap());

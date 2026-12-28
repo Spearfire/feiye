@@ -3,7 +3,6 @@ import { Component, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 
-/** Keeps trouble with one document away from the rest of the window. */
 export class Boundary extends Component<{ children: ReactNode; onClose: () => void }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError = () => ({ failed: true })

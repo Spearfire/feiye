@@ -9,7 +9,6 @@ import { clamp } from "@/lib/utils"
 import { copySelection, markSelection } from "./api"
 import { ordered, rangeRects } from "./text"
 
-/** Appears next to finished text selections with the things people do most. */
 export function SelectionMenu({ tab, page, t, text }: { tab: Tab; page: number; t: PageTransform; text: PageText | null }) {
   const [settled, setSettled] = useState(false)
   const wanted = useStore((s) => s.prefs.selection_bar)
