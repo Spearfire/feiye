@@ -7,7 +7,6 @@
 | [Radix UI](https://www.radix-ui.com) | Component behaviour | MIT |
 | [Lucide](https://lucide.dev) | Icons | ISC |
 | [Inter](https://rsms.me/inter/) | Interface typeface | SIL Open Font License 1.1 |
-| [Tomorrow](https://github.com/MonicaRizzolli/Tomorrow) | The letters of the logo, as outlines. Copyright 2019 The Tomorrow Project Authors | SIL Open Font License 1.1 |
 | [Tauri](https://tauri.app) | Window, installer, updater | MIT or Apache-2.0 |
 | [ureq](https://github.com/algesten/ureq), [minisign-verify](https://github.com/jedisct1/rust-minisign-verify) | Fetching and checking the newest version in the small installer | MIT or Apache-2.0; MIT |
 | [lopdf](https://github.com/J-F-Liu/lopdf) | Reading and writing PDF structure | MIT |

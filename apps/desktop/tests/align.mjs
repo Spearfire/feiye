@@ -40,6 +40,11 @@ function measure() {
     const off = Math.max(frac(r.l), frac(r.r), frac(r.t), frac(r.b))
     if (off > EPS) say("grid", e, off)
   }
+  // A filled button is painted as large as an outlined one: up to its edge, not to the inside of a border nobody sees.
+  for (const b of all("button:is([data-variant=default], [data-variant=secondary], [data-variant=destructive])", root)) {
+    const s = getComputedStyle(b)
+    if (s.backgroundClip !== "border-box") say("painted", b, parseFloat(s.borderTopWidth) * k)
+  }
   // 2. A lone icon sits in the middle of its button.
   for (const b of all("button", root)) {
     const icons = [...b.querySelectorAll("svg")].filter(seen)
@@ -191,14 +196,22 @@ await Promise.all(Array.from({ length: Math.max(1, Math.min(queue.length, availa
 async function measureAt(scale, part, port) {
   const { url, at, stop } = serve(["report", "form"], port)
   const { page, size, close } = await scaledPage(url, scale)
-  // Blurring a whole 4K window takes a second without a graphics card, and moves nothing.
-  await page.addStyleTag({ content: "* { backdrop-filter: none !important }" })
   const sizes = sizesAt(scale)
   const everySize = async (state) => { for (const s of sizes) { await size(s); await look(page, `${state} ${s} @${scale}`) } await size([1440, 900]) }
   const set = (s) => page.evaluate((s) => feiye.set(s), s)
   const prefs = (p) => page.evaluate((p) => feiye.set((s) => ({ prefs: { ...s.prefs, ...p } })), p)
   const view = (v) => page.evaluate((v) => feiye.view(v), v)
-  if (part === measureWindow) for (const s of sizes) { await size(s); await look(page, `welcome ${s} @${scale}`) }
+  // Also with the animations of Windows turned off.
+  if (part === measureWindow) for (const reducedMotion of ["reduce", "no-preference"]) {
+    await page.emulateMedia({ reducedMotion })
+    // As it opens. Any change of size would put it right.
+    await page.reload()
+    await page.locator("h1").first().waitFor()
+    await look(page, `welcome ${reducedMotion} at first @${scale}`)
+    for (const s of sizes) { await size(s); await look(page, `welcome ${reducedMotion} ${s} @${scale}`) }
+  }
+  // Blurring a whole 4K window takes a second without a graphics card, and moves nothing.
+  await page.addStyleTag({ content: "* { backdrop-filter: none !important }" })
   await size([1440, 900])
   await page.evaluate((f) => feiye.open(f), at("form.pdf"))
   await page.evaluate((f) => feiye.open(f), at("report.pdf"))

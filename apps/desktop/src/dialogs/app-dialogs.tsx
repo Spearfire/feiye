@@ -174,8 +174,8 @@ export function AboutDialog() {
   return (
     <Modal title="About" width={400}>
       <div className="grid justify-items-center gap-3 pb-2 text-center">
-        <Wordmark className="mt-2 h-8 w-32" />
-        <div><div lang="zh-Hans" className="text-sm">扉页</div><div className="text-muted-foreground text-xs/relaxed">Version {version}</div></div>
+        <Wordmark className="mt-2 h-12 w-24" />
+        <div><div className="text-sm">Feiye</div><div className="text-muted-foreground text-xs/relaxed">Version {version}</div></div>
         <p className="text-muted-foreground max-w-72 text-xs/relaxed text-pretty">Your documents stay on this computer. There are no accounts and nothing is tracked. The app goes online only to get updates, and when a signature needs a timestamp. In lockdown it never does.</p>
         <Button type="button" variant="outline" className="w-words" onClick={() => (close(), void checkForUpdate(true))}>Check for updates</Button>
         <p className="text-muted-foreground max-w-80 text-xs text-pretty">Copyright © 2026 Feiye contributors. Free software under the GNU GPL v3, with no warranty. Pages are drawn by PDFium. Interface built with shadcn/ui.</p>

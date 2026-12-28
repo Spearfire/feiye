@@ -57,6 +57,32 @@ struct Placed {
     hit: bool,
 }
 
+/// What a glyph takes up along the line.
+struct Cell {
+    from: f64,
+    to: f64,
+    combining: bool,
+}
+
+impl Cell {
+    /// Without what kerning makes it share with its neighbours. More than half is no kerning.
+    fn own(&self, before: Option<&Cell>, after: Option<&Cell>) -> (f64, f64) {
+        let (mut from, mut to) = (self.from, self.to);
+        for o in [before, after].into_iter().flatten().filter(|o| !o.combining && !self.combining) {
+            let shared = self.to.min(o.to) - self.from.max(o.from);
+            if shared <= 0.0 || shared > 0.5 * (self.to - self.from).min(o.to - o.from) {
+                continue;
+            }
+            if o.from < self.from {
+                from = from.max(o.to);
+            } else {
+                to = to.min(o.from);
+            }
+        }
+        if from < to { (from, to) } else { (self.from, self.to) }
+    }
+}
+
 impl Scrubber<'_> {
     pub(super) fn text(&mut self, r: &mut Run, op: &Op) {
         let num = |i: usize| op.args.get(i).and_then(st::number).unwrap_or(0.0);
@@ -155,6 +181,7 @@ impl Scrubber<'_> {
         };
 
         let mut glyphs: Vec<Placed> = vec![];
+        let mut cells: Vec<Cell> = vec![];
         let mut at = 0.0;
         for (item, o) in items.iter().enumerate() {
             if let Object::String(s, _) = o {
@@ -164,19 +191,21 @@ impl Scrubber<'_> {
                     let ink = g.advance * t.size * scale;
                     let advance = ink + (t.spacing + word) * scale;
                     // Combining marks sit on the glyph before them.
-                    let (a, b) = if ink.abs() < 0.01 * t.size.abs() {
-                        (at - 0.4 * t.size, at + 0.1 * t.size)
-                    } else {
-                        (at, at + ink)
-                    };
-                    let hit = self.hits(&area(a, b));
-                    glyphs.push(Placed { item, from, len: g.len, at, advance, hit });
+                    let combining = ink.abs() < 0.01 * t.size.abs();
+                    let (a, b) = if combining { (at - 0.4 * t.size, at + 0.1 * t.size) } else { (at, at + ink) };
+                    cells.push(Cell { from: a.min(b), to: a.max(b), combining });
+                    glyphs.push(Placed { item, from, len: g.len, at, advance, hit: false });
                     from += g.len;
                     at += advance;
                 }
             } else if let Some(k) = st::number(o) {
                 at -= k / 1000.0 * t.size * scale;
             }
+        }
+        for (i, g) in glyphs.iter_mut().enumerate() {
+            let c = &cells[i];
+            let own = c.own(i.checked_sub(1).and_then(|p| cells.get(p)), cells.get(i + 1));
+            g.hit = self.hits(&area(c.from, c.to), &area(own.0, own.1));
         }
         // Without reliable widths, judge the string as a whole and assume it may be longer.
         if (!font.exact || self.strict) && !glyphs.is_empty() {
@@ -229,13 +258,16 @@ impl Scrubber<'_> {
         }
     }
 
-    /// Whether a region covers a real part of a glyph, not just the touching edge of a neighbour.
-    fn hits(&self, g: &Rect) -> bool {
+    /// Whether a region covers a real part of a glyph, not just the touching edge of a neighbour:
+    /// a little of what is its `own`, or half of all of it.
+    fn hits(&self, all: &Rect, own: &Rect) -> bool {
         let part = |a: f64, whole: f64, region: f64, least: f64| a > least * whole.min(region).max(1e-6);
-        self.regions.iter().any(|r| {
-            let Some(o) = r.intersect(&g.inflate(1e-4)) else { return false };
-            self.strict || part(o.width(), g.width(), r.width(), 0.12) && part(o.height(), g.height(), r.height(), 0.2)
-        })
+        // Lines may run in any direction, so the share is one of both sides.
+        let covers = |r: &Rect, g: &Rect, least: f64| {
+            r.intersect(&g.inflate(1e-4))
+                .is_some_and(|o| part(o.width(), g.width(), r.width(), least) && part(o.height(), g.height(), r.height(), least.max(0.2)))
+        };
+        self.regions.iter().any(|r| if self.strict { r.intersect(&all.inflate(1e-4)).is_some() } else { covers(r, own, 0.12) || covers(r, all, 0.5) })
     }
 
     /// Tracks gaps line by line. Returns how far this run has to move, in page space.

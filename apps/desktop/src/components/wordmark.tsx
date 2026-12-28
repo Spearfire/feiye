@@ -1,8 +1,9 @@
-/** The logo: FEIYE set in Tomorrow SemiBold. Drawn as outlines, so its edges are exactly the letters' edges. */
+/** The logo: 扉页, drawn in strokes as even and as square as those of Inter. Its frame cuts the feet level. */
 export function Wordmark({ className, start }: { className?: string; start?: boolean }) {
   return (
-    <svg viewBox="0 0 2877 737" preserveAspectRatio={start ? "xMinYMid" : undefined} role="img" aria-label="Feiye" className={className} fill="currentColor">
-      <path d="M0 737V0H523V133H156V307H478V435H156V737ZM611 737V0H1143V133H767V291H1108V419H767V604H1143V737ZM1243 737V609H1321V128H1243V0H1551V128H1473L1471 609H1551V737ZM1858 737V473L1821 441L1606 0H1785L1921 331H1951L2086 0H2265L2050 441L2013 473V737ZM2345 737V0H2877V133H2501V291H2842V419H2501V604H2877V737Z" />
+    <svg viewBox="0 0 80 40" preserveAspectRatio={start ? "xMinYMid" : undefined} role="img" aria-label="Feiye" className={className} fill="none" stroke="currentColor" strokeWidth="3.6">
+      <path d="M17.6-2 21.6 7.8M.8 42C5 35 6.4 29 6.4 20V7.8H35.2V15.2H6.4M17.4 19V40M27 19V40M9.8 22.8H17.4M9.8 29.3H17.4M9.8 35.8H17.4M27 22.8H37.4M27 29.3H37.4M27 35.8H37.4" />
+      <path d="M44 3.4H80M62.8 3.4 60 11.4M49.6 31.4V11.4H74.4V31.4M62 16.4V22.4C62 30.4 57 35.6 44.6 38.2M65.2 31.2 79.2 38.2" />
     </svg>
   )
 }

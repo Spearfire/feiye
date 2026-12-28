@@ -83,6 +83,8 @@ export function useMiddle<T extends HTMLElement>(least: number) {
   const k = useRatio()
   useLayoutEffect(() => {
     const el = ref.current!
+    // A margin on its way to its new value would be measured as it was before, and added twice.
+    el.style.transitionProperty = "none"
     const place = () => {
       const [r, room] = [el.getBoundingClientRect(), el.parentElement!.getBoundingClientRect()]
       const left = room.left + Math.max(0, snapDown((room.width - r.width) / 2, k))

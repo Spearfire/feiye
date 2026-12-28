@@ -208,6 +208,11 @@
   padding-bottom: 2.5px;
 }
 
+/* Filled buttons are painted up to their edge, as large as the outlined ones beside them. */
+[data-slot="button"]:is([data-variant="default"], [data-variant="secondary"], [data-variant="destructive"]) {
+  background-clip: border-box;
+}
+
 /* Lines are as thick as borders, at every display scale. */
 [data-slot$="separator"][data-orientation="vertical"],
 [data-slot="resizable-handle"][aria-orientation="vertical"] {

@@ -1,5 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="1024" height="1024">
-  <!-- Up to 48 pixels the whole word cannot be read, so its first letter stands for it. -->
+  <!-- Up to 48 pixels the strokes of 扉 run together, so 页, "page", stands for both, a little bolder. -->
   <rect x="0.5" y="0.5" width="63" height="63" rx="13.44" fill="#0a0a0a" stroke="#404040" stroke-width="1" />
-  <path fill="#fafafa" transform="translate(21 16.499) scale(0.04206501)" d="M0 737V0H523V133H156V307H478V435H156V737Z" />
+  <svg x="10" y="9" width="44" height="46" viewBox="42 -0.35 40 41.8" fill="none" stroke="#fafafa" stroke-width="5">
+    <path d="M44 3.4H80M62.8 3.4 60 11.4M49.6 31.4V11.4H74.4V31.4M62 16.4V22.4C62 30.4 57 35.6 44.6 38.2M65.2 31.2 79.2 38.2" />
+  </svg>
 </svg>

@@ -59,6 +59,47 @@ fn part_of_a_string_goes_without_leaving_its_width() {
     assert_eq!(lines("vault"), lines("vaulf"), "0.28 or 0.28 em");
 }
 
+/// Kerning pushes a comma under the letter before it. The box around one of them ends inside the other.
+#[test]
+fn a_kerned_neighbour_stays() {
+    for kern in [0, 50, 80, 120] {
+        let line = || page(&format!("BT /F 12 Tf 20 200 Td [(Tobin Fairweather) {kern} (, will ring)] TJ ET"), |_| Dictionary::new());
+        let mut w = line();
+        let name = where_is(&w, 0, "Tobin Fairweather");
+        redact(&mut w, &[name]);
+        dump(&format!("kerned-{kern}.pdf"), &w);
+        let t = text(&w, 0);
+        assert!(t.contains(", will ring"), "kerned by {kern}: {t}");
+        // Nothing of the name, not even its last letter.
+        assert!(!contains(&raw(&mut w), "Fairw") && !t.replace(", will ring", "").contains(char::is_alphabetic), "kerned by {kern}: {t}");
+
+        let mut w = line();
+        let rest = where_is(&w, 0, ", will ring");
+        redact(&mut w, &[rest]);
+        let t = text(&w, 0);
+        assert!(t.contains("Tobin Fairweather") && !t.contains(','), "kerned by {kern}: {t}");
+    }
+}
+
+/// A box drawn by hand takes every letter it covers a real part of, wherever that part lies.
+#[test]
+fn part_of_a_letter_is_enough() {
+    let shown = |content: &str, area: Rect| {
+        let mut w = page(content, |_| Dictionary::new());
+        redact(&mut w, &[area]);
+        text(&w, 0)
+    };
+    // Letters 8 points wide: E from 20 to 28, B from 26.2 to 34.2.
+    let pair = "BT /F 12 Tf 20 200 Td [(E) 150 (B)] TJ ET";
+    let from = |x0: f64, x1: f64| shown(pair, Rect::new(x0, 195.0, x1, 215.0));
+    assert!(!from(18.0, 30.0).contains('B'), "the box goes on past where the two overlap");
+    assert!(!from(24.0, 40.0).contains('E'));
+    assert!(!from(26.3, 27.9).contains(['E', 'B']), "only where they overlap");
+    // Bold made by printing a letter twice.
+    let twice = "BT /F 12 Tf 20 200 Td [(E) 640 (E)] TJ ET";
+    assert!(!shown(twice, Rect::new(18.0, 195.0, 22.5, 215.0)).contains('E'));
+}
+
 #[test]
 fn every_way_to_show_text() {
     let mut w = page(
