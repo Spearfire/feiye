@@ -351,6 +351,61 @@ fn effects_on_one_spot_leave_no_dark_frame() {
     }
 }
 
+/// On an even ground there is nothing to hide, so nothing may be seen either: no box, no line around it.
+#[test]
+fn an_even_ground_stays_even() {
+    let areas = (0..6).map(|i| f64::from(i) * 0.93).map(|d| Rect::new(103.3 + d, 97.1 + d, 181.8 + d, 170.6 + d));
+    let mut faults = vec![];
+    for (area, (ground, value)) in areas.flat_map(|a| [("paper", 255), ("fill", 120), ("picture", 120), ("scan", 200)].map(|g| (a, g))) {
+        for e in [Effect::Blur, Effect::Pixelate] {
+            let content = match ground {
+                "paper" => "",
+                "fill" => "0.4706 g 50 50 200 200 re f",
+                _ => "q 200 0 0 200 50 50 cm /I Do Q",
+            };
+            let mut w = page(content, |d| {
+                let base = dictionary! { "Type" => "XObject", "Subtype" => "Image", "Width" => 200, "Height" => 200, "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8 };
+                // Paper that was scanned is grainy.
+                let grain = |i: usize| if ground == "scan" { 194 + (i / 3 * 7919 % 13) as u8 } else { 120 };
+                let id = d.add_object(Stream::new(base, (0..200 * 200 * 3).map(grain).collect()));
+                dictionary! { "XObject" => dictionary! { "I" => id } }
+            });
+            // Again on the same spot, as people do when once looks too weak.
+            for round in 1..3 {
+                effect(&mut w, engine(), 0, area, e, 50).unwrap();
+                for scale in ZOOMS {
+                    let b = view(&w).render(0, &feiye_render::RenderOptions { scale, ..Default::default() }).unwrap();
+                    let (mut rim, mut middle) = (0, 0);
+                    for (i, p) in b.data.chunks_exact(4).enumerate() {
+                        let (x, y) = ((i % b.width as usize) as f64 / scale, 300.0 - (i / b.width as usize) as f64 / scale);
+                        let inside = |by: f64| x > area.x0 - by && x < area.x1 + by && y > area.y0 - by && y < area.y1 + by;
+                        let off = p[..3].iter().map(|c| (i32::from(*c) - value).abs()).max().unwrap();
+                        if inside(-4.0) { middle = off.max(middle) } else if inside(6.0) { rim = off.max(rim) }
+                    }
+                    let most = if ground == "scan" { 8 } else { 3 };
+                    if rim > most || middle > most {
+                        faults.push(format!("{ground} {e:?} round {round} zoom {scale}: rim {rim}, middle {middle}"));
+                    }
+                }
+            }
+        }
+    }
+    faults.sort();
+    faults.dedup();
+    assert!(faults.is_empty(), "{} faults\n{}", faults.len(), faults.join("\n"));
+}
+/// Smoothing between cells must not swing past them: that is a bright line around what is dark.
+#[test]
+fn no_halo_around_dark_things() {
+    let mut w = page("0.4706 g 20 20 260 260 re f 0 g 130 130 40 40 re f", |_| Dictionary::new());
+    effect(&mut w, engine(), 0, Rect::new(60.0, 60.0, 240.0, 240.0), Effect::Blur, 20).unwrap();
+    dump("halo.pdf", &w);
+    let b = view(&w).render(0, &feiye_render::RenderOptions { scale: 2.0, ..Default::default() }).unwrap();
+    let inside = |i: usize| (50..550).contains(&(i % b.width as usize)) && (50..550).contains(&(i / b.width as usize));
+    let brightest = b.data.chunks_exact(4).enumerate().filter(|(i, _)| inside(*i)).map(|(_, p)| p[0]).max().unwrap();
+    assert!(brightest <= 123, "{brightest} on a ground of 120");
+}
+
 /// Pixels are erased whole, JPEG even in blocks. What that takes beyond the area must not show.
 #[test]
 fn nothing_dark_around_an_area_on_a_picture() {

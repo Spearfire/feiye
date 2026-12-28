@@ -3,7 +3,8 @@
 //! The content below is destroyed exactly as by a redaction; the effect is a picture put in
 //! its place. **Blur and pixelate are cosmetic.** Even a coarse mosaic can be matched against
 //! guesses rendered the same way, so the picture is averaged over large cells, reduced to few
-//! tones and roughened with random noise. For secrets, use a redaction or a solid cover.
+//! tones and roughened with random noise, except where there is nothing but one colour. For
+//! secrets, use a redaction or a solid cover.
 
 use crate::apply::{destroy, Regions};
 use image::{imageops, imageops::FilterType, Rgb, RgbImage};
@@ -28,6 +29,9 @@ pub enum Effect {
 const CELLS: (f64, f64) = (8.0, 36.0);
 const TONES: f32 = 8.0;
 const NOISE: f32 = 12.0;
+/// Shades between the lightest and the darkest spot of a cell: up to the first it is empty, grain
+/// of a scan included, and from the second on it is roughened in full.
+const CONTRAST: (f32, f32) = (16.0, 64.0);
 
 pub fn effect(w: &mut WorkingDoc, engine: &Arc<Engine>, page: usize, rect: Rect, effect: Effect, strength: u8) -> Result<()> {
     let doc = w.doc()?;
@@ -129,25 +133,33 @@ fn scramble(
             let ((x0, x1), (y0, y1)) = (range(x, nx, img.width()), range(y, ny, img.height()));
             let mut sum = [0u64; 3];
             let mut n = 0u64;
+            let (mut low, mut high) = ([255u8; 3], [0u8; 3]);
             for py in y0..y1 {
                 for px in x0..x1 {
                     let p = img.get_pixel(px, py);
-                    (0..3).for_each(|i| sum[i] += p[i] as u64);
+                    for i in 0..3 {
+                        sum[i] += p[i] as u64;
+                        (low[i], high[i]) = (low[i].min(p[i]), high[i].max(p[i]));
+                    }
                     n += 1;
                 }
             }
             let jitter = (noise[(y * nx + x) as usize] as f32 / 255.0 - 0.5) * 2.0 * NOISE;
+            // An empty cell has nothing to hide. Changing its colour would only draw a box on the page.
+            let contrast = (0..3).map(|i| high[i].saturating_sub(low[i])).max().map_or(0.0, f32::from);
+            let rough = ((contrast - CONTRAST.0) / (CONTRAST.1 - CONTRAST.0)).clamp(0.0, 1.0);
             let tone = |s: u64| {
+                let mean = s as f32 / n.max(1) as f32;
                 let step = 255.0 / (TONES - 1.0);
-                let v = ((s as f32 / n.max(1) as f32) / step).round() * step;
-                (v + jitter).clamp(0.0, 255.0) as u8
+                let hidden = (mean / step).round() * step + jitter;
+                (mean + (hidden - mean) * rough).round().clamp(0.0, 255.0) as u8
             };
             small.put_pixel(x, y, Rgb(sum.map(tone)));
         }
     }
     let grow = |v: f64| ((v / 2.0).ceil() as u32).clamp(1, 1000);
     Ok(if smooth {
-        imageops::resize(&small, grow(rect.width()).max(nx), grow(rect.height()).max(ny), FilterType::CatmullRom)
+        imageops::resize(&small, grow(rect.width()).max(nx), grow(rect.height()).max(ny), FilterType::Gaussian)
     } else {
         imageops::resize(&small, nx * 4, ny * 4, FilterType::Nearest)
     })
