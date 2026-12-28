@@ -49,7 +49,7 @@ export class CommandError extends Error {
 const asError = (e: any) => (e?.message ? new CommandError(e.code ?? "error", e.message) : new CommandError("error", String(e)))
 
 async function tauriHost(): Promise<Host> {
-  const [{ invoke }, { listen }, { getCurrentWindow }, dialog, app] = await Promise.all([
+  const [{ Channel, invoke }, { listen }, { getCurrentWindow }, dialog, app] = await Promise.all([
     import("@tauri-apps/api/core"),
     import("@tauri-apps/api/event"),
     import("@tauri-apps/api/window"),
@@ -99,33 +99,15 @@ async function tauriHost(): Promise<Host> {
       )
     },
     async checkUpdate() {
-      if (!(await invoke<boolean>("updates_configured"))) throw new CommandError("no_channel", "This build has no update channel.")
-      const [{ check }, { relaunch }] = await Promise.all([
-        import("@tauri-apps/plugin-updater"),
-        import("@tauri-apps/plugin-process"),
-      ])
-      const u = await check()
+      const run = <T,>(command: string, args?: Record<string, unknown>) => invoke<T>(command, args).catch((e) => Promise.reject(asError(e)))
+      const u = await run<{ version: string; notes: string } | null>("update_check")
       if (!u) return null
-      if (found?.version === u.version) {
-        void u.close()
-        return found
-      }
+      if (found?.version === u.version) return found
       let fetched: Promise<void> | undefined
       let report: (fraction: number | null) => void
-      const fetchIt = () => {
-        let total = 0
-        let done = 0
-        return u.download((e) => {
-          if (e.event === "Started") total = e.data.contentLength ?? 0
-          if (e.event === "Progress") {
-            done += e.data.chunkLength
-            report(total ? done / total : null)
-          }
-        })
-      }
+      const fetchIt = () => run<void>("update_download", { progress: new Channel<number | null>((f) => report(f)) })
       found = {
-        version: u.version,
-        notes: u.body ?? "",
+        ...u,
         download(onProgress) {
           report = onProgress
           return (fetched ??= fetchIt().catch((e) => {
@@ -134,9 +116,9 @@ async function tauriHost(): Promise<Host> {
           }))
         },
         async install() {
-          await u.install()
+          await run("update_install")
           // On Windows the installer has closed the app by now and starts it again.
-          await relaunch()
+          await (await import("@tauri-apps/plugin-process")).relaunch()
         },
       }
       return found

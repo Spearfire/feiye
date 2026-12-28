@@ -10,7 +10,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { attempt, change, PDF, refresh, setPrefs } from "@/lib/docs"
 import { call, host } from "@/lib/host"
-import type { Tab } from "@/lib/store"
+import { useStore, type Tab } from "@/lib/store"
 import type { DocState, Identity, Rect } from "@/lib/types"
 import { fileName, formatDate, plural, stem } from "@/lib/utils"
 import { addSignature, loadSignatures, trimmed, type SavedSignature } from "@/tools/signatures"
@@ -228,6 +228,7 @@ export function SignDialog({ tab, page, rect, field, certify }: { tab: Tab; page
   const [location, setLocation] = useState("")
   const [level, setLevel] = useState<"0" | "1" | "2" | "3">(certify ? "2" : "0")
   const [tsa, setTsa] = useState("")
+  const lockdown = useStore((s) => s.prefs.lockdown)
   const [lock, setLock] = useState(false)
   const [pictures, setPictures] = useState<SavedSignature[]>([])
   const [picture, setPicture] = useState("none")
@@ -251,7 +252,7 @@ export function SignDialog({ tab, page, rect, field, certify }: { tab: Tab; page
     const image = pictures.find((p) => p.id === picture)?.image
     const state = await attempt(() => call<DocState>("sign.apply", {
       doc: tab.id, identity: id, password: password || undefined, path, page, rect, field, reason: reason || undefined, location: location || undefined,
-      certify: level === "0" ? undefined : +level, timestamp_url: tsa.trim() || undefined, lock, appearance: visible ? { ...look, image_data: image } : undefined,
+      certify: level === "0" ? undefined : +level, timestamp_url: (!lockdown && tsa.trim()) || undefined, lock, appearance: visible ? { ...look, image_data: image } : undefined,
     }))
     if (!state) return
     void call("settings.set", { timestamp_url: tsa.trim() }).catch(() => {})
@@ -285,7 +286,7 @@ export function SignDialog({ tab, page, rect, field, certify }: { tab: Tab; page
           <Row label="Reason"><TextInput aria-label="Reason" placeholder="Optional" value={reason} onChange={(e) => setReason(e.target.value)} /></Row>
           <Row label="Location"><TextInput aria-label="Location" placeholder="Optional" value={location} onChange={(e) => setLocation(e.target.value)} /></Row>
           <Row label="Afterwards, allow"><Choice label="Allowed changes" value={level} onChange={setLevel} options={[["0", "Any change, which will show"], ["3", "Comments, forms and signing"], ["2", "Forms and signing"], ["1", "Nothing"]]} /></Row>
-          <Row label="Timestamp server"><TextInput aria-label="Timestamp server" placeholder="Optional web address" value={tsa} onChange={(e) => setTsa(e.target.value)} /></Row>
+          <Row label="Timestamp server"><TextInput aria-label="Timestamp server" disabled={lockdown} placeholder={lockdown ? "Off in lockdown" : "Optional web address"} value={lockdown ? "" : tsa} onChange={(e) => setTsa(e.target.value)} /></Row>
           {visible && (
             <>
               <Row label="Picture"><Choice label="Picture" value={picture} onChange={setPicture} options={[["none", "None"], ...pictures.map((p, i) => [p.id, `${p.kind === "signature" ? "Signature" : "Initials"} ${i + 1}`] as const)]} /></Row>

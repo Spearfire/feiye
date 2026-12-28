@@ -78,6 +78,16 @@ export function setPrefs(patch: Partial<Prefs>) {
   set((s) => ({ prefs: { ...s.prefs, ...patch } }))
   void attempt(() => call("settings.set", patch))
 }
+/** Keeps Feiye off the internet, or lets it back on. Shown only once the engine has done it. */
+export async function setLockdown(lockdown: boolean) {
+  if (!lockdown && !(await confirm("Turn off lockdown?", "Feiye can then go online for updates, timestamps and links you open.", "Turn off"))) return
+  if (!(await attempt(() => call<Partial<Prefs>>("settings.set", { lockdown })))) return
+  set((s) => ({ prefs: { ...s.prefs, lockdown } }))
+  if (!lockdown) return void toast.success("Lockdown is off")
+  // An update that is waiting cannot be installed now.
+  toast.dismiss("update")
+  toast.success("Lockdown is on", { description: "Feiye makes no connections to the internet." })
+}
 export const refreshRecent = async () => set({ recent: await call<RecentFile[]>("recent.list") })
 
 export async function openFiles(paths?: string[]) {

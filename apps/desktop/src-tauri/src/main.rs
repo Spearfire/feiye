@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod launch;
+mod updates;
 
 use parking_lot::Mutex;
 use serde_json::Value;
@@ -13,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::ipc::Response;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use tauri::{Emitter, Manager, State, WebviewWindow};
 
 type Engine<'a> = State<'a, Arc<App>>;
 /// Files to open, kept until the interface asks for them. `None` once it listens itself.
@@ -68,14 +69,6 @@ fn close_anyway(window: &tauri::Window) {
         }
     });
 }
-/// Builds without a signing key have no update channel.
-#[tauri::command]
-fn updates_configured(app: AppHandle) -> bool {
-    has_update_key(app.config())
-}
-fn has_update_key(config: &tauri::Config) -> bool {
-    config.plugins.0.get("updater").and_then(|u| u["pubkey"].as_str()).is_some_and(|k| !k.is_empty())
-}
 
 fn engine_path(app: &tauri::App) -> PathBuf {
     let name = if cfg!(windows) {
@@ -92,7 +85,7 @@ fn engine_path(app: &tauri::App) -> PathBuf {
 
 fn main() {
     let context = tauri::generate_context!();
-    let updates = has_update_key(context.config());
+    let updatable = updates::configured(context.config());
     let mut builder = tauri::Builder::default()
         // Must be registered first: a second launch hands over its files and exits.
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
@@ -113,12 +106,13 @@ fn main() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init());
-    if updates {
+    if updatable {
         builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     }
     builder
-        .invoke_handler(tauri::generate_handler![dispatch, dispatch_bytes, ready, closing, updates_configured])
+        .invoke_handler(tauri::generate_handler![dispatch, dispatch_bytes, ready, closing, updates::update_check, updates::update_download, updates::update_install])
         .manage(Answered::default())
+        .manage(updates::Found::default())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { .. } = event {
                 close_anyway(window);

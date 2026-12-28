@@ -81,6 +81,8 @@ export interface Prefs {
   right: RightPanel | null
   restore: boolean
   update_check: boolean
+  /** Stay off the internet. The engine enforces it. */
+  lockdown: boolean
   highlight_fields: boolean
   single_keys: boolean
   units: "mm" | "in" | "pt"
@@ -115,6 +117,7 @@ export const defaultPrefs: Prefs = {
   right: null,
   restore: true,
   update_check: true,
+  lockdown: false,
   highlight_fields: true,
   single_keys: true,
   units: "mm",

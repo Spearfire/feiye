@@ -7,6 +7,7 @@
 mod color;
 mod error;
 mod geometry;
+pub mod net;
 
 pub use color::Color;
 pub use error::{Error, Result};

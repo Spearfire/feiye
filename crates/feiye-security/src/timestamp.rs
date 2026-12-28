@@ -26,6 +26,7 @@ pub struct Timestamp {
 
 /// Asks `url` to timestamp `data`.
 pub fn request(url: &str, data: &[u8]) -> Result<Vec<u8>> {
+    feiye_core::net::check()?;
     let lower = url.trim().to_ascii_lowercase();
     if !(lower.starts_with("http://") || lower.starts_with("https://")) {
         return Err(Error::Invalid("The timestamp server address must start with http:// or https://.".into()));

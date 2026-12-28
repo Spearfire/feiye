@@ -242,6 +242,21 @@ async function measureWindow({ page, scale, sizes, size, set, prefs, view }) {
     await look(page, `split ${s} @${scale}`)
     await set({ split: null })
   }
+  // One more button in the title bar.
+  await prefs({ lockdown: true })
+  for (const s of sizes) { await size(s); await look(page, `lockdown ${s} @${scale}`) }
+  await prefs({ lockdown: false })
+  // The notice with the most in it.
+  await page.evaluate(() => {
+    feiye.host.checkUpdate = async () => ({ version: "9.9.9", notes: "", download: async () => {}, install: async () => {} })
+    return feiye.checkForUpdate(false)
+  })
+  await page.getByLabel("Don't show again").waitFor()
+  await page.waitForTimeout(450)
+  for (const s of sizes) { await size(s); await look(page, `update ${s} @${scale}`) }
+  await page.getByRole("button", { name: "Later" }).click()
+  await page.locator("[data-sonner-toast]").waitFor({ state: "detached" })
+  await page.evaluate(() => void (feiye.host.checkUpdate = async () => null))
   // A short message and one with a picture for trouble.
   for (const s of sizes) {
     await size(s)

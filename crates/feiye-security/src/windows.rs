@@ -200,10 +200,14 @@ impl TrustStore for SystemStore {
         let time = FILETIME { dwLowDateTime: ticks as u32, dwHighDateTime: (ticks >> 32) as u32 };
         let para = CERT_CHAIN_PARA { cbSize: size_of::<CERT_CHAIN_PARA>() as u32, ..Default::default() };
         // Opening a document must not contact anybody, so only what Windows already knows counts.
-        let flags = CERT_CHAIN_CACHE_ONLY_URL_RETRIEVAL
+        let mut flags = CERT_CHAIN_CACHE_ONLY_URL_RETRIEVAL
             | CERT_CHAIN_REVOCATION_CHECK_CACHE_ONLY
             | CERT_CHAIN_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT
             | CERT_CHAIN_DISABLE_AIA;
+        // Windows may still fetch its own list of authorities, except in lockdown.
+        if feiye_core::net::check().is_err() {
+            flags |= CERT_CHAIN_DISABLE_AUTH_ROOT_AUTO_UPDATE;
+        }
         let mut chain = std::ptr::null_mut();
         // SAFETY: every pointer refers to a local that outlives the call.
         unsafe {

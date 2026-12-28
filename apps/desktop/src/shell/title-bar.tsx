@@ -1,4 +1,4 @@
-import { Minus, Moon, Search, Settings, Square, Sun, X } from "lucide-react"
+import { GlobeLock, Minus, Moon, Search, Settings, Square, Sun, X } from "lucide-react"
 import { memo, useEffect, useState } from "react"
 import { Wordmark } from "@/components/wordmark"
 import { IconButton } from "@/components/parts"
@@ -10,6 +10,7 @@ import {
 import { actions, isEnabled, runAction, type Action } from "@/lib/actions"
 import { setPrefs } from "@/lib/docs"
 import { host } from "@/lib/host"
+import { useStore } from "@/lib/store"
 import { useDark } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 
@@ -39,6 +40,7 @@ export const TitleBar = memo(function TitleBar() {
         <Kbd className="max-[1063px]:hidden">Ctrl K</Kbd>
       </Button>
       <div {...drag} className="flex h-full items-center justify-end gap-1">
+        <Lockdown />
         <ThemeToggle />
         <IconButton icon={Settings} label="Settings" keys="Ctrl+," onClick={() => runAction("edit.settings")} />
         <WindowButtons />
@@ -66,6 +68,12 @@ function Entry({ a }: { a: Action }) {
       )}
     </>
   )
+}
+
+/** Only there while Feiye is kept off the internet. */
+function Lockdown() {
+  const on = useStore((s) => s.prefs.lockdown)
+  return on && <IconButton icon={GlobeLock} label="Lockdown is on" onClick={() => runAction("edit.lockdown")} />
 }
 
 /** One click between light and dark. "Match Windows" stays available in Settings. */

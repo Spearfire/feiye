@@ -30,6 +30,9 @@ Rules
 5. Command handlers in `feiye-app/src/commands/*.rs` are thin: parse, check `Permission`, call the crate, return.
 6. Error messages are written for the person using the app.
 7. No network access except: updater (shell), the installer in `apps/setup`, RFC 3161 timestamps and links the user clicks. No telemetry.
+   Each of them asks `feiye_core::net::check` right before it connects, which fails in lockdown (the setting `lockdown`).
+   Anything new that goes online must do the same. The web view itself never needs the network, so `additionalBrowserArgs`
+   in `tauri.conf.json` keeps it off in every mode.
 
 Tests: `cargo test`. Fixtures come from `scripts/make-fixtures.py`.
 

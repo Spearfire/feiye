@@ -1,5 +1,7 @@
 /** Updating from inside the app. */
+import { createElement } from "react"
 import { toast } from "sonner"
+import { QuietUpdates } from "@/components/quiet-updates"
 import { attempt, closeTabs, openFiles } from "./docs"
 import { call, CommandError, host, type Update } from "./host"
 import { get, set } from "./store"
@@ -21,9 +23,12 @@ export async function checkForUpdate(manual: boolean) {
     const show = () => set({ dialog: { kind: "update", update } })
     if (manual) return show()
     await update.download(() => {})
+    // Turned off meanwhile.
+    if (!get().prefs.update_check) return
     toast(`Version ${update.version} is ready`, {
       id: "update",
       duration: Infinity,
+      description: createElement(QuietUpdates),
       action: { label: "Update", onClick: show },
       cancel: { label: "Later", onClick: () => {} },
     })
@@ -33,7 +38,7 @@ export async function checkForUpdate(manual: boolean) {
 }
 /** Looks shortly after the start and once a day from then on. */
 export function watchUpdates() {
-  const look = () => void (get().prefs.update_check && checkForUpdate(false))
+  const look = () => void (get().prefs.update_check && !get().prefs.lockdown && checkForUpdate(false))
   setTimeout(look, 5000)
   setInterval(look, DAY)
 }

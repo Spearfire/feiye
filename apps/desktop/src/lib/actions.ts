@@ -5,7 +5,7 @@
 import { selectAllPages } from "@/tools/page-selection"
 import { copySelection, endEditing, goTo, selectAll, selectedText, travel, turnPage, viewer, zoomStep, zoomTo } from "@/viewer/api"
 import { canCopyItems, canPasteItems, copyItems, duplicateItems, nudgeItems, pasteItems } from "./clipboard"
-import { adopt, attempt, change, closeTabs, confirm, openFiles, save, setPrefs, settle, undo } from "./docs"
+import { adopt, attempt, change, closeTabs, confirm, openFiles, save, setLockdown, setPrefs, settle, undo } from "./docs"
 import { call, host } from "./host"
 import { addBookmark, deletePages, duplicatePages, rotatePages } from "./pages"
 import { startSearch, stepHit } from "./search"
@@ -136,6 +136,7 @@ export const actions: Action[] = [
   { id: "edit.find_next", label: "Find next", group: "Edit", keys: ["F3", "Ctrl+G"], run: () => findStep(1) },
   { id: "edit.find_prev", label: "Find previous", group: "Edit", keys: ["Shift+F3", "Ctrl+Shift+G"], run: () => findStep(-1) },
   dialog("edit.settings", "Settings…", { kind: "settings" }, "Edit", { keys: ["Ctrl+,"], always: true }),
+  { id: "edit.lockdown", label: "Lockdown mode", group: "Edit", always: true, words: "offline air gap airgapped airplane internet network private security", checked: () => get().prefs.lockdown, run: () => setLockdown(!get().prefs.lockdown) },
 
   { id: "view.zoom_in", label: "Zoom in", group: "View", keys: ["Ctrl+=", "Ctrl++"], run: () => zoomStep(1) },
   { id: "view.zoom_out", label: "Zoom out", group: "View", keys: ["Ctrl+-"], run: () => zoomStep(-1) },
@@ -240,7 +241,7 @@ export const actions: Action[] = [
   dialog("doc.protect", "Password protection…", { kind: "protect" }, "Document", { words: "encrypt lock security permissions" }),
   dialog("doc.export_protected", "Export a protected copy…", { kind: "export", format: "pdf", protect: true }),
   { id: "doc.signature_field", label: "Add a signature field", group: "Document", run: () => pickTool("field-signature") },
-  dialog("doc.timestamp", "Add a timestamp…", { kind: "timestamp" }),
+  dialog("doc.timestamp", "Add a timestamp…", { kind: "timestamp" }, "Document", { enabled: () => !get().prefs.lockdown }),
   dialog("doc.sign", "Sign with a certificate…", { kind: "sign" }),
   dialog("doc.sanitize", "Remove hidden information…", { kind: "sanitize" }),
   dialog("doc.access", "Accessibility…", { kind: "access" }, "Document", { words: "tags screen reader alt text description structure language ua" }),
@@ -255,6 +256,10 @@ export const actions: Action[] = [
   dialog("help.palette", "Find a command…", { kind: "palette" }, "Help", { keys: ["Ctrl+K", "Ctrl+Shift+P"], always: true }),
   dialog("help.shortcuts", "Keyboard shortcuts", { kind: "shortcuts" }, "Help", { keys: ["F1"], always: true }),
   { id: "help.update", label: "Check for updates", group: "Help", always: true, run: () => checkForUpdate(true) },
+  {
+    id: "help.auto_update", label: "Get updates automatically", group: "Help", always: true, words: "turn off disable stop automatic updates notifications",
+    enabled: () => !get().prefs.lockdown, checked: () => get().prefs.update_check, run: () => setPrefs({ update_check: !get().prefs.update_check }),
+  },
   dialog("help.about", "About Feiye", { kind: "about" }, "Help", { always: true }),
 ]
 for (const id of [

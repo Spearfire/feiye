@@ -33,8 +33,9 @@ pub trait Shell: Send + Sync {
 }
 
 /// A document can contain any string as a link, and the system would happily start programs or
-/// connect to file servers for some of them. Only web and mail addresses pass.
+/// connect to file servers for some of them. Only web and mail addresses pass, and none in lockdown.
 pub fn check_url(url: &str) -> Result<&str> {
+    feiye_core::net::check()?;
     let refuse = || Error::Unsupported("Only web and e-mail links can be opened.".into());
     let url = url.trim();
     let strange = |c: char| c.is_control() || c.is_whitespace() || matches!(c, '"' | '\\' | '<' | '>' | '`' | '^' | '|');

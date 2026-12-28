@@ -4,7 +4,7 @@ import { openDialog } from "@/lib/actions"
 import { attempt, confirm } from "@/lib/docs"
 import type { PageTransform } from "@/lib/geometry"
 import { call } from "@/lib/host"
-import type { Tab } from "@/lib/store"
+import { get, type Tab } from "@/lib/store"
 import type { Link, LinkTarget, Rect } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { goTo, turnPage } from "./api"
@@ -39,6 +39,10 @@ export function describeTarget(t: LinkTarget) {
 }
 export async function followTarget(t: LinkTarget) {
   if ("page" in t) return goTo(t.page, t.y)
+  if ("url" in t && get().prefs.lockdown) {
+    const copy = () => void navigator.clipboard.writeText(t.url)
+    return void toast.warning("Lockdown is on, so links are not opened.", { description: t.url, action: { label: "Copy", onClick: copy } })
+  }
   if ("url" in t) {
     if (await confirm("Open this link?", t.url, "Open in browser")) await attempt(() => call("platform.open_url", { url: t.url }))
     return

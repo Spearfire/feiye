@@ -234,10 +234,13 @@
   }
 }
 
-/* Messages stand on whole pixels too; their own style centres them by halves and has lines of 19.5px. */
+/* Messages stand on whole pixels too; their own style centres them by halves, has lines of 19.5px and 2px between them. */
 body [data-sonner-toaster][data-x-position="center"] {
   left: round(down, calc(50% - var(--width) / 2), var(--dot));
   transform: none;
+}
+body [data-sonner-toast][data-styled="true"] [data-content] {
+  gap: 4px;
 }
 body [data-sonner-toast][data-styled="true"] :is([data-title], [data-description]) {
   line-height: 20px;

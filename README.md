@@ -4,7 +4,7 @@
 
 A fast PDF viewer and editor for Windows, written in Rust. It covers what most people use Adobe Acrobat for, without accounts, tracking or background services.
 
-Your documents never leave your computer. The app goes online only to get updates, which you can turn off, and to fetch a timestamp when you ask for one while signing.
+Your documents never leave your computer. The app goes online only to get updates, which you can turn off, and to fetch a timestamp when you ask for one while signing. **Lockdown mode** (Edit menu or Settings) switches off even that: no updates, no timestamps and no links opened in your browser until you turn it off.
 
 ## What it does
 

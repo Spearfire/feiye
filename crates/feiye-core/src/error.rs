@@ -29,6 +29,8 @@ pub enum Error {
     Changed(String),
     #[error("Cancelled")]
     Cancelled,
+    #[error("Lockdown is on, so Feiye stays off the internet. You can turn it off in Settings.")]
+    Lockdown,
 }
 
 impl Error {
@@ -47,6 +49,7 @@ impl Error {
             Error::Io(_) => "io",
             Error::Changed(_) => "changed",
             Error::Cancelled => "cancelled",
+            Error::Lockdown => "lockdown",
         }
     }
     pub fn pdf(e: impl std::fmt::Display) -> Self {

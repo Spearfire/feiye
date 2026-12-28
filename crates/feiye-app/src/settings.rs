@@ -29,8 +29,10 @@ const MAX_RECENT: usize = 50;
 
 impl Store {
     pub(crate) fn load(dir: &Path) -> Store {
+        let settings = read(&dir.join("settings.json"));
+        obey(&settings);
         Store {
-            settings: Mutex::new(read(&dir.join("settings.json"))),
+            settings: Mutex::new(settings),
             recent: Mutex::new(read(&dir.join("recent.json"))),
             dir: dir.to_path_buf(),
         }
@@ -44,6 +46,7 @@ impl Store {
         for (k, v) in patch {
             if v.is_null() { s.remove(&k) } else { s.insert(k, v) };
         }
+        obey(&s);
         self.write("settings.json", &*s)?;
         Ok(s.clone())
     }
@@ -67,6 +70,11 @@ impl Store {
     fn write<T: Serialize + ?Sized>(&self, name: &str, v: &T) -> Result<()> {
         write_atomic(&self.dir.join(name), &serde_json::to_vec_pretty(v).map_err(std::io::Error::from)?)
     }
+}
+
+/// The one setting the engine acts on itself.
+fn obey(s: &Settings) {
+    feiye_core::net::set_lockdown(s.get("lockdown") == Some(&Value::Bool(true)));
 }
 
 fn read<T: DeserializeOwned + Default>(p: &Path) -> T {

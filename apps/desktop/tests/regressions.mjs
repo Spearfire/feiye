@@ -438,6 +438,64 @@ try {
     assert.deepEqual(await paths(), both)
     assert.equal(await page.evaluate(() => feiye.call("settings.get").then((s) => s.reopen)), undefined)
   })
+  await test("updates can be turned off from their own notice", async () => {
+    await page.reload()
+    await page.waitForFunction(() => window.feiye)
+    const offer = (during = false) => page.evaluate((during) => {
+      const update = { version: "9.9.9", notes: "", install: async () => {}, download: async () => void (during && feiye.set((s) => ({ prefs: { ...s.prefs, update_check: false } }))) }
+      feiye.host.checkUpdate = async () => update
+      return feiye.checkForUpdate(false)
+    }, during)
+    const saved = () => page.evaluate(() => feiye.call("settings.get").then((s) => s.update_check))
+    const notice = page.getByText("Version 9.9.9 is ready")
+    await offer()
+    await notice.waitFor()
+    const quiet = page.getByLabel("Don't show again")
+    assert.equal(await quiet.isChecked(), false)
+    await quiet.click()
+    await settled()
+    await shot("update-quiet")
+    assert.equal(await saved(), false)
+    await page.getByRole("button", { name: "Later" }).click()
+    await notice.waitFor({ state: "detached" })
+    // The same switch in the Help menu.
+    await command("Get updates automatically")
+    assert.equal(await saved(), true)
+    // Turned off while one is still being fetched: nothing is announced.
+    await offer(true)
+    await settled()
+    assert.equal(await notice.count(), 0)
+  })
+  await test("lockdown keeps the app offline until it is turned off", async () => {
+    await page.reload()
+    await page.waitForFunction(() => window.feiye)
+    await open("report.pdf")
+    const sign = page.getByRole("button", { name: "Lockdown is on" })
+    assert.equal(await sign.count(), 0)
+    await Promise.all([page.getByText("Feiye makes no connections to the internet.").waitFor(), command("Lockdown mode")])
+    await sign.waitFor()
+    const stamp = () => page.evaluate(() => feiye.call("sign.timestamp", { doc: feiye.get().active, path: "x.pdf", url: "http://127.0.0.1:9/" }).then(() => "", (e) => e.code))
+    assert.equal(await stamp(), "lockdown")
+    await settled()
+    // The refusal is what was asked for.
+    t.problems.length = 0
+    // What needs the internet cannot be chosen.
+    await page.evaluate(() => feiye.dialog({ kind: "settings" }))
+    const settings = titled("Settings")
+    assert.ok(await settings.getByLabel("Get updates automatically").isDisabled())
+    const box = settings.getByLabel("Lockdown: never connect to the internet")
+    assert.ok(await box.isChecked())
+    // Turning it off is never a slip of the hand.
+    await box.click()
+    await titled("Turn off lockdown?").getByRole("button", { name: "Cancel" }).click()
+    assert.ok(await box.isChecked())
+    // It outlasts the app.
+    await page.reload()
+    await sign.click()
+    await titled("Turn off lockdown?").getByRole("button", { name: "Turn off" }).click()
+    await sign.waitFor({ state: "detached" })
+    assert.equal(await page.evaluate(() => feiye.call("settings.get").then((s) => s.lockdown)), false)
+  })
   await test("the new version opens what the old one had open", async () => {
     await page.reload()
     await page.waitForFunction(() => window.feiye)
