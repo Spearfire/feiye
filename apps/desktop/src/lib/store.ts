@@ -97,7 +97,6 @@ export interface Prefs {
   status_bar: boolean
   selection_bar: boolean
   history: boolean
-  history_side: "left" | "right"
   history_folded: boolean
   hidden_tools: RightPanel[]
   timestamp_server: string
@@ -137,7 +136,6 @@ export const defaultPrefs: Prefs = {
   status_bar: true,
   selection_bar: true,
   history: true,
-  history_side: "right",
   history_folded: false,
   hidden_tools: [],
   timestamp_server: "http://timestamp.digicert.com",

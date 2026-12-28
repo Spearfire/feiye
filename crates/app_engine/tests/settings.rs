@@ -35,7 +35,7 @@ impl Home {
         App::new(Paths { library, copies, folder: self.at(folder) }, Box::new(|_, _| {})).unwrap()
     }
     fn old(&self, folder: &str) {
-        self.write(&format!("{folder}/settings.json"), json!({ "theme": "dark", "history": false, "comments": "all", "lockdown": true, "signatures": ["s"] }).to_string());
+        self.write(&format!("{folder}/settings.json"), json!({ "theme": "dark", "history": false, "history_side": "left", "comments": "all", "lockdown": true, "signatures": ["s"] }).to_string());
         self.write(&format!("{folder}/recent.json"), json!([{ "path": "a.pdf", "name": "a.pdf", "page": 3, "opened": 5 }]).to_string());
         self.write(&format!("{folder}/identities.json"), json!([{ "id": "k" }]).to_string());
         self.write(&format!("{folder}/printer-settings.json"), json!({ "Laser": "00ff" }).to_string());
@@ -45,6 +45,7 @@ impl Home {
     fn arrived(&self, folder: &str) {
         let s = self.json(&format!("{folder}/settings.json"));
         assert_eq!((&s["appearance"]["theme"], &s["history"]["history"], &s["commenting"]["comments"]), (&json!("dark"), &json!(false), &json!("all")));
+        assert!(s.get("other").is_none(), "settings nobody uses any more are dropped");
         assert_eq!((&s["files"]["recent"][0]["page"], &s["signing"]["certificates"][0]["id"]), (&json!(3), &json!("k")));
         assert_eq!((&s["printing"]["printers"]["Laser"], &s["signing"]["signatures"][0]), (&json!("00ff"), &json!("s")));
         assert_eq!(std::fs::read(self.at(&format!("{folder}/data/recovery/1-2-3.pdf"))).unwrap(), b"unsaved");

@@ -81,7 +81,7 @@ function Features() {
       <Switch of="palette" label="Search Commands" />
       <Switch of="theme_button" label="Light and Dark Button" />
       <Switch of="status_bar" label="Status Bar" />
-      <Switch of="history" label="Floating History" />
+      <Switch of="history" label="History Under the Tools" />
       <Switch of="selection_bar" label="Toolbar Beside Selected Text" />
       <Switch of="highlight_fields" label="Highlight Form Fields" />
       <Separator />
