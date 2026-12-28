@@ -188,7 +188,7 @@ export function ColorPicker({ value, onChange, label, none }: { value: Color | n
         <SwatchGroup label={label} value={value} onChange={onChange} colors={SWATCHES} />
         <div className="flex items-center gap-2">
           {/* React calls every step of a drag a change; the browser's own event comes once, at the end. */}
-          <Input key={value} type="color" aria-label="Custom color" defaultValue={value ?? "#000000"} ref={(el) => void (el && (el.onchange = () => onChange(el.value)))} className="flex-1 p-1" />
+          <Input key={value} type="color" aria-label="Custom Color" defaultValue={value ?? "#000000"} ref={(el) => void (el && (el.onchange = () => onChange(el.value)))} className="flex-1 p-1" />
           {none && <Button variant="outline" onClick={() => onChange(null)}>None</Button>}
         </div>
       </PopoverContent>

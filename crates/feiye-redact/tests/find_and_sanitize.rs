@@ -88,6 +88,7 @@ fn reports_and_removes_hidden_information() {
     assert_eq!(before, w.bytes(), "looking changes nothing");
     let empty: Vec<_> = found.iter().filter(|f| f.count == 0).map(|f| f.id).collect();
     assert_eq!(empty, ["signatures"]);
+    assert!(sanitize::any(&mut w, engine()).unwrap());
     assert!(SECRETS.iter().all(|s| contains(&raw(&mut loaded()), s)));
 
     let all: Vec<String> = found.iter().map(|f| f.id.to_string()).collect();
@@ -102,6 +103,7 @@ fn reports_and_removes_hidden_information() {
     assert_eq!(pixel(&w, 225.0, 210.0), [255, 0, 0], "the field still looks filled in");
     let left: Vec<_> = sanitize::inspect(&mut w, engine()).unwrap().into_iter().filter(|f| f.count > 0).map(|f| (f.id, f.count)).collect();
     assert!(left.is_empty(), "{left:?}");
+    assert!(!sanitize::any(&mut w, engine()).unwrap());
 }
 
 #[test]

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { FieldDescription, FieldSet } from "@/components/ui/field"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { adopt, attempt, change, confirm, OPENABLE, openFiles, PDF, probe, refresh, runJob } from "@/lib/docs"
+import { adopt, attempt, change, confirm, OPENABLE, openFiles, PDF, probe, refresh, runJob, work } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import { PAPERS } from "@/lib/pages"
 import { get, type Tab } from "@/lib/store"
@@ -17,7 +17,7 @@ import { selectedPages } from "@/tools/page-selection"
 import { close, closeIf, Labelled, Modal, Radios, usePageRange } from "./modal"
 import { useProtection } from "./protection"
 
-export const openAction = (path: string) => ({ action: { label: "Show in folder", onClick: () => void attempt(() => call("platform.reveal", { path })) } })
+export const openAction = (path: string) => ({ action: { label: "Show in Folder", onClick: () => void attempt(() => call("platform.reveal", { path })) } })
 
 interface Info {
   title: string; author: string; subject: string; keywords: string; creator: string; producer: string; created: string | null; modified: string | null; version: string; file_size: number
@@ -35,7 +35,7 @@ export function PropertiesDialog({ tab }: { tab: Tab }) {
   )
   const s = tab.doc.security
   return (
-    <Modal title="Document properties" width={600} action="Save changes" disabled={!Object.keys(edit).length} onAction={async () => closeIf(await change("info.set", edit))}>
+    <Modal title="Document Properties" width={600} action="Save Changes" disabled={!Object.keys(edit).length} onAction={async () => closeIf(await change("info.set", edit))}>
       <Tabs defaultValue="about" className="h-105 gap-4">
         <TabsList className="grid w-full grid-cols-4"><TabsTrigger value="about">Description</TabsTrigger><TabsTrigger value="file">File</TabsTrigger><TabsTrigger value="fonts">Fonts</TabsTrigger><TabsTrigger value="security">Security</TabsTrigger></TabsList>
         {info && (
@@ -47,18 +47,18 @@ export function PropertiesDialog({ tab }: { tab: Tab }) {
               {Object.entries(info.custom ?? {}).map(([k, v]) => <Row key={k} label={k}><span className="min-w-0 break-words select-text text-xs/relaxed">{v}</span></Row>)}
             </TabsContent>
             <TabsContent value="file" className="flex min-h-0 flex-col"><ScrollArea className="-mx-4"><div className="grid content-start gap-3 px-4">
-              {fact("Location", tab.doc.path ?? "Not saved yet")}
+              {fact("Location", tab.doc.path ?? "Not Saved Yet")}
               {fact("Size", formatBytes(info.file_size))}
               {fact("Pages", tab.doc.page_count.toLocaleString())}
-              {fact("Page size", info.page_sizes.slice(0, 4).map((p) => `${len(p.width)} × ${len(p.height)} ${units}${info.page_sizes.length > 1 ? ` (${p.count})` : ""}`).join(", ") + (info.page_sizes.length > 4 ? ", and others" : ""))}
-              {fact("PDF version", info.version)}
+              {fact("Page Size", info.page_sizes.slice(0, 4).map((p) => `${len(p.width)} × ${len(p.height)} ${units}${info.page_sizes.length > 1 ? ` (${p.count})` : ""}`).join(", ") + (info.page_sizes.length > 4 ? ", and others" : ""))}
+              {fact("PDF Version", info.version)}
               {fact("Standard", info.conformance)}
               {fact("Created", formatDate(info.created))}
               {fact("Changed", formatDate(info.modified))}
-              {fact("Made with", info.creator)}
-              {fact("PDF producer", info.producer)}
-              {fact("Fast web view", info.linearized ? "Yes" : "No")}
-              {fact("Tagged for accessibility", info.tagged ? "Yes" : "No")}
+              {fact("Made With", info.creator)}
+              {fact("PDF Producer", info.producer)}
+              {fact("Fast Web View", info.linearized ? "Yes" : "No")}
+              {fact("Tagged for Accessibility", info.tagged ? "Yes" : "No")}
               {fact("Contains", [info.has_form && "form fields", info.signed && "signatures", info.has_javascript && "scripts (never run)"].filter(Boolean).join(", "))}
             </div></ScrollArea></TabsContent>
             <TabsContent value="fonts" className="flex min-h-0 flex-col"><ScrollArea className="-mx-4"><div className="px-4">
@@ -69,7 +69,7 @@ export function PropertiesDialog({ tab }: { tab: Tab }) {
             </div></ScrollArea></TabsContent>
             <TabsContent value="security" className="grid content-start gap-3">
               {fact("Protection", s ? "Password" : "None")}
-              {([["Printing", "print"], ["Changing", "modify"], ["Copying text", "copy"], ["Commenting", "annotate"], ["Filling in forms", "fill_forms"], ["Organizing pages", "assemble"]] as const).map(([l, k]) => fact(l, !s || s.owner || s[k] ? "Allowed" : "Not allowed"))}
+              {([["Printing", "print"], ["Changing", "modify"], ["Copying Text", "copy"], ["Commenting", "annotate"], ["Filling in Forms", "fill_forms"], ["Organizing Pages", "assemble"]] as const).map(([l, k]) => fact(l, !s || s.owner || s[k] ? "Allowed" : "Not Allowed"))}
             </TabsContent>
           </>
         )}
@@ -79,14 +79,14 @@ export function PropertiesDialog({ tab }: { tab: Tab }) {
 }
 
 export const GROUPS = [
-  ["PDF", [["pdf", "PDF"], ["pdfa2b", "PDF/A, for archiving"], ["pdf_image", "PDF with pages as images"]]],
-  ["Documents", [["docx", "Word"], ["rtf", "Rich text"], ["html", "Web page"], ["md", "Markdown"], ["txt", "Plain text"], ["csv", "Tables as CSV"]]],
+  ["PDF", [["pdf", "PDF"], ["pdfa2b", "PDF/A, for Archiving"], ["pdf_image", "PDF with Pages as Images"]]],
+  ["Documents", [["docx", "Word"], ["rtf", "Rich Text"], ["html", "Web Page"], ["md", "Markdown"], ["txt", "Plain Text"], ["csv", "Tables as CSV"]]],
   ["Images", [["png", "PNG"], ["jpg", "JPEG"], ["tiff", "TIFF"], ["webp", "WebP"], ["bmp", "BMP"], ["svg", "SVG"]]],
 ] as const
 const FORMATS = GROUPS.flatMap((g) => [...g[1]])
 export type Format = (typeof FORMATS)[number][0]
 export const IMAGE = ["png", "jpg", "tiff", "webp", "bmp"]
-const VERSIONS = [["keep", "Same as this document"], ["2.0", "PDF 2.0, newest"], ["1.7", "PDF 1.7, Acrobat 8 and later"], ["1.6", "PDF 1.6, Acrobat 7 and later"], ["1.5", "PDF 1.5, Acrobat 6 and later"], ["1.4", "PDF 1.4, Acrobat 5 and later"]] as const
+const VERSIONS = [["keep", "Same as This Document"], ["2.0", "PDF 2.0, Newest"], ["1.7", "PDF 1.7, Acrobat 8 and Later"], ["1.6", "PDF 1.6, Acrobat 7 and Later"], ["1.5", "PDF 1.5, Acrobat 6 and Later"], ["1.4", "PDF 1.4, Acrobat 5 and Later"]] as const
 
 export function ExportDialog({ tab, format: first, protect: locked }: { tab: Tab; format?: string; protect?: boolean }) {
   const [format, setFormat] = useState<Format>(FORMATS.find((f) => f[0] === first)?.[0] ?? "pdf")
@@ -109,10 +109,10 @@ export function ExportDialog({ tab, format: first, protect: locked }: { tab: Tab
   const geo = tab.geometry[range.pages?.[0] ?? tab.view.page]
   const marks = tab.annots?.filter((a) => a.kind === "redact").length ?? 0
   const go = async () => {
-    if (marks && !(await confirm("Export with redactions still marked?", `What is under ${plural(marks, "redaction mark")} can still be read in the exported file. Apply the redactions first to remove it.`, "Export anyway"))) return
+    if (marks && !(await confirm("Export with Redactions Still Marked?", `What is under ${plural(marks, "redaction mark")} can still be read in the exported file. Apply the redactions first to remove it.`, "Export Anyway"))) return
     let files: string[] | undefined
     if (image) {
-      const dir = await host.pickFolder("Save images to")
+      const dir = await host.pickFolder("Save Images To")
       if (!dir) return
       close()
       files = await runJob("Exporting", "export.images", { doc: tab.id, dir, name: "{name} {page}", format, pages: range.pages, dpi, color, quality, multipage, transparent, annotations })
@@ -134,10 +134,10 @@ export function ExportDialog({ tab, format: first, protect: locked }: { tab: Tab
       {range.ui && <Labelled label="Pages">{range.ui}</Labelled>}
       {pdf && (
         <>
-          <Check label="Reduce file size" checked={reduce} onChange={setReduce} />
-          <Check label="Make comments and form fields permanent" checked={flatten} onChange={setFlatten} />
-          <Check label="Remove hidden information" checked={sanitize} onChange={setSanitize} />
-          <Check label="Protect with a password" checked={protect} onChange={setProtect} />
+          <Check label="Reduce File Size" checked={reduce} onChange={setReduce} />
+          <Check label="Make Comments and Form Fields Permanent" checked={flatten} onChange={setFlatten} />
+          <Check label="Remove Hidden Information" checked={sanitize} onChange={setSanitize} />
+          <Check label="Protect with a Password" checked={protect} onChange={setProtect} />
           {protect && <FieldSet className="rounded-md border p-3">{protection.ui}</FieldSet>}
           {sanitize && <FieldDescription>Comments, bookmarks and the searchable text behind scans stay. Choose these one by one under Remove hidden information in the Document menu.</FieldDescription>}
         </>
@@ -151,14 +151,14 @@ export function ExportDialog({ tab, format: first, protect: locked }: { tab: Tab
       )}
       {image && (
         <>
-          <Row label="Color"><Choice label="Color" value={color} onChange={setColor} options={[["rgb", "Color"], ["gray", "Grayscale"], ["mono", "Black and white"]]} /></Row>
+          <Row label="Color"><Choice label="Color" value={color} onChange={setColor} options={[["rgb", "Color"], ["gray", "Grayscale"], ["mono", "Black and White"]]} /></Row>
           {format === "jpg" && <Row label="Quality"><NumberInput label="Quality" unit="%" min={1} max={100} value={quality} onChange={setQuality} /></Row>}
-          {format === "tiff" && <Check label="All pages in one file" checked={multipage} onChange={setMultipage} />}
-          {(format === "png" || format === "webp") && <Check label="Transparent background" checked={transparent} onChange={setTransparent} />}
-          <Check label="Include comments and fields" checked={annotations} onChange={setAnnotations} />
+          {format === "tiff" && <Check label="All Pages in One File" checked={multipage} onChange={setMultipage} />}
+          {(format === "png" || format === "webp") && <Check label="Transparent Background" checked={transparent} onChange={setTransparent} />}
+          <Check label="Include Comments and Fields" checked={annotations} onChange={setAnnotations} />
         </>
       )}
-      {["txt", "html"].includes(format) && <Check label="Keep the page layout" checked={layout} onChange={setLayout} />}
+      {["txt", "html"].includes(format) && <Check label="Keep the Page Layout" checked={layout} onChange={setLayout} />}
       {format === "pdfa2b" && <FieldDescription>Keeps the document readable for decades. All fonts must be embedded in it.</FieldDescription>}
     </Modal>
   )
@@ -172,9 +172,9 @@ export function OptimizeDialog({ tab }: { tab: Tab }) {
   useEffect(() => void attempt(async () => setAudit(await call("optimize.audit", { doc: tab.id }))), [tab.id])
   const total = audit.reduce((s, a) => s + a.bytes, 0)
   return (
-    <Modal title="Reduce file size" action="Reduce" onAction={async () => {
+    <Modal title="Reduce File Size" action="Reduce" onAction={async () => {
       close()
-      const r = await runJob<{ before: number; after: number }>("Reducing file size", "optimize.run", { doc: tab.id, preset, gray, flatten_forms: flat })
+      const r = await runJob<{ before: number; after: number }>("Reducing File Size", "optimize.run", { doc: tab.id, preset, gray, flatten_forms: flat })
       if (!r) return
       await refresh(tab.id)
       toast.success(r.after < r.before ? `${formatBytes(r.before)} reduced to ${formatBytes(r.after)}` : "This document is already as small as it gets.", { description: r.after < r.before ? "Save to keep the smaller version." : undefined })
@@ -191,8 +191,8 @@ export function OptimizeDialog({ tab }: { tab: Tab }) {
         </div>
       )}
       <Radios label="Strength" value={preset} onChange={setPreset} options={[["light", "Light: nothing visible changes"], ["balanced", "Balanced: images at 150 dpi, good on screen and paper"], ["strong", "Strong: images at 96 dpi, for email"]]} />
-      <Check label="Convert images to grayscale" checked={gray} onChange={setGray} />
-      <Check label="Flatten form fields" checked={flat} onChange={setFlat} />
+      <Check label="Convert Images to Grayscale" checked={gray} onChange={setGray} />
+      <Check label="Flatten Form Fields" checked={flat} onChange={setFlat} />
     </Modal>
   )
 }
@@ -211,7 +211,7 @@ export function MergeDialog() {
     setParts(next)
   }
   const add = async () => {
-    const more = await host.pickOpen({ title: "Add files", multiple: true, filters: OPENABLE })
+    const more = await host.pickOpen({ title: "Add Files", multiple: true, filters: OPENABLE })
     for (const path of more) {
       const found = await probe(path)
       if (found) setParts((l) => [...l, { path, password: found.password, name: fileName(path), count: found.page_count, text: "" }])
@@ -221,7 +221,7 @@ export function MergeDialog() {
   return (
     <Modal title="Merge PDFs and Files" width={560} action="Merge" disabled={parts.length < 2 || pages.includes(null)} onAction={async () => {
       const files = parts.map((p, i) => ({ doc: p.doc, path: p.path, password: p.password, pages: pages[i] ?? undefined }))
-      if (await adopt(attempt(() => call<DocState>("doc.merge", { files, bookmarks })))) close()
+      if (await adopt(attempt(() => work<DocState>("doc.merge", { files, bookmarks })))) close()
     }}>
       {!parts.length && <FieldDescription>Add at least two files. Pictures become pages.</FieldDescription>}
       <ItemGroup className="gap-2">
@@ -230,19 +230,19 @@ export function MergeDialog() {
             <ItemMedia variant="icon"><FileText /></ItemMedia>
             <ItemContent className="min-w-0"><ItemTitle className="block w-full truncate" title={p.path ?? p.name}>{p.name}</ItemTitle></ItemContent>
             <ItemActions className="gap-1">
-              <TextInput aria-label={`Pages of ${p.name}`} aria-invalid={pages[i] === null} className="w-28" placeholder={p.count > 1 ? `All ${p.count} pages` : "1 page"} disabled={p.count < 2} value={p.text} onChange={(e) => patch(i, { text: e.target.value })} />
-              <IconButton type="button" icon={ArrowUp} label="Move up" disabled={!i} onClick={() => move(i, -1)} />
-              <IconButton type="button" icon={ArrowDown} label="Move down" disabled={i === parts.length - 1} onClick={() => move(i, 1)} />
-              <IconButton type="button" icon={X} label="Leave out" onClick={() => setParts(parts.filter((_, j) => j !== i))} />
+              <TextInput aria-label={`Pages of ${p.name}`} aria-invalid={pages[i] === null} className="w-28" placeholder={p.count > 1 ? `All ${p.count} Pages` : "1 page"} disabled={p.count < 2} value={p.text} onChange={(e) => patch(i, { text: e.target.value })} />
+              <IconButton type="button" icon={ArrowUp} label="Move Up" disabled={!i} onClick={() => move(i, -1)} />
+              <IconButton type="button" icon={ArrowDown} label="Move Down" disabled={i === parts.length - 1} onClick={() => move(i, 1)} />
+              <IconButton type="button" icon={X} label="Leave Out" onClick={() => setParts(parts.filter((_, j) => j !== i))} />
             </ItemActions>
           </Item>
         ))}
       </ItemGroup>
       <div className="flex gap-2">
-        <Button type="button" variant="outline" className="flex-1" onClick={() => void add()}><Plus />Add files</Button>
-        {others.length > 0 && <Button type="button" variant="outline" className="flex-1" onClick={() => setParts([...parts, ...others.map(fromTab)])}><Plus />Add open documents</Button>}
+        <Button type="button" variant="outline" className="flex-1" onClick={() => void add()}><Plus />Add Files</Button>
+        {others.length > 0 && <Button type="button" variant="outline" className="flex-1" onClick={() => setParts([...parts, ...others.map(fromTab)])}><Plus />Add Open Documents</Button>}
       </div>
-      <Check label="Add a bookmark for each file" checked={bookmarks} onChange={setBookmarks} />
+      <Check label="Add a Bookmark for Each File" checked={bookmarks} onChange={setBookmarks} />
     </Modal>
   )
 }
@@ -269,9 +269,9 @@ export function OcrDialog({ tab }: { tab: Tab }) {
   const [skip, setSkip] = useState(true)
   const range = usePageRange(tab)
   return (
-    <Modal title="Recognize text" note="Makes scanned pages searchable. Everything happens on this computer." action="Recognize" disabled={!language || !range.ok} onAction={async () => {
+    <Modal title="Recognize Text" note="Makes scanned pages searchable. Everything happens on this computer." action="Recognize" disabled={!language || !range.ok} onAction={async () => {
       close()
-      const r = await runJob<{ pages: number }>("Recognizing text", "ocr.run", { doc: tab.id, pages: range.pages, language, skip_text_pages: skip })
+      const r = await runJob<{ pages: number }>("Recognizing Text", "ocr.run", { doc: tab.id, pages: range.pages, language, skip_text_pages: skip })
       if (!r) return
       await refresh(tab.id)
       toast.success(r.pages ? `Text recognized on ${plural(r.pages, "page")}` : "No scanned pages found.")
@@ -279,7 +279,7 @@ export function OcrDialog({ tab }: { tab: Tab }) {
       {ui}
       {!none && (
         <>
-          <Check label="Skip pages that already have text" checked={skip} onChange={setSkip} />
+          <Check label="Skip Pages That Already Have Text" checked={skip} onChange={setSkip} />
           {range.ui && <Labelled label="Pages">{range.ui}</Labelled>}
         </>
       )}
@@ -287,7 +287,7 @@ export function OcrDialog({ tab }: { tab: Tab }) {
   )
 }
 
-const SIZES = { same: ["Same as this page", 0, 0], ...PAPERS } as const
+const SIZES = { same: ["Same as This Page", 0, 0], ...PAPERS } as const
 export function InsertDialog({ tab }: { tab: Tab }) {
   const [what, setWhat] = useState<"file" | "blank">("file")
   const [where, setWhere] = useState<"after" | "before" | "start" | "end">("after")
@@ -302,7 +302,7 @@ export function InsertDialog({ tab }: { tab: Tab }) {
       return closeIf(await change("page.insert_blank", { at, width: w || g.width, height: h || g.height, count }))
     }
     let to = at
-    for (const path of await host.pickOpen({ title: "Insert pages from", multiple: true, filters: OPENABLE })) {
+    for (const path of await host.pickOpen({ title: "Insert Pages From", multiple: true, filters: OPENABLE })) {
       const found = await probe(path)
       if (found) to += (await change<number>("page.insert_file", { at: to, path, password: found.password })) ?? 0
     }
@@ -310,15 +310,15 @@ export function InsertDialog({ tab }: { tab: Tab }) {
     if (to > at) close()
   }
   return (
-    <Modal title="Insert pages" action={what === "file" ? "Choose files" : "Insert"} onAction={go}>
-      <Row label="Insert"><Choice label="Insert" value={what} onChange={setWhat} options={[["file", "PDF files or images"], ["blank", "Blank pages"]]} /></Row>
+    <Modal title="Insert Pages" action={what === "file" ? "Choose Files" : "Insert"} onAction={go}>
+      <Row label="Insert"><Choice label="Insert" value={what} onChange={setWhat} options={[["file", "PDF Files or Images"], ["blank", "Blank Pages"]]} /></Row>
       {what === "blank" && (
         <>
-          <Row label="Size"><Choice label="Page size" value={size} onChange={setSize} options={(Object.keys(SIZES) as (keyof typeof SIZES)[]).map((k) => [k, SIZES[k][0]] as const)} /></Row>
-          <Row label="How many"><NumberInput label="How many" min={1} max={500} value={count} onChange={(v) => setCount(Math.round(v))} /></Row>
+          <Row label="Size"><Choice label="Page Size" value={size} onChange={setSize} options={(Object.keys(SIZES) as (keyof typeof SIZES)[]).map((k) => [k, SIZES[k][0]] as const)} /></Row>
+          <Row label="How Many"><NumberInput label="How Many" min={1} max={500} value={count} onChange={(v) => setCount(Math.round(v))} /></Row>
         </>
       )}
-      <Row label="Where"><Choice label="Where" value={where} onChange={setWhere} options={[["after", "After page"], ["before", "Before page"], ["start", "At the start"], ["end", "At the end"]]} /></Row>
+      <Row label="Where"><Choice label="Where" value={where} onChange={setWhere} options={[["after", "After Page"], ["before", "Before Page"], ["start", "At the Start"], ["end", "At the End"]]} /></Row>
       {(where === "after" || where === "before") && <Row label="Page"><NumberInput label="Page" min={1} max={tab.doc.page_count} value={page} onChange={(v) => setPage(Math.round(v))} /></Row>}
     </Modal>
   )
@@ -335,12 +335,12 @@ export function ExtractDialog({ tab, split }: { tab: Tab; split?: boolean }) {
   const go = async () => {
     let files: string[] | undefined
     if (mode === "extract") {
-      const path = await host.pickSave({ title: "Save pages as", name: `${stem(tab.doc.name)} (pages).pdf`, filters: PDF })
+      const path = await host.pickSave({ title: "Save Pages As", name: `${stem(tab.doc.name)} (pages).pdf`, filters: PDF })
       if (!path) return
       const pages = range.pages ?? Array.from({ length: tab.doc.page_count }, (_, i) => i)
       files = await change<string[]>("page.extract", { pages, path, separate, delete_after: remove })
     } else {
-      const dir = await host.pickFolder("Save the parts to")
+      const dir = await host.pickFolder("Save the Parts To")
       if (!dir) return
       files = await change<string[]>("page.split", { dir, prefix: stem(tab.doc.name), mode: by === "every" ? { every: n } : by === "max_mb" ? { max_mb: mb } : { bookmarks: true } })
     }
@@ -349,18 +349,18 @@ export function ExtractDialog({ tab, split }: { tab: Tab; split?: boolean }) {
     toast.success(files.length === 1 ? `Saved ${fileName(files[0])}` : `Saved ${plural(files.length, "file")}`, files.length === 1 ? { action: { label: "Open", onClick: () => void openFiles(files) } } : openAction(files[0]))
   }
   return (
-    <Modal title={split ? "Split document" : "Extract pages"} action={split ? "Split" : "Extract"} disabled={mode === "extract" && !range.ok} onAction={go}>
+    <Modal title={split ? "Split Document" : "Extract Pages"} action={split ? "Split" : "Extract"} disabled={mode === "extract" && !range.ok} onAction={go}>
       {mode === "extract" ? (
         <>
           {range.ui && <Labelled label="Pages">{range.ui}</Labelled>}
-          <Check label="Save each page as its own file" checked={separate} onChange={setSeparate} />
-          <Check label="Then remove these pages from this document" checked={remove} disabled={range.count >= tab.doc.page_count} onChange={setRemove} />
+          <Check label="Save Each Page as Its Own File" checked={separate} onChange={setSeparate} />
+          <Check label="Then Remove These Pages from This Document" checked={remove} disabled={range.count >= tab.doc.page_count} onChange={setRemove} />
         </>
       ) : (
         <>
-          <Row label="Split"><Choice label="Split by" value={by} onChange={setBy} options={[["every", "Every few pages"], ["max_mb", "By file size"], ["bookmarks", "At top-level bookmarks"]]} /></Row>
-          {by === "every" && <Row label="Pages in each part"><NumberInput label="Pages in each part" min={1} max={tab.doc.page_count} value={n} onChange={(v) => setN(Math.round(v))} /></Row>}
-          {by === "max_mb" && <Row label="Largest part"><NumberInput label="Largest part" unit="MB" min={0.1} value={mb} onChange={setMb} /></Row>}
+          <Row label="Split"><Choice label="Split By" value={by} onChange={setBy} options={[["every", "Every Few Pages"], ["max_mb", "By File Size"], ["bookmarks", "At Top-Level Bookmarks"]]} /></Row>
+          {by === "every" && <Row label="Pages in Each Part"><NumberInput label="Pages in Each Part" min={1} max={tab.doc.page_count} value={n} onChange={(v) => setN(Math.round(v))} /></Row>}
+          {by === "max_mb" && <Row label="Largest Part"><NumberInput label="Largest Part" unit="MB" min={0.1} value={mb} onChange={setMb} /></Row>}
         </>
       )}
     </Modal>

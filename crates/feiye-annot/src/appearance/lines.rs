@@ -346,7 +346,8 @@ fn label(c: &mut Canvas, doc: &Document, d: &Dictionary, pen: &Pen, at: &Matrix,
     };
     let w = font.width(size, text);
     let y = if side > 0.0 { pen.width / 2.0 + size * 0.35 } else { -size * 0.36 };
-    c.save().opacity(pen.opacity, Blend::Normal).fill_color(color);
+    // The value has to be read, however faint the shape is.
+    c.save().opacity(1.0, Blend::Normal).fill_color(color);
     c.text_at(font, size, &Matrix::translate(-w / 2.0, y).then(at), text).restore();
     at.apply_rect(&Rect::new(-w / 2.0 - 1.0, y - size * 0.3, w / 2.0 + 1.0, y + size))
 }

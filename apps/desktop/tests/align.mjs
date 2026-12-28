@@ -183,7 +183,7 @@ const DIALOGS = [
 /** Questions the app asks by itself. */
 const ASKS = [
   { kind: "password", path: "report.pdf", wrong: true }, { kind: "unsaved", names: ["report.pdf", "form.pdf"] }, { kind: "unsaved", names: ["report.pdf"] },
-  { kind: "confirm", title: "Flatten the form?", body: "Fields become plain page content.", action: "Flatten" }, { kind: "recover", names: ["report.pdf"] }, { kind: "redactions", name: "report.pdf", count: 2 },
+  { kind: "confirm", title: "Flatten the Form?", body: "Fields become plain page content.", action: "Flatten" }, { kind: "recover", names: ["report.pdf"] }, { kind: "redactions", name: "report.pdf", count: 2 },
 ]
 const RIGHT = ["comment", "sign", "edit", "form", "redact", "measure", "protect", "export", "pages", "compare"]
 const LEFT = ["pages", "outline", "search", "comments", "attachments", "layers", "signatures"]
@@ -264,7 +264,7 @@ async function measureWindow({ page, scale, sizes, size, set, prefs, view }) {
     feiye.host.checkUpdate = async () => ({ version: "9.9.9", notes: "", download: async () => {}, install: async () => {} })
     return feiye.checkForUpdate(false)
   })
-  await page.getByLabel("Don't show again").waitFor()
+  await page.getByLabel("Don't Show Again").waitFor()
   await page.waitForTimeout(450)
   for (const s of sizes) { await size(s); await look(page, `update ${s} @${scale}`) }
   await page.getByRole("button", { name: "Later" }).click()
@@ -290,7 +290,7 @@ async function measureWindow({ page, scale, sizes, size, set, prefs, view }) {
   }
   // The measuring itself has to notice half a pixel.
   await page.addStyleTag({ content: "[data-rail=left] button:first-child { position: relative; top: 0.5px }" })
-  caught.push((await page.evaluate(measure)).some((f) => f.what === "left rail › Page thumbnails"))
+  caught.push((await page.evaluate(measure)).some((f) => f.what === "left rail › Page Thumbnails"))
 }
 async function measurePanels({ page, everySize, prefs, view }) {
   await view({ mode: "continuous", fit: "width" })
@@ -320,6 +320,10 @@ async function measureDialogs({ page, everySize, set }, half) {
     // The printer says what it can do.
     if (kind === "print") await page.getByRole("combobox", { name: "Paper" }).filter({ hasText: /\S/ }).waitFor()
     await everySize(`dialog ${kind}`)
+    if (kind === "settings") for (const part of ["Appearance", "Features", "Privacy and Updates"]) {
+      await page.getByRole("tab", { name: part }).click()
+      await everySize(`settings ${part}`)
+    }
     await set({ dialog: null })
     await page.getByRole("dialog").waitFor({ state: "detached" })
   }

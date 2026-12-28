@@ -63,7 +63,7 @@ export function Modal({ title, note, width = 440, children, action, onAction, di
       }} onCloseAutoFocus={() => {
         // Whatever opened it may be gone. The keyboard then belongs to the document.
         setTimeout(() => document.activeElement === document.body && viewer()?.focus())
-      }} className="flex max-h-[calc(100vh-2*var(--bar)-1rem)] flex-col sm:max-w-none" style={{ width: `round(down, min(${width}px, calc(100vw - 2rem)), calc(2 * var(--dot)))`, height: "calc-size(auto, round(up, size, var(--dot)))" }}
+      }} className={cn("flex max-h-[calc(100vh-2*var(--bar)-1rem)] flex-col sm:max-w-none", flush && !action && !extra && "pb-0")} style={{ width: `round(down, min(${width}px, calc(100vw - 2rem)), calc(2 * var(--dot)))`, height: "calc-size(auto, round(up, size, var(--dot)))" }}
         {...(!note && { "aria-describedby": undefined })}>
         <form className="contents" onSubmit={(e) => (e.preventDefault(), e.stopPropagation(), void run())}>
           <DialogHeader>
@@ -124,12 +124,12 @@ export function usePageRange(tab: Tab, start: "all" | "current" | "some" = "all"
   // With a single page there is nothing to choose.
   const ui = n === 1 ? null : (
     <Radios label="Pages" value={which} onChange={setWhich} options={[
-      ["all", `All ${plural(n, "page")}`],
-      ["current", `Current page (${tab.view.page + 1})`],
+      ["all", `All ${plural(n, "Page")}`],
+      ["current", `Current Page (${tab.view.page + 1})`],
       ["some", (
         <span className="flex items-center gap-2">
           <span className="w-words">Pages</span>
-          <TextInput aria-label="Page range" aria-invalid={which === "some" && !!text && !some} placeholder={n > 4 ? `1-3, ${n}` : `1-${n}`} className="h-6 w-40" value={text}
+          <TextInput aria-label="Page Range" aria-invalid={which === "some" && !!text && !some} placeholder={n > 4 ? `1-3, ${n}` : `1-${n}`} className="h-6 w-40" value={text}
             onFocus={() => setWhich("some")} onChange={(e) => setText(e.target.value)} />
         </span>
       )],

@@ -31,7 +31,7 @@ export function SearchPanel({ tab }: { tab: Tab }) {
       <div className="grid gap-2 border-b p-4">
         <InputGroup>
           <InputGroupAddon><Search /></InputGroupAddon>
-          <InputGroupInput id="find" ref={input} placeholder="Find in document" value={text} onChange={(e) => setText(e.target.value)}
+          <InputGroupInput id="find" ref={input} placeholder="Find in Document" value={text} onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 if (text !== s.text) void startSearch({ text })
@@ -42,20 +42,20 @@ export function SearchPanel({ tab }: { tab: Tab }) {
                 leaveSearch()
               }
             }} />
-          {text && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-xs" aria-label="Clear search" onClick={() => (setText(""), clearSearch())}><X /></InputGroupButton></InputGroupAddon>}
+          {text && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-xs" aria-label="Clear Search" onClick={() => (setText(""), clearSearch())}><X /></InputGroupButton></InputGroupAddon>}
         </InputGroup>
         <div className="grid grid-cols-[1fr_auto_1fr] items-center">
           <div className="flex gap-1">
-            <IconButton icon={CaseSensitive} label="Match case" pressed={s.match_case} onClick={() => toggle("match_case")} />
-            <IconButton icon={WholeWord} label="Whole words" pressed={s.whole_word} onClick={() => toggle("whole_word")} />
-            <IconButton icon={Regex} label="Regular expression" pressed={s.regex} onClick={() => toggle("regex")} />
+            <IconButton icon={CaseSensitive} label="Match Case" pressed={s.match_case} onClick={() => toggle("match_case")} />
+            <IconButton icon={WholeWord} label="Whole Words" pressed={s.whole_word} onClick={() => toggle("whole_word")} />
+            <IconButton icon={Regex} label="Regular Expression" pressed={s.regex} onClick={() => toggle("regex")} />
           </div>
           <span className="text-muted-foreground text-xs tabular-nums" data-testid="search-count">
             {s.hits.length ? `${s.current + 1} of ${s.hits.length.toLocaleString()}` : s.text && !s.running ? "No results" : ""}
           </span>
           <div className="flex justify-end gap-1">
-            <IconButton icon={ChevronUp} label="Previous result" keys="Shift+F3" disabled={!s.hits.length} onClick={() => stepHit(-1)} />
-            <IconButton icon={ChevronDown} label="Next result" keys="F3" disabled={!s.hits.length} onClick={() => stepHit(1)} />
+            <IconButton icon={ChevronUp} label="Previous Result" keys="Shift+F3" disabled={!s.hits.length} onClick={() => stepHit(-1)} />
+            <IconButton icon={ChevronDown} label="Next Result" keys="F3" disabled={!s.hits.length} onClick={() => stepHit(1)} />
           </div>
         </div>
         {s.running && tab.doc.page_count > 25 && <Progress value={(s.done / tab.doc.page_count) * 100} />}

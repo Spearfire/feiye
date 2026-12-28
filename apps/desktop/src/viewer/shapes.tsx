@@ -2,7 +2,7 @@
 import type { PageTransform } from "@/lib/geometry"
 import type { Annot, Point } from "@/lib/types"
 
-export const pts = (t: PageTransform, p: Point[]) => p.map((q) => t.toScreen(q).map((v) => v.toFixed(1)).join(",")).join(" ")
+const pts = (t: PageTransform, p: Point[]) => p.map((q) => t.toScreen(q).map((v) => v.toFixed(1)).join(",")).join(" ")
 
 export function hitShape(a: Annot, t: PageTransform, props: React.SVGProps<any>) {
   const line = { fill: "none", stroke: "transparent", strokeWidth: Math.max(12, a.width * t.scale + 6), pointerEvents: "stroke" as const }

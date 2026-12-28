@@ -52,7 +52,7 @@ pub fn effect(w: &mut WorkingDoc, engine: &Arc<Engine>, page: usize, rect: Rect,
         Effect::Blackout => "Black out area",
         Effect::Whiteout => "White out area",
     };
-    destroy(w, engine, label, &Regions::from([(page, vec![rect])]), effect != Effect::Blackout, |tx, gone| {
+    destroy(w, engine, label, &Regions::from([(page, vec![rect])]), effect != Effect::Blackout, false, |tx, gone| {
         let mut c = Canvas::new();
         if !pictured {
             c.fill_color(if effect == Effect::Blackout { Color::BLACK } else { Color::WHITE }).rect(&rect).paint(Paint::Fill);

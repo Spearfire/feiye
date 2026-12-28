@@ -2,7 +2,7 @@
   "name": "feiye",
   "license": "GPL-3.0-only",
   "private": true,
-  "version": "0.5.8",
+  "version": "0.6.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

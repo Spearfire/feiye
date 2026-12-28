@@ -230,7 +230,12 @@ fn signature(signer: &dyn Signer, o: &Options, before: &[u8], after: &[u8]) -> R
     let kind = KeyKind::of(signer.certificate())
         .ok_or_else(|| Error::Unsupported("Feiye can sign with RSA, P-256 and P-384 keys only.".into()))?;
     let digest = kind.hash().digest(&[before, after]);
-    let fetch = |signature: &[u8]| timestamp::request(o.timestamp_url.as_deref().unwrap_or_default(), signature);
+    let fetch = |signature: &[u8]| {
+        timestamp::request(o.timestamp_url.as_deref().unwrap_or_default(), signature).map_err(|e| match e {
+            Error::Signature(m) => Error::Signature(format!("{m} To sign without a timestamp, leave the server empty.")),
+            e => e,
+        })
+    };
     let stamp: Option<cms::Stamp> = o.timestamp_url.as_ref().map(|_| &fetch as cms::Stamp);
     cms::sign(signer, &digest, stamp)
 }

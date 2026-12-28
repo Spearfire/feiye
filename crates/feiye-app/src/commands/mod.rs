@@ -10,6 +10,7 @@ mod annot;
 mod batch;
 mod form;
 mod edit;
+mod lift;
 mod security;
 mod convert;
 mod print;
@@ -23,6 +24,7 @@ pub(crate) fn register(r: &mut Registry) {
     batch::register(r);
     form::register(r);
     edit::register(r);
+    lift::register(r);
     security::register(r);
     convert::register(r);
     recovery::register(r);

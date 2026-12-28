@@ -51,35 +51,35 @@ export function useProtection() {
   )
   const ui = (
     <>
-      {secret("Password to open", open, setOpen, (
+      {secret("Password to Open", open, setOpen, (
         <InputGroupAddon align="inline-end">
-          <InputGroupButton size="icon-xs" aria-label="Suggest a strong password" title="Suggest a strong password" onClick={() => (setOpen(strongPassword()), setShown(true))}><WandSparkles /></InputGroupButton>
-          <InputGroupButton size="icon-xs" aria-label={shown ? "Hide passwords" : "Show passwords"} title={shown ? "Hide passwords" : "Show passwords"} onClick={() => setShown(!shown)}>{shown ? <EyeOff /> : <Eye />}</InputGroupButton>
+          <InputGroupButton size="icon-xs" aria-label="Suggest a Strong Password" title="Suggest a Strong Password" onClick={() => (setOpen(strongPassword()), setShown(true))}><WandSparkles /></InputGroupButton>
+          <InputGroupButton size="icon-xs" aria-label={shown ? "Hide Passwords" : "Show Passwords"} title={shown ? "Hide Passwords" : "Show Passwords"} onClick={() => setShown(!shown)}>{shown ? <EyeOff /> : <Eye />}</InputGroupButton>
         </InputGroupAddon>
       ))}
-      {open && !shown && secret("Repeat it", again, setAgain, undefined, mismatch)}
+      {open && !shown && secret("Repeat It", again, setAgain, undefined, mismatch)}
       {mismatch ? <FieldError>The passwords are different.</FieldError>
         : open && <FieldDescription>{open.length >= 12 ? "There is no way to recover a forgotten password." : "Longer is safer: use at least 12 characters. There is no way to recover it."}</FieldDescription>}
       {had && !open && (
         <>
           <FieldDescription>This document has a password to open. Type it again to keep it, or a new one to change it.</FieldDescription>
-          <Check label="Let anyone open it from now on" checked={drop} onChange={setDrop} />
+          <Check label="Let Anyone Open It from Now On" checked={drop} onChange={setDrop} />
         </>
       )}
-      <Check label="Limit what others can do" checked={limit} onChange={setLimit} />
+      <Check label="Limit What Others Can Do" checked={limit} onChange={setLimit} />
       {limit && (
         <>
-          {secret("Permissions password", owner, setOwner, undefined, same)}
+          {secret("Permissions Password", owner, setOwner, undefined, same)}
           {same && <FieldError>Use a different password for permissions than for opening.</FieldError>}
-          <Row label="Printing"><Choice label="Printing" value={perms.print} onChange={(print) => setPerms({ ...perms, print })} options={[["high", "Allowed"], ["low", "Low resolution only"], ["none", "Not allowed"]]} /></Row>
-          <Row label="Changes"><Choice label="Changes" value={perms.change} onChange={(change) => setPerms({ ...perms, change })} options={[["any", "Anything except extracting"], ["comment", "Comments and form filling"], ["fill", "Form filling and signing"], ["assemble", "Page organizing"], ["none", "None"]]} /></Row>
-          <Check label="Allow copying text and images" checked={perms.copy} onChange={(copy) => setPerms({ ...perms, copy })} />
-          <Check label="Allow screen readers" checked={perms.accessibility} onChange={(accessibility) => setPerms({ ...perms, accessibility })} />
+          <Row label="Printing"><Choice label="Printing" value={perms.print} onChange={(print) => setPerms({ ...perms, print })} options={[["high", "Allowed"], ["low", "Low Resolution Only"], ["none", "Not Allowed"]]} /></Row>
+          <Row label="Changes"><Choice label="Changes" value={perms.change} onChange={(change) => setPerms({ ...perms, change })} options={[["any", "Anything Except Extracting"], ["comment", "Comments and Form Filling"], ["fill", "Form Filling and Signing"], ["assemble", "Page Organizing"], ["none", "None"]]} /></Row>
+          <Check label="Allow Copying Text and Images" checked={perms.copy} onChange={(copy) => setPerms({ ...perms, copy })} />
+          <Check label="Allow Screen Readers" checked={perms.accessibility} onChange={(accessibility) => setPerms({ ...perms, accessibility })} />
           <FieldDescription>Limits rely on the other app respecting them. Only a password to open truly locks the content.</FieldDescription>
         </>
       )}
-      <Row label="Encryption"><Choice label="Encryption" value={algorithm} onChange={setAlgorithm} options={[["aes256", "AES-256, recommended"], ["aes128", "AES-128, for older apps"]]} /></Row>
-      <Check label="Hide title and keywords too" checked={hideMetadata} onChange={setHideMetadata} />
+      <Row label="Encryption"><Choice label="Encryption" value={algorithm} onChange={setAlgorithm} options={[["aes256", "AES-256, Recommended"], ["aes128", "AES-128, for Older Apps"]]} /></Row>
+      <Check label="Hide Title and Keywords Too" checked={hideMetadata} onChange={setHideMetadata} />
     </>
   )
   return {

@@ -12,7 +12,7 @@ pub struct Category {
 }
 
 const OTHER: &str = "Other";
-const OVERHEAD: &str = "File structure and earlier versions";
+const OVERHEAD: &str = "File Structure and Earlier Versions";
 
 /// Bytes per category, largest first. The sum is the size of the file.
 pub fn audit(doc: &Document, file_size: u64) -> Vec<Category> {
@@ -26,10 +26,10 @@ pub fn audit(doc: &Document, file_size: u64) -> Vec<Category> {
             ("Font" | "FontDescriptor" | "CMap", _) => "Fonts",
             ("Metadata", _) => "Metadata",
             ("EmbeddedFile" | "Filespec", _) => "Attachments",
-            ("StructElem" | "StructTreeRoot", _) => "Accessibility tags",
-            ("Page" | "Pages", _) | (_, "Form") => "Page content",
-            (_, "Widget") => "Form fields",
-            _ if d.has(b"Rect") && d.has(b"Subtype") => "Comments and links",
+            ("StructElem" | "StructTreeRoot", _) => "Accessibility Tags",
+            ("Page" | "Pages", _) | (_, "Form") => "Page Content",
+            (_, "Widget") => "Form Fields",
+            _ if d.has(b"Rect") && d.has(b"Subtype") => "Comments and Links",
             _ => continue,
         };
         owner.insert(*id, c);
@@ -68,22 +68,22 @@ pub fn audit(doc: &Document, file_size: u64) -> Vec<Category> {
             ("Encoding", "Fonts"),
             ("CIDToGIDMap", "Fonts"),
             ("CIDSet", "Fonts"),
-            ("Thumb", "Page thumbnails"),
-            ("Contents", "Page content"),
-            ("AP", "Comments and links"),
-            ("ColorSpace", "Colour profiles"),
-            ("Shading", "Page content"),
-            ("Pattern", "Page content"),
-            ("ExtGState", "Page content"),
+            ("Thumb", "Page Thumbnails"),
+            ("Contents", "Page Content"),
+            ("AP", "Comments and Links"),
+            ("ColorSpace", "Color Profiles"),
+            ("Shading", "Page Content"),
+            ("Pattern", "Page Content"),
+            ("ExtGState", "Page Content"),
         ] {
             point(d, key, c);
         }
     }
     if let Ok(root) = doc.catalog() {
         point(root, "Outlines", "Bookmarks");
-        point(root, "OutputIntents", "Colour profiles");
-        point(root, "StructTreeRoot", "Accessibility tags");
-        point(root, "AcroForm", "Form fields");
+        point(root, "OutputIntents", "Color Profiles");
+        point(root, "StructTreeRoot", "Accessibility Tags");
+        point(root, "AcroForm", "Form Fields");
         point(root, "Names", "Links and names");
         point(root, "Dests", "Links and names");
     }

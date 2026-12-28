@@ -358,6 +358,20 @@ fn effects_replace_the_content() {
 }
 
 #[test]
+fn covering_one_spot_leaves_the_marks_on_the_page() {
+    for e in [Effect::Blackout, Effect::Whiteout, Effect::Blur] {
+        let mut w = open("secret.pdf");
+        let name = where_is(&w, 0, "SECRETNAME");
+        mark(&mut w, 0, &[name], Dictionary::new());
+        // Somewhere else, then over a part of the mark: the rest still waits.
+        effect(&mut w, engine(), 0, Rect::new(300.0, 100.0, 340.0, 120.0), e, 30).unwrap();
+        effect(&mut w, engine(), 0, Rect::new(name.x0, name.y0, name.x0 + 8.0, name.y1), e, 30).unwrap();
+        apply(&mut w, engine(), Color::BLACK).unwrap();
+        assert!(!contains(&raw(&mut w), "SECRETNAME"));
+    }
+}
+
+#[test]
 fn nothing_marked_is_an_error_and_changes_nothing() {
     let mut w = open("report.pdf");
     let before = w.bytes();

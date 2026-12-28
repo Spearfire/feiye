@@ -77,7 +77,7 @@ fn pdf_copies_open_and_archives_are_honest() {
     assert!(!dir.join("no.pdf").exists());
 
     photo(&dir.join("p.png"), 60, 40);
-    let scan = create::from_images(&[dir.join("p.png")], &layout(PageSize::A4)).unwrap();
+    let scan = create::from_images(&[dir.join("p.png")], &layout(PageSize::A4), &|_, _| Ok(())).unwrap();
     let files = export(&scan, &dir.join("a.pdf"), Format::Pdfa2b).unwrap();
     let text = std::fs::read(&files[0]).unwrap();
     assert!(text.windows(11).any(|w| w == b"pdfaid:part"));
@@ -88,7 +88,7 @@ fn archives_are_complete_all_the_way_down() {
     use lopdf::{dictionary, Object, Stream};
     let dir = Dir::new("nested");
     photo(&dir.join("p.png"), 60, 40);
-    let scan = create::from_images(&[dir.join("p.png")], &layout(PageSize::A4)).unwrap();
+    let scan = create::from_images(&[dir.join("p.png")], &layout(PageSize::A4), &|_, _| Ok(())).unwrap();
     let mut d = Document::load_mem(&scan).unwrap();
     let page = st::pages(&d)[0];
     let form = |more: lopdf::Dictionary| {
@@ -125,7 +125,7 @@ fn archives_are_complete_all_the_way_down() {
 fn pictures_shrink_and_text_does_not_change() {
     let dir = Dir::new("shrink");
     photo(&dir.join("p.png"), 1800, 1200);
-    let pdf = create::from_images(&[dir.join("p.png")], &layout(PageSize::A4)).unwrap();
+    let pdf = create::from_images(&[dir.join("p.png")], &layout(PageSize::A4), &|_, _| Ok(())).unwrap();
     let doc = Document::load_mem(&pdf).unwrap();
     let audit = optimize::audit(&doc, pdf.len() as u64);
     assert_eq!(audit.iter().map(|c| c.bytes).sum::<u64>(), pdf.len() as u64);
@@ -174,7 +174,7 @@ fn one_bit_scans_are_never_resampled() {
         annotations: true,
     };
     let files = export_images(&view(&fixture("report.pdf")), &dir, &[0], &o, &quiet).unwrap();
-    let pdf = create::from_images(&files, &layout(PageSize::A4)).unwrap();
+    let pdf = create::from_images(&files, &layout(PageSize::A4), &|_, _| Ok(())).unwrap();
     let doc = Document::load_mem(&pdf).unwrap();
     let small = optimize::run(&engine(), doc, &optimize::Settings::from(optimize::Preset::Strong), &quiet).unwrap();
     let small = Document::load_mem(&small).unwrap();

@@ -49,15 +49,15 @@ const ActionItem = ({ id }: { id: string }) => (
 export function PageItems({ page, count }: { page: number; count: number }) {
   return (
     <>
-      <Item run={() => rotatePages(90, [page])}>Rotate page right</Item>
-      <Item run={() => rotatePages(-90, [page])}>Rotate page left</Item>
-      <Item run={() => (goTo(page), openDialog({ kind: "insert" }))}>Insert pages…</Item>
-      <Item run={() => duplicatePages([page])}>Duplicate page</Item>
-      <Item run={() => (goTo(page), openDialog({ kind: "extract" }))}>Extract pages…</Item>
-      <Item run={() => (goTo(page), openDialog({ kind: "crop" }))}>Crop pages…</Item>
-      <Item run={() => addBookmark(page)}>Add a bookmark</Item>
+      <Item run={() => rotatePages(90, [page])}>Rotate Page Right</Item>
+      <Item run={() => rotatePages(-90, [page])}>Rotate Page Left</Item>
+      <Item run={() => (goTo(page), openDialog({ kind: "insert" }))}>Insert Pages…</Item>
+      <Item run={() => duplicatePages([page])}>Duplicate Page</Item>
+      <Item run={() => (goTo(page), openDialog({ kind: "extract" }))}>Extract Pages…</Item>
+      <Item run={() => (goTo(page), openDialog({ kind: "crop" }))}>Crop Pages…</Item>
+      <Item run={() => addBookmark(page)}>Add a Bookmark</Item>
       <ContextMenuSeparator />
-      <Item danger disabled={count < 2} run={() => deletePages([page])}>Delete page</Item>
+      <Item danger disabled={count < 2} run={() => deletePages([page])}>Delete Page</Item>
     </>
   )
 }
@@ -93,16 +93,16 @@ export function PageMenu({ tab, children }: { tab: Tab; children: React.ReactNod
       return (
         <>
           <ActionItem id="edit.copy" />
-          <Item run={findSelected}>Find in document</Item>
+          <Item run={findSelected}>Find in Document</Item>
           <ContextMenuSeparator />
           <Item run={() => markSelection("highlight")}>Highlight</Item>
           <Item run={() => markSelection("underline")}>Underline</Item>
-          <Item run={() => markSelection("strikeout")}>Strike through</Item>
-          <Item run={() => markSelection("replace")}>Suggest other words</Item>
-          <Item run={linkSelection}>Add a link…</Item>
-          <Item run={() => addBookmark()}>Add a bookmark</Item>
+          <Item run={() => markSelection("strikeout")}>Strike Through</Item>
+          <Item run={() => markSelection("replace")}>Suggest Other Words</Item>
+          <Item run={linkSelection}>Add a Link…</Item>
+          <Item run={() => addBookmark()}>Add a Bookmark</Item>
           <ContextMenuSeparator />
-          <Item run={() => markSelection("redact")}>Mark for redaction</Item>
+          <Item run={() => markSelection("redact")}>Mark for Redaction</Item>
         </>
       )
     if (under.kind === "annot") {
@@ -110,8 +110,8 @@ export function PageMenu({ tab, children }: { tab: Tab; children: React.ReactNod
       const locked = !!a?.locked || !a?.editable
       return (
         <>
-          {a && ["textbox", "typewriter", "callout"].includes(a.kind) && <Item disabled={locked} run={() => set({ editing: { page: a.page, annot: a.id } })}>Edit text</Item>}
-          <Item run={() => setPrefs({ left: "comments" })}>Show in comments</Item>
+          {a && ["textbox", "typewriter", "callout"].includes(a.kind) && <Item disabled={locked} run={() => set({ editing: { page: a.page, annot: a.id } })}>Edit Text</Item>}
+          <Item run={() => setPrefs({ left: "comments" })}>Show in Comments</Item>
           <ContextMenuSeparator />
           <Item keys="Ctrl+C" run={copyItems}>Copy</Item>
           <Item run={duplicateItems}>Duplicate</Item>
@@ -124,7 +124,7 @@ export function PageMenu({ tab, children }: { tab: Tab; children: React.ReactNod
     if (under.kind === "field")
       return (
         <>
-          <Item run={() => openDialog({ kind: "field", id: under.id })}>Field properties…</Item>
+          <Item run={() => openDialog({ kind: "field", id: under.id })}>Field Properties…</Item>
           <ContextMenuSeparator />
           <Item danger keys="Delete" run={deleteSelected}>Delete</Item>
         </>
@@ -133,8 +133,8 @@ export function PageMenu({ tab, children }: { tab: Tab; children: React.ReactNod
       const { object: o, page } = under
       return (
         <>
-          {o.kind === "text" && <Item disabled={!o.editable} run={() => set({ editing: { page, content: JSON.stringify(o) } })}>Edit text</Item>}
-          {o.kind === "image" && <Item disabled={!o.editable} run={() => replacePicture(page, o.id)}>Replace picture…</Item>}
+          {o.kind === "text" && <Item disabled={!o.editable} run={() => set({ editing: { page, content: JSON.stringify(o) } })}>Edit Text</Item>}
+          {o.kind === "image" && <Item disabled={!o.editable} run={() => replacePicture(page, o.id)}>Replace Picture…</Item>}
           <ContextMenuSeparator />
           <Item danger keys="Delete" disabled={!o.editable} run={deleteSelected}>Delete</Item>
         </>
@@ -145,13 +145,13 @@ export function PageMenu({ tab, children }: { tab: Tab; children: React.ReactNod
       const found = link.id.startsWith("web-")
       return (
         <>
-          <Item run={() => followTarget(link.target)}>Open link</Item>
-          {"url" in link.target && <Item run={() => navigator.clipboard.writeText(describeTarget(link.target)).then(() => void toast.success("Link copied"))}>Copy link</Item>}
+          <Item run={() => followTarget(link.target)}>Open Link</Item>
+          {"url" in link.target && <Item run={() => navigator.clipboard.writeText(describeTarget(link.target)).then(() => void toast.success("Link copied"))}>Copy Link</Item>}
           {!found && (
             <>
               <ContextMenuSeparator />
-              <Item run={() => openDialog({ kind: "link", page, rect: link.rect, id: link.id })}>Edit link…</Item>
-              <Item danger run={() => change("link.delete", { ids: [link.id] })}>Remove link</Item>
+              <Item run={() => openDialog({ kind: "link", page, rect: link.rect, id: link.id })}>Edit Link…</Item>
+              <Item danger run={() => change("link.delete", { ids: [link.id] })}>Remove Link</Item>
             </>
           )}
         </>
@@ -161,8 +161,8 @@ export function PageMenu({ tab, children }: { tab: Tab; children: React.ReactNod
     return (
       <>
         <Item keys="Ctrl+V" disabled={clip?.doc !== tab.id} run={() => pasteItems(page, at)}>Paste</Item>
-        <Item run={() => addAnnots([{ page, kind: "note", rect: normRect(at, [at[0] + 20, at[1] - 20]), color: styleFor(get().prefs, "note").color, icon: "Comment", contents: "" }], true).then(() => setPrefs({ left: "comments" }))}>Add a note here</Item>
-        <Item run={() => set({ tool: "typewriter", editing: { page, at } })}>Type here</Item>
+        <Item run={() => addAnnots([{ page, kind: "note", rect: normRect(at, [at[0] + 20, at[1] - 20]), color: styleFor(get().prefs, "note").color, icon: "Comment", contents: "" }], true).then(() => setPrefs({ left: "comments" }))}>Add a Note Here</Item>
+        <Item run={() => set({ tool: "typewriter", editing: { page, at } })}>Type Here</Item>
         <ContextMenuSeparator />
         <ViewItems />
         <ContextMenuSeparator />
@@ -180,7 +180,7 @@ export function PageMenu({ tab, children }: { tab: Tab; children: React.ReactNod
 const ViewItems = () => ["view.zoom_in", "view.zoom_out", "view.fit_page", "view.fit_width"].map((id) => <ActionItem key={id} id={id} />)
 
 export async function replacePicture(page: number, id: string) {
-  const [path] = await host.pickOpen({ title: "Choose a picture", filters: IMAGES })
+  const [path] = await host.pickOpen({ title: "Choose a Picture", filters: IMAGES })
   if (path) await change("content.replace_image", { page, id, path })
 }
 async function linkSelection() {

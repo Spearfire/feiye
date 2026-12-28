@@ -94,12 +94,12 @@ export function OrganizeView({ tab }: { tab: Tab }) {
         <div className="centre-line h-[calc(var(--bar)-var(--hair))] px-2 [--mid:188px] @max-[440px]:h-auto @max-[440px]:grid-cols-[1fr_auto]! @max-[440px]:py-1 @max-[440px]:gap-y-1" data-center-of="">
         <span className="text-muted-foreground min-w-0 truncate px-2 text-xs/relaxed">{none ? plural(n, "page") : `${picked.length.toLocaleString()} of ${n.toLocaleString()} selected`}</span>
         <div className="flex justify-center gap-1 @max-[440px]:order-last @max-[440px]:col-span-2 @max-[440px]:ml-[round(down,calc((100%-var(--mid))/2),var(--dot))] @max-[440px]:justify-self-start" data-center>
-          <IconButton icon={RotateCcw} label="Rotate left" disabled={none} onClick={() => void rotatePages(-90, picked)} />
-          <IconButton icon={RotateCw} label="Rotate right" disabled={none} onClick={() => void rotatePages(90, picked)} />
+          <IconButton icon={RotateCcw} label="Rotate Left" disabled={none} onClick={() => void rotatePages(-90, picked)} />
+          <IconButton icon={RotateCw} label="Rotate Right" disabled={none} onClick={() => void rotatePages(90, picked)} />
           <IconButton icon={CopyPlus} label="Duplicate" disabled={none} onClick={() => void duplicatePages(picked)} />
-          <IconButton icon={FileInput} label="Insert pages" onClick={() => openDialog({ kind: "insert" })} />
-          <IconButton icon={FileOutput} label="Extract pages" onClick={() => openDialog({ kind: "extract" })} />
-          <IconButton icon={Trash2} label="Delete pages" disabled={none} onClick={() => void deletePages(picked)} />
+          <IconButton icon={FileInput} label="Insert Pages" onClick={() => openDialog({ kind: "insert" })} />
+          <IconButton icon={FileOutput} label="Extract Pages" onClick={() => openDialog({ kind: "extract" })} />
+          <IconButton icon={Trash2} label="Delete Pages" disabled={none} onClick={() => void deletePages(picked)} />
         </div>
         <div className="flex justify-end gap-1">
           <IconButton icon={Minus} label="Smaller" disabled={!size} onClick={() => setSize(size - 1)} />
@@ -135,7 +135,7 @@ export function OrganizeView({ tab }: { tab: Tab }) {
                 className={cn("absolute flex flex-col items-center justify-center gap-2 rounded-lg", on ? "bg-primary/15" : "hover:bg-foreground/5")}
                 style={{ left: left + (p % cols) * cell.w + 4, top: 16 + Math.floor(p / cols) * cell.h + 4, width: cell.w - 8, height: cell.h - 8 }}>
                 <span className="flex items-center" style={{ height: box }}>
-                  <span className={cn("rounded-[2px]", on && "ring-primary ring-2")}><Thumb doc={tab.id} revision={tab.doc.revision} page={p} geo={tab.geometry[p]} box={box} /></span>
+                  <span className={cn("rounded-[2px]", on && "ring-primary ring-2")}><Thumb doc={tab.id} revision={tab.doc.revision} page={p} geo={tab.geometry[p]} box={box} turns={tab.view.turns} /></span>
                 </span>
                 <span className={cn("text-muted-foreground text-xs tabular-nums", on && "text-primary font-semibold")}>{pageLabel(tab, p)}</span>
               </div>

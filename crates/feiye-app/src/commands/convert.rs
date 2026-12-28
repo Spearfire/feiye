@@ -108,6 +108,7 @@ struct FromImages {
     margin: f64,
     #[serde(default)]
     fit: create::Fit,
+    job: Option<String>,
 }
 #[derive(Deserialize)]
 struct Compare {
@@ -132,14 +133,14 @@ pub fn register(r: &mut Registry) {
     r.json("optimize.run", run_optimizer);
     r.json("create.from_images", |app, a: FromImages| {
         let o = create::ImagePages { page: a.page, orientation: a.orientation, margin: a.margin, fit: a.fit };
-        let bytes = create::from_images(&a.paths, &o)?;
+        let bytes = create::from_images(&a.paths, &o, &track(app, &a.job))?;
         open_new(app, a.paths.first(), bytes)
     });
     r.json("compare.run", run_compare);
 }
 
 /// Progress for jobs with an id; silent otherwise.
-fn track(app: &Arc<App>, id: &Option<String>) -> impl Fn(usize, usize) -> Result<()> {
+pub(super) fn track(app: &Arc<App>, id: &Option<String>) -> impl Fn(usize, usize) -> Result<()> {
     let job: Option<Job> = id.as_deref().map(|id| app.job(id));
     move |done, total| job.as_ref().map_or(Ok(()), |j| j.step(done, total))
 }

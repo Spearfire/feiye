@@ -58,10 +58,10 @@ try {
       await page.keyboard.press("Escape")
     }
   })
-  await test("right-click, Type here, then typing", async () => {
+  await test("right-click, Type Here, then typing", async () => {
     await prefs({ right: null })
     const p = await first()
-    await menu(p.x + 300, p.y + 60, "Type here")
+    await menu(p.x + 300, p.y + 60, "Type Here")
     await page.keyboard.type("hello sir", { delay: 20 })
     await page.keyboard.press("Control+Enter")
     await page.mouse.click(p.x + 500, p.y + 30)
@@ -70,9 +70,9 @@ try {
     assert.equal(made?.contents, "hello sir")
     await page.keyboard.press("Escape")
   })
-  await test("right-click, Add a note here, then typing", async () => {
+  await test("right-click, Add a Note Here, then typing", async () => {
     const p = await first()
-    await menu(p.x + 400, p.y + 90, "Add a note here")
+    await menu(p.x + 400, p.y + 90, "Add a Note Here")
     await page.waitForFunction(() => document.activeElement?.matches("textarea[data-interactive]"))
     await page.keyboard.type("remember", { delay: 20 })
     await page.mouse.click(p.x + 600, p.y + 30)
@@ -86,7 +86,7 @@ try {
     const h = await page.locator('[data-handle="-1,0"]').boundingBox()
     await page.mouse.click(h.x + h.width / 2, h.y + h.height / 2, { button: "right" })
     await page.getByRole("menuitem", { name: "Duplicate", exact: true }).waitFor()
-    assert.equal(await page.getByRole("menuitem", { name: "Delete page" }).count(), 0)
+    assert.equal(await page.getByRole("menuitem", { name: "Delete Page" }).count(), 0)
     await page.keyboard.press("Escape")
   })
   await test("fields stay in sight while the next one is drawn", async () => {
@@ -110,19 +110,19 @@ try {
     const labels = () => t.call("page.labels", { doc: id })
     const was = await labels()
     assert.deepEqual(was, ["i", "ii", "1", "2", "3", "Back"])
-    const apply = () => titled("Page labels").getByRole("button", { name: "Apply" }).click()
-    await command("Page labels")
+    const apply = () => titled("Page Labels").getByRole("button", { name: "Apply" }).click()
+    await command("Page Labels")
     await page.waitForTimeout(200)
     await shot("labels")
     await apply()
     await settled()
     assert.deepEqual(await labels(), was)
     // One part changed, the others kept.
-    await command("Page labels")
+    await command("Page Labels")
     await page.waitForTimeout(200)
-    await titled("Page labels").getByLabel("Part", { exact: true }).click()
+    await titled("Page Labels").getByLabel("Part", { exact: true }).click()
     await page.getByRole("option", { name: "Pages 3 to 5" }).click()
-    await titled("Page labels").getByLabel("Prefix").fill("A-")
+    await titled("Page Labels").getByLabel("Prefix").fill("A-")
     await apply()
     await settled()
     assert.deepEqual(await labels(), ["i", "ii", "A-1", "A-2", "A-3", "Back"])
@@ -135,7 +135,7 @@ try {
     assert.equal(await page.locator('[role=option][aria-selected=true]').count() > 0, true)
     await shot("organize-small")
     const bar = await page.locator("main [data-header]").first().boundingBox()
-    for (const name of ["Rotate left", "Delete pages", "Smaller", "Done"]) {
+    for (const name of ["Rotate Left", "Delete Pages", "Smaller", "Done"]) {
       const b = await page.locator("main").getByRole("button", { name }).boundingBox()
       assert.ok(b.x >= bar.x && b.x + b.width <= bar.x + bar.width && b.y >= bar.y && b.y + b.height <= bar.y + bar.height, `${name} is inside the bar`)
     }
@@ -151,13 +151,13 @@ try {
     await page.waitForTimeout(50)
     copyFileSync(at("form.pdf"), at("rotated.pdf"))
     await page.keyboard.press("Control+s")
-    await titled("Replace the newer file?").waitFor()
+    await titled("Replace the Newer File?").waitFor()
     await shot("changed")
     await page.getByRole("button", { name: "Cancel" }).click()
     await settled()
     assert.equal(await dirty(), true)
     await page.keyboard.press("Control+s")
-    await titled("Replace the newer file?").getByRole("button", { name: "Replace" }).click()
+    await titled("Replace the Newer File?").getByRole("button", { name: "Replace" }).click()
     await settled()
     assert.equal(await dirty(), false)
     // Its own writing is no reason to ask again.
@@ -208,7 +208,7 @@ try {
     await export_()
     await page.waitForTimeout(150)
     await page.keyboard.press("Control+w")
-    const question = titled("Stop what is still running?")
+    const question = titled("Stop What Is Still Running?")
     await question.waitFor()
     await shot("stop")
     await question.getByRole("button", { name: "Cancel" }).click()
@@ -247,7 +247,7 @@ try {
       await other.goto(`${t.url}/`)
       await other.locator("h1").waitFor()
       await other.keyboard.press("Control+k")
-      await other.locator("[cmdk-input]").fill("check for updates")
+      await other.locator("[cmdk-input]").fill("Check for Updates")
       await other.keyboard.press("Enter")
       const message = other.locator("[data-sonner-toast]")
       await message.waitFor({ state: "attached" })
@@ -310,8 +310,8 @@ try {
     const ratio = async () => { const b = await first(); return b.width / b.height }
     const upright = await ratio()
     for (const [how, turn] of [
-      ["the view", () => page.getByRole("button", { name: "Rotate view clockwise" }).click()],
-      ["the page", () => page.evaluate(() => feiye.view({ turns: 0 })).then(quiet).then(() => ((asked.length = 0), command("Rotate pages right")))],
+      ["the view", () => page.getByRole("button", { name: "Rotate View Clockwise" }).click()],
+      ["the page", () => page.evaluate(() => feiye.view({ turns: 0 })).then(quiet).then(() => ((asked.length = 0), command("Rotate Pages Right")))],
       ["undoing it", () => page.keyboard.press("Control+z")],
     ]) {
       await quiet()
@@ -387,7 +387,7 @@ try {
     await open("rotated.pdf")
     await command("Merge PDFs and Files")
     const box = page.getByRole("dialog", { name: "Merge PDFs and Files" })
-    await box.getByRole("button", { name: "Add open documents" }).click()
+    await box.getByRole("button", { name: "Add Open Documents" }).click()
     await box.getByRole("button", { name: "Merge", exact: true }).click()
     await page.getByRole("tab", { name: "Merged.pdf" }).waitFor()
   })
@@ -423,13 +423,13 @@ try {
     await shot("update")
     await page.getByRole("button", { name: "Update", exact: true }).click()
     const dialog = titled("Version 9.9.9 is ready")
-    await dialog.getByRole("button", { name: "Update now" }).click()
+    await dialog.getByRole("button", { name: "Update Now" }).click()
     await titled(/unsaved|save/i).getByRole("button", { name: "Cancel" }).click()
     await settled()
     // Changing one's mind keeps everything open.
     assert.deepEqual(await paths(), both)
     assert.deepEqual(await page.evaluate(() => steps.filter((s) => s.startsWith("install"))), [])
-    await dialog.getByRole("button", { name: "Update now" }).click()
+    await dialog.getByRole("button", { name: "Update Now" }).click()
     await titled(/unsaved|save/i).getByRole("button", { name: /^Save/ }).click()
     // It could not be installed, so all is as it was.
     await page.getByText("The update could not be installed").waitFor()
@@ -450,7 +450,7 @@ try {
     const notice = page.getByText("Version 9.9.9 is ready")
     await offer()
     await notice.waitFor()
-    const quiet = page.getByLabel("Don't show again")
+    const quiet = page.getByLabel("Don't Show Again")
     assert.equal(await quiet.isChecked(), false)
     await quiet.click()
     await settled()
@@ -458,8 +458,8 @@ try {
     assert.equal(await saved(), false)
     await page.getByRole("button", { name: "Later" }).click()
     await notice.waitFor({ state: "detached" })
-    // The same switch in the Help menu.
-    await command("Get updates automatically")
+    // The same switch in the Settings menu.
+    await command("Get Updates Automatically")
     assert.equal(await saved(), true)
     // Turned off while one is still being fetched: nothing is announced.
     await offer(true)
@@ -472,7 +472,7 @@ try {
     await open("report.pdf")
     const sign = page.getByRole("button", { name: "Lockdown is on" })
     assert.equal(await sign.count(), 0)
-    await Promise.all([page.getByText("Feiye makes no connections to the internet.").waitFor(), command("Lockdown mode")])
+    await Promise.all([page.getByText("Feiye makes no connections to the internet.").waitFor(), command("Lockdown Mode")])
     await sign.waitFor()
     const stamp = () => page.evaluate(() => feiye.call("sign.timestamp", { doc: feiye.get().active, path: "x.pdf", url: "http://127.0.0.1:9/" }).then(() => "", (e) => e.code))
     assert.equal(await stamp(), "lockdown")
@@ -482,17 +482,18 @@ try {
     // What needs the internet cannot be chosen.
     await page.evaluate(() => feiye.dialog({ kind: "settings" }))
     const settings = titled("Settings")
-    assert.ok(await settings.getByLabel("Get updates automatically").isDisabled())
-    const box = settings.getByLabel("Lockdown: never connect to the internet")
+    await settings.getByRole("tab", { name: "Privacy and Updates" }).click()
+    assert.ok(await settings.getByLabel("Get Updates Automatically").isDisabled())
+    const box = settings.getByLabel("Lockdown Mode")
     assert.ok(await box.isChecked())
     // Turning it off is never a slip of the hand.
     await box.click()
-    await titled("Turn off lockdown?").getByRole("button", { name: "Cancel" }).click()
+    await titled("Turn Off Lockdown?").getByRole("button", { name: "Cancel" }).click()
     assert.ok(await box.isChecked())
     // It outlasts the app.
     await page.reload()
     await sign.click()
-    await titled("Turn off lockdown?").getByRole("button", { name: "Turn off" }).click()
+    await titled("Turn Off Lockdown?").getByRole("button", { name: "Turn Off" }).click()
     await sign.waitFor({ state: "detached" })
     assert.equal(await page.evaluate(() => feiye.call("settings.get").then((s) => s.lockdown)), false)
   })

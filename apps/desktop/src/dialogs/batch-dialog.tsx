@@ -39,7 +39,7 @@ export function BatchDialog({ bates }: { bates?: boolean }) {
   const others = tabs.filter((t) => !files.some((f) => f.doc === t.id || (f.path && f.path === t.doc.path)))
 
   const add = async () => {
-    const more = await host.pickOpen({ title: "Add files", multiple: true, filters: PDF })
+    const more = await host.pickOpen({ title: "Add Files", multiple: true, filters: PDF })
     for (const path of more) {
       const found = await probe(path)
       if (found) setFiles((l) => (l.some((f) => f.path === path) ? l : [...l, { path, password: found.password, name: fileName(path), count: found.page_count }]))
@@ -49,14 +49,14 @@ export function BatchDialog({ bates }: { bates?: boolean }) {
   // In the order they happen: what is recognized or stamped comes before what shrinks and locks.
   const all: { id: StepId; label: string; command: string; args?: object; ok?: boolean; ui?: React.ReactNode }[] = [
     ...(["header_footer", "watermark", "background", "bates"] as const).map((id) => ({ id, label: decor[id].title, command: `decor.${id}`, args: decor[id].args, ok: decor[id].ok, ui: decor[id].ui })),
-    { id: "ocr", label: "Recognize text in scans", command: "ocr.run", args: { language: ocr.language, skip_text_pages: true }, ok: !!ocr.language, ui: ocr.ui },
-    { id: "flatten", label: "Make comments and fields permanent", command: "annot.flatten", args: { forms: true } },
-    { id: "sanitize", label: "Remove hidden information", command: "sanitize.apply" },
+    { id: "ocr", label: "Recognize Text in Scans", command: "ocr.run", args: { language: ocr.language, skip_text_pages: true }, ok: !!ocr.language, ui: ocr.ui },
+    { id: "flatten", label: "Make Comments and Fields Permanent", command: "annot.flatten", args: { forms: true } },
+    { id: "sanitize", label: "Remove Hidden Information", command: "sanitize.apply" },
     {
-      id: "reduce", label: "Reduce file size", command: "optimize.run", args: { preset: strength },
+      id: "reduce", label: "Reduce File Size", command: "optimize.run", args: { preset: strength },
       ui: <Row label="Strength"><Choice label="Strength" value={strength} onChange={setStrength} options={[["light", "Light"], ["balanced", "Balanced, 150 dpi"], ["strong", "Strong, 96 dpi"]]} /></Row>,
     },
-    { id: "protect", label: "Protect with a password", command: "security.set", args: protection.value, ok: protection.ok, ui: protection.ui },
+    { id: "protect", label: "Protect with a Password", command: "security.set", args: protection.value, ok: protection.ok, ui: protection.ui },
   ]
   // What the dialog was opened for stands first.
   const shown = bates ? [...all].sort((a, b) => +(b.id === "bates") - +(a.id === "bates")) : all
@@ -64,13 +64,13 @@ export function BatchDialog({ bates }: { bates?: boolean }) {
   const ok = files.length > 0 && (steps.length > 0 || format !== "pdf") && steps.every((s) => s.ok !== false)
 
   const run = async () => {
-    const dir = await host.pickFolder("Save the new files in")
+    const dir = await host.pickFolder("Save the New Files In")
     if (!dir) return
     setRunning(true)
     const r = await runJob<Outcome[]>("Batch", "batch.run", {
       files: files.map(({ doc, path, password }) => ({ doc, path, password })), dir, name, format,
       steps: steps.map((s) => ({ command: s.command, args: s.args })), options: { dpi },
-    })
+    }, false)
     setRunning(false)
     if (!r) return
     const made = r.flatMap((o) => o.files)
@@ -82,7 +82,7 @@ export function BatchDialog({ bates }: { bates?: boolean }) {
 
   if (results) return <Results list={results} />
   return (
-    <Modal title={bates ? "Bates numbering across files" : "Batch actions"} width={912} flush action="Run" disabled={!ok || running} onAction={() => void run()}
+    <Modal title={bates ? "Bates Numbering Across Files" : "Batch Actions"} width={912} flush action="Run" disabled={!ok || running} onAction={() => void run()}
       cancel={running ? "Stop" : "Cancel"} onCancel={() => (running ? job && void call("job.cancel", { id: job.id }) : close())}
       extra={running ? (
         <div className="flex items-center gap-3">
@@ -101,26 +101,26 @@ export function BatchDialog({ bates }: { bates?: boolean }) {
                     <ItemContent className="min-w-0"><ItemTitle className="block w-full truncate" title={f.path ?? f.name}>{f.name}</ItemTitle></ItemContent>
                     <ItemActions className="gap-1">
                       <span className="text-muted-foreground text-xs tabular-nums">{plural(f.count, "page")}</span>
-                      <IconButton type="button" icon={X} label="Leave out" onClick={() => setFiles(files.filter((_, k) => k !== i))} />
+                      <IconButton type="button" icon={X} label="Leave Out" onClick={() => setFiles(files.filter((_, k) => k !== i))} />
                     </ItemActions>
                   </Item>
                 ))}
               </ItemGroup>
             )}
             <div className="grid w-[round(down,100%,calc(2*var(--dot)))] auto-cols-fr grid-flow-col gap-2">
-              <Button type="button" variant="outline" onClick={() => void add()}><Plus />Add files</Button>
-              {others.length > 0 && <Button type="button" variant="outline" onClick={() => setFiles([...files, ...others.map(fromTab)])}><Plus />Add open documents</Button>}
+              <Button type="button" variant="outline" onClick={() => void add()}><Plus />Add Files</Button>
+              {others.length > 0 && <Button type="button" variant="outline" onClick={() => setFiles([...files, ...others.map(fromTab)])}><Plus />Add Open Documents</Button>}
             </div>
           </Section>
-          <Section title="Save as">
+          <Section title="Save As">
             <Row label="Format"><GroupedChoice label="Format" value={format} onChange={setFormat} groups={GROUPS} /></Row>
             {(IMAGE.includes(format) || format === "pdf_image") && <Row label="Resolution"><NumberInput label="Resolution" unit="dpi" min={10} max={1200} step={10} value={dpi} onChange={setDpi} /></Row>}
-            <Row label="File name"><TextInput aria-label="File name" value={name} onChange={(e) => setName(e.target.value)} /></Row>
+            <Row label="File Name"><TextInput aria-label="File Name" value={name} onChange={(e) => setName(e.target.value)} /></Row>
             <FieldDescription>{"{name}"} is the original name{on.includes("bates") ? <>, {"{bates}"} the first number in the file</> : ""}. Existing files are never replaced.</FieldDescription>
           </Section>
         </ScrollArea>
         <ScrollArea>
-          <Section title="Do this to every file">
+          <Section title="Do This to Every File">
             {shown.map((s) => (
               <div key={s.id} className="grid gap-3">
                 <Check label={s.label} checked={on.includes(s.id)} onChange={(v) => setOn(v ? [...on, s.id] : on.filter((o) => o !== s.id))} />
@@ -142,7 +142,7 @@ function Results({ list }: { list: Outcome[] }) {
     toast.success("List copied")
   })
   return (
-    <Modal title={bad ? `${plural(bad, "file")} could not be done` : "Done"} width={560} extra={numbered && <Button type="button" variant="outline" onClick={() => void copy()}>Copy the list of numbers</Button>}>
+    <Modal title={bad ? `${plural(bad, "file")} could not be done` : "Done"} width={560} extra={numbered && <Button type="button" variant="outline" onClick={() => void copy()}>Copy the List of Numbers</Button>}>
       <ItemGroup className="gap-2">
         {list.map((o, i) => (
           <Item key={i} variant="outline" size="xs" role="listitem">

@@ -25,7 +25,7 @@ export async function checkForUpdate(manual: boolean) {
     await update.download(() => {})
     // Turned off meanwhile.
     if (!get().prefs.update_check) return
-    toast(`Version ${update.version} is ready`, {
+    toast(`Version ${update.version} Is Ready`, {
       id: "update",
       duration: Infinity,
       description: createElement(QuietUpdates),

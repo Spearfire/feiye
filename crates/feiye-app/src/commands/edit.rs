@@ -281,6 +281,7 @@ struct Merge {
     files: Vec<MergeFile>,
     #[serde(default = "yes")]
     bookmarks: bool,
+    job: Option<String>,
 }
 #[derive(Deserialize)]
 struct New {
@@ -371,7 +372,10 @@ fn split(app: &Arc<App>, a: Split) -> Result<Vec<PathBuf>> {
 fn merge(app: &Arc<App>, a: Merge) -> Result<State> {
     let mut files = vec![];
     let mut names = vec![];
-    for f in &a.files {
+    let progress = super::convert::track(app, &a.job);
+    for (n, f) in a.files.iter().enumerate() {
+        // Reading them is one half, putting them together the other.
+        progress(n, a.files.len() * 2)?;
         if let Some(id) = f.doc {
             let s = app.session(id)?;
             names.push(stem(&s.origin.read().name));

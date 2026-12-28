@@ -15,18 +15,18 @@ struct Pattern {
 const PATTERNS: [Pattern; 7] = [
     Pattern {
         id: "email",
-        label: "Email addresses",
+        label: "Email Addresses",
         regex: r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}\b",
         check: |_| true,
     },
     Pattern {
         id: "phone",
-        label: "Phone numbers",
+        label: "Phone Numbers",
         regex: r"(?:\+\d{1,3}[ .\-]?)?(?:\(\d{1,4}\)[ .\-]?)?\b\d{2,4}(?:[ .\-]\d{2,4}){1,4}\b",
         check: is_phone,
     },
-    Pattern { id: "ssn", label: "US Social Security numbers", regex: r"\b\d{3}[ \-]\d{2}[ \-]\d{4}\b", check: is_ssn },
-    Pattern { id: "card", label: "Credit card numbers", regex: r"\b\d(?:[ \-]?\d){12,18}\b", check: is_card },
+    Pattern { id: "ssn", label: "US Social Security Numbers", regex: r"\b\d{3}[ \-]\d{2}[ \-]\d{4}\b", check: is_ssn },
+    Pattern { id: "card", label: "Credit Card Numbers", regex: r"\b\d(?:[ \-]?\d){12,18}\b", check: is_card },
     Pattern {
         id: "date",
         label: "Dates",
@@ -35,11 +35,11 @@ const PATTERNS: [Pattern; 7] = [
     },
     Pattern {
         id: "ip",
-        label: "IP addresses",
+        label: "IP Addresses",
         regex: r"\b\d{1,3}(?:\.\d{1,3}){3}\b|\b(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}\b",
         check: |s| s.parse::<std::net::IpAddr>().is_ok(),
     },
-    Pattern { id: "iban", label: "Bank accounts (IBAN)", regex: r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b", check: is_iban },
+    Pattern { id: "iban", label: "Bank Accounts (IBAN)", regex: r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b", check: is_iban },
 ];
 
 #[derive(Debug, Clone, Serialize)]

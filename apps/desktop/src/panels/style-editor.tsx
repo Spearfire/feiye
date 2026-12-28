@@ -11,15 +11,15 @@ import { get, styleFor, useStore, type Style, type Tab } from "@/lib/store"
 import type { ContentObject, LineEnd } from "@/lib/types"
 import { KIND } from "./comments"
 
-export const FONTS = [["sans", "Sans serif"], ["serif", "Serif"], ["mono", "Monospace"]] as const
+export const FONTS = [["sans", "Sans Serif"], ["serif", "Serif"], ["mono", "Monospace"]] as const
 const TEXT = ["textbox", "callout", "typewriter", "add-text", "date"]
 const STROKE = ["ink", "line", "arrow", "square", "circle", "polygon", "polyline", "cloud", "distance", "perimeter", "area", "textbox", "callout"]
 const FILL = ["square", "circle", "polygon", "cloud", "textbox", "callout", "area", "redact"]
 const ENDS = ["line", "arrow", "polyline", "distance", "perimeter"]
 const NO_COLOR = ["typewriter", "add-text", "date", "select", "hand", "eraser", "stamp", "snapshot", "zoom", "edit-content", "add-image", "crop", "link"]
 const END_NAMES: [LineEnd, string][] = [
-  ["none", "None"], ["open_arrow", "Open arrow"], ["closed_arrow", "Arrow"], ["circle", "Circle"], ["square", "Square"], ["diamond", "Diamond"],
-  ["butt", "Bar"], ["slash", "Slash"], ["open_arrow_reversed", "Open arrow, reversed"], ["closed_arrow_reversed", "Arrow, reversed"],
+  ["none", "None"], ["open_arrow", "Open Arrow"], ["closed_arrow", "Arrow"], ["circle", "Circle"], ["square", "Square"], ["diamond", "Diamond"],
+  ["butt", "Bar"], ["slash", "Slash"], ["open_arrow_reversed", "Open Arrow, Reversed"], ["closed_arrow_reversed", "Arrow, Reversed"],
 ]
 
 /** Edits the selected annotation, or the defaults of the current tool when nothing is selected. */
@@ -65,9 +65,9 @@ export function StyleEditor({ tab }: { tab: Tab }) {
       {has(FILL) && <Row label="Fill"><ColorPicker label="Fill" none value={style.fill} onChange={(fill) => void apply({ fill })} /></Row>}
       {has(TEXT) && (
         <>
-          <Row label="Text color"><ColorPicker label="Text color" value={style.text_color} onChange={(text_color) => void apply({ text_color })} /></Row>
+          <Row label="Text Color"><ColorPicker label="Text Color" value={style.text_color} onChange={(text_color) => void apply({ text_color })} /></Row>
           <Row label="Font"><Choice label="Font" value={style.font.family} onChange={(family) => void apply({ font: { ...style.font, family } })} options={FONTS} /></Row>
-          <Row label="Size"><NumberInput label="Font size" unit="pt" min={4} max={400} value={style.font_size} onChange={(font_size) => void apply({ font_size })} /></Row>
+          <Row label="Size"><NumberInput label="Font Size" unit="pt" min={4} max={400} value={style.font_size} onChange={(font_size) => void apply({ font_size })} /></Row>
           <Row label="Style">
             <div className="flex w-full justify-between">
               <IconButton icon={Bold} label="Bold" pressed={style.font.bold} onClick={() => void apply({ font: { ...style.font, bold: !style.font.bold } })} />
@@ -82,7 +82,7 @@ export function StyleEditor({ tab }: { tab: Tab }) {
       {has(STROKE) && (
         <>
           <Row label="Thickness"><NumberInput label="Thickness" unit="pt" min={0} max={100} step={0.5} value={style.width} onChange={(width) => void apply({ width })} /></Row>
-          {kind !== "ink" && <Row label="Line style"><Choice label="Line style" value={style.dash} onChange={(dash) => void apply({ dash })} options={[["solid", "Solid"], ["dashed", "Dashed"], ["dotted", "Dotted"]]} /></Row>}
+          {kind !== "ink" && <Row label="Line Style"><Choice label="Line Style" value={style.dash} onChange={(dash) => void apply({ dash })} options={[["solid", "Solid"], ["dashed", "Dashed"], ["dotted", "Dotted"]]} /></Row>}
         </>
       )}
       {has(ENDS) && (["Start", "End"] as const).map((l, i) => (
@@ -119,14 +119,14 @@ function ContentStyle({ tab, id }: { tab: Tab; id: string }) {
   }, [tab.id, tab.doc.revision, page, item])
   if (!o?.editable) return null
   if (o.kind !== "text")
-    return <Section title="Picture"><Button variant="outline" onClick={() => void replacePicture(page, o.id)}>Replace picture</Button></Section>
+    return <Section title="Picture"><Button variant="outline" onClick={() => void replacePicture(page, o.id)}>Replace Picture</Button></Section>
   const font = o.font ?? { family: "sans", bold: false, italic: false }
   const apply = (patch: object) => void change("content.edit_text", { page, id: o.id, text: o.text, font, size: o.size, color: o.color, ...patch })
   return (
     <Section title="Text">
-      <Row label="Color"><ColorPicker label="Text color" value={o.color ?? "#000000"} onChange={(color) => apply({ color })} /></Row>
+      <Row label="Color"><ColorPicker label="Text Color" value={o.color ?? "#000000"} onChange={(color) => apply({ color })} /></Row>
       <Row label="Font"><Choice label="Font" value={font.family} onChange={(family) => apply({ font: { ...font, family } })} options={FONTS} /></Row>
-      <Row label="Size"><NumberInput label="Font size" unit="pt" min={1} max={400} value={o.size ?? 12} onChange={(size) => apply({ size })} /></Row>
+      <Row label="Size"><NumberInput label="Font Size" unit="pt" min={1} max={400} value={o.size ?? 12} onChange={(size) => apply({ size })} /></Row>
       <Row label="Style">
         <IconButton icon={Bold} label="Bold" pressed={font.bold} onClick={() => apply({ font: { ...font, bold: !font.bold } })} />
         <IconButton icon={Italic} label="Italic" pressed={font.italic} onClick={() => apply({ font: { ...font, italic: !font.italic } })} />

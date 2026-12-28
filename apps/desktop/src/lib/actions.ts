@@ -11,12 +11,13 @@ import { addBookmark, deletePages, duplicatePages, rotatePages } from "./pages"
 import { startSearch, stepHit } from "./search"
 import { activeTab, get, patchTab, patchView, set, splitWith, swapPanes, type DialogState, type LeftPanel, type PageMode, type RightPanel, type Tool } from "./store"
 import type { DocState } from "./types"
+import { isDark } from "./theme"
 import { checkForUpdate } from "./updates"
 
 export interface Action {
   id: string
   label: string
-  group: "File" | "Edit" | "View" | "Go" | "Tools" | "Document" | "Help"
+  group: "File" | "Edit" | "View" | "Go" | "Tools" | "Document" | "Settings" | "Help"
   /** "Ctrl+Shift+S" style. The first is shown. */
   keys?: string[]
   /** Single-key tool shortcut, active when enabled in settings. */
@@ -53,7 +54,7 @@ export async function leaveReading() {
   if (get().fullscreen) await setFullscreen(false)
   set({ reading: false })
 }
-export async function openFind() {
+async function openFind() {
   // Its panel is hidden while reading.
   await leaveReading()
   setPrefs({ left: "search" })
@@ -104,23 +105,23 @@ const dialog = (id: string, label: string, d: DialogState, group: Action["group"
 
 export const actions: Action[] = [
   { id: "file.open", label: "Open…", group: "File", keys: ["Ctrl+O"], always: true, run: () => openFiles() },
-  { id: "file.new", label: "New blank document", group: "File", keys: ["Ctrl+N"], always: true, run: () => adopt(call<DocState>("doc.new", { width: 595.28, height: 841.89 })) },
+  { id: "file.new", label: "New Blank Document", group: "File", keys: ["Ctrl+N"], always: true, run: () => adopt(call<DocState>("doc.new", { width: 595.28, height: 841.89 })) },
   dialog("file.merge", "Merge PDFs and Files…", { kind: "merge" }, "File", { always: true, words: "combine join binder" }),
-  dialog("file.batch", "Batch actions…", { kind: "batch" }, "File", { always: true, words: "many several files folder process convert watermark automate wizard" }),
+  dialog("file.batch", "Batch Actions…", { kind: "batch" }, "File", { always: true, words: "many several files folder process convert watermark automate wizard" }),
   { id: "file.save", label: "Save", group: "File", keys: ["Ctrl+S"], run: () => save() },
-  { id: "file.save_as", label: "Save as…", group: "File", keys: ["Ctrl+Shift+S"], run: () => save(get().active, true) },
+  { id: "file.save_as", label: "Save As…", group: "File", keys: ["Ctrl+Shift+S"], run: () => save(get().active, true) },
   dialog("file.export", "Export…", { kind: "export" }, "File", { keys: ["Ctrl+E"], words: "convert word docx jpeg png tables csv save as other" }),
-  dialog("file.optimize", "Reduce file size…", { kind: "optimize" }, "File", { words: "compress smaller optimize" }),
+  dialog("file.optimize", "Reduce File Size…", { kind: "optimize" }, "File", { words: "compress smaller optimize" }),
   dialog("file.print", "Print…", { kind: "print" }, "File", { keys: ["Ctrl+P"] }),
-  dialog("file.properties", "Document properties…", { kind: "properties" }, "File", { keys: ["Ctrl+D"] }),
+  dialog("file.properties", "Document Properties…", { kind: "properties" }, "File", { keys: ["Ctrl+D"] }),
   {
-    id: "file.reveal", label: "Show in folder", group: "File", enabled: () => !!activeTab()?.doc.path,
+    id: "file.reveal", label: "Show in Folder", group: "File", enabled: () => !!activeTab()?.doc.path,
     run: () => call("platform.reveal", { path: activeTab()!.doc.path }),
   },
   {
-    id: "file.revert", label: "Revert to opened version", group: "File", enabled: () => !!activeTab()?.doc.undo,
+    id: "file.revert", label: "Revert to Opened Version", group: "File", enabled: () => !!activeTab()?.doc.undo,
     run: async () => {
-      if (await confirm("Revert to opened version?", "All changes since you opened the document are undone.", "Revert", true)) await change("doc.revert")
+      if (await confirm("Revert to Opened Version?", "All changes since you opened the document are undone.", "Revert", true)) await change("doc.revert")
     },
   },
   { id: "file.close", label: "Close", group: "File", keys: ["Ctrl+W", "Ctrl+F4"], run: () => closeTabs([get().active!]) },
@@ -130,40 +131,38 @@ export const actions: Action[] = [
   { id: "edit.copy", label: "Copy", group: "Edit", keys: ["Ctrl+C"], enabled: () => !!activeTab()?.selection || canCopyItems(), run: () => (canCopyItems() ? copyItems() : copySelection()) },
   { id: "edit.paste", label: "Paste", group: "Edit", keys: ["Ctrl+V"], enabled: canPasteItems, run: () => pasteItems() },
   { id: "edit.duplicate", label: "Duplicate", group: "Edit", keys: ["Ctrl+Shift+V"], enabled: canCopyItems, run: duplicateItems },
-  { id: "edit.select_all", label: "Select all text", group: "Edit", keys: ["Ctrl+A"], run: () => (get().prefs.right === "pages" ? selectAllPages() : selectAll()) },
-  { id: "edit.delete", label: "Delete selected item", group: "Edit", keys: ["Delete", "Backspace"], enabled: () => !!activeTab()?.selected.length, run: deleteSelected },
+  { id: "edit.select_all", label: "Select All Text", group: "Edit", keys: ["Ctrl+A"], run: () => (get().prefs.right === "pages" ? selectAllPages() : selectAll()) },
+  { id: "edit.delete", label: "Delete Selected Item", group: "Edit", keys: ["Delete", "Backspace"], enabled: () => !!activeTab()?.selected.length, run: deleteSelected },
   { id: "edit.find", label: "Find…", group: "Edit", keys: ["Ctrl+F", "Ctrl+Shift+F"], run: openFind },
-  { id: "edit.find_next", label: "Find next", group: "Edit", keys: ["F3", "Ctrl+G"], run: () => findStep(1) },
-  { id: "edit.find_prev", label: "Find previous", group: "Edit", keys: ["Shift+F3", "Ctrl+Shift+G"], run: () => findStep(-1) },
-  dialog("edit.settings", "Settings…", { kind: "settings" }, "Edit", { keys: ["Ctrl+,"], always: true }),
-  { id: "edit.lockdown", label: "Lockdown mode", group: "Edit", always: true, words: "offline air gap airgapped airplane internet network private security", checked: () => get().prefs.lockdown, run: () => setLockdown(!get().prefs.lockdown) },
+  { id: "edit.find_next", label: "Find Next", group: "Edit", keys: ["F3", "Ctrl+G"], run: () => findStep(1) },
+  { id: "edit.find_prev", label: "Find Previous", group: "Edit", keys: ["Shift+F3", "Ctrl+Shift+G"], run: () => findStep(-1) },
 
-  { id: "view.zoom_in", label: "Zoom in", group: "View", keys: ["Ctrl+=", "Ctrl++"], run: () => zoomStep(1) },
-  { id: "view.zoom_out", label: "Zoom out", group: "View", keys: ["Ctrl+-"], run: () => zoomStep(-1) },
-  dialog("view.zoom_to", "Zoom to…", { kind: "zoom" }, "View", { keys: ["Ctrl+M"], words: "percent scale magnify" }),
-  { id: "view.actual", label: "Actual size", group: "View", keys: ["Ctrl+1"], checked: () => activeTab()?.view.fit === "none" && Math.abs((viewer()?.zoom() ?? 0) - 1) < 0.001, run: () => (zoomTo(1), setPrefs({ fit: "none" })) },
-  { id: "view.fit_page", label: "Fit page", group: "View", keys: ["Ctrl+0"], checked: () => activeTab()?.view.fit === "page", run: () => {
+  { id: "view.zoom_in", label: "Zoom In", group: "View", keys: ["Ctrl+=", "Ctrl++"], run: () => zoomStep(1) },
+  { id: "view.zoom_out", label: "Zoom Out", group: "View", keys: ["Ctrl+-"], run: () => zoomStep(-1) },
+  dialog("view.zoom_to", "Zoom To…", { kind: "zoom" }, "View", { keys: ["Ctrl+M"], words: "percent scale magnify" }),
+  { id: "view.actual", label: "Actual Size", group: "View", keys: ["Ctrl+1"], checked: () => activeTab()?.view.fit === "none" && Math.abs((viewer()?.zoom() ?? 0) - 1) < 0.001, run: () => (zoomTo(1), setPrefs({ fit: "none" })) },
+  { id: "view.fit_page", label: "Fit Page", group: "View", keys: ["Ctrl+0"], checked: () => activeTab()?.view.fit === "page", run: () => {
     patchView({ fit: "page" })
     setPrefs({ fit: "page" })
     // While scrolling, show the whole of one page rather than parts of two.
     const v = activeTab()!.view
     if (v.mode === "continuous" || v.mode === "double-continuous") goTo(v.page, null, false)
   } },
-  { id: "view.fit_width", label: "Fit width", group: "View", keys: ["Ctrl+2"], checked: () => activeTab()?.view.fit === "width", run: () => (patchView({ fit: "width" }), setPrefs({ fit: "width" })) },
-  mode("view.single", "Single page", "single"),
+  { id: "view.fit_width", label: "Fit Width", group: "View", keys: ["Ctrl+2"], checked: () => activeTab()?.view.fit === "width", run: () => (patchView({ fit: "width" }), setPrefs({ fit: "width" })) },
+  mode("view.single", "Single Page", "single"),
   mode("view.continuous", "Scrolling", "continuous"),
-  mode("view.double", "Two pages", "double"),
-  mode("view.double_continuous", "Two pages, scrolling", "double-continuous"),
-  { id: "view.cover", label: "Show cover page on its own", group: "View", checked: () => !!activeTab()?.view.cover, run: () => patchView({ cover: !activeTab()!.view.cover }) },
-  { id: "view.rotate_cw", label: "Rotate view clockwise", group: "View", keys: ["Ctrl+Shift+="], run: () => patchView({ turns: (activeTab()!.view.turns + 1) % 4 }) },
-  { id: "view.rotate_ccw", label: "Rotate view counterclockwise", group: "View", keys: ["Ctrl+Shift+-"], run: () => patchView({ turns: (activeTab()!.view.turns + 3) % 4 }) },
-  { id: "view.read", label: "Read mode", group: "View", keys: ["Ctrl+H"], checked: () => get().reading, run: () => set((s) => ({ reading: !s.reading })) },
-  { id: "view.fullscreen", label: "Full screen", group: "View", keys: ["F11", "Ctrl+L"], checked: () => get().fullscreen, run: () => setFullscreen(!get().fullscreen) },
-  { id: "view.split", label: "Split view", group: "View", keys: ["Ctrl+\\"], words: "side by side two panes window compare", checked: () => !!get().split, run: () => splitWith(get().split ? null : get().active) },
-  { id: "view.other_pane", label: "Go to the other pane", group: "View", keys: ["F6"], enabled: () => !!get().split, run: () => (endEditing(), swapPanes(), requestAnimationFrame(() => viewer()?.focus())) },
-  { id: "view.annots", label: "Hide comments and fields", group: "View", checked: () => get().prefs.hide_annots, run: () => setPrefs({ hide_annots: !get().prefs.hide_annots }) },
-  { id: "view.side", label: "Side panel", group: "View", keys: ["F4"], checked: () => !!get().prefs.left, run: () => toggleLeft(get().prefs.left ?? "pages") },
-  left("pages", "Page thumbnails"),
+  mode("view.double", "Two Pages", "double"),
+  mode("view.double_continuous", "Two Pages, Scrolling", "double-continuous"),
+  { id: "view.cover", label: "Show Cover Page on Its Own", group: "View", enabled: () => !!activeTab()?.view.mode.startsWith("double"), checked: () => !!activeTab()?.view.cover, run: () => patchView({ cover: !activeTab()!.view.cover }) },
+  { id: "view.rotate_cw", label: "Rotate View Clockwise", group: "View", keys: ["Ctrl+Shift+="], run: () => patchView({ turns: (activeTab()!.view.turns + 1) % 4 }) },
+  { id: "view.rotate_ccw", label: "Rotate View Counterclockwise", group: "View", keys: ["Ctrl+Shift+-"], run: () => patchView({ turns: (activeTab()!.view.turns + 3) % 4 }) },
+  { id: "view.read", label: "Read Mode", group: "View", keys: ["Ctrl+H"], checked: () => get().reading, run: () => set((s) => ({ reading: !s.reading })) },
+  { id: "view.fullscreen", label: "Full Screen", group: "View", keys: ["F11", "Ctrl+L"], checked: () => get().fullscreen, run: () => setFullscreen(!get().fullscreen) },
+  { id: "view.split", label: "Split View", group: "View", keys: ["Ctrl+\\"], words: "side by side two panes window compare", checked: () => !!get().split, run: () => splitWith(get().split ? null : get().active) },
+  { id: "view.other_pane", label: "Go to the Other Pane", group: "View", keys: ["F6"], enabled: () => !!get().split, run: () => (endEditing(), swapPanes(), requestAnimationFrame(() => viewer()?.focus())) },
+  { id: "view.annots", label: "Hide Comments and Fields", group: "View", checked: () => get().prefs.hide_annots, run: () => setPrefs({ hide_annots: !get().prefs.hide_annots }) },
+  { id: "view.side", label: "Side Panel", group: "View", keys: ["F4"], checked: () => !!get().prefs.left, run: () => toggleLeft(get().prefs.left ?? "pages") },
+  left("pages", "Page Thumbnails"),
   left("outline", "Bookmarks"),
   left("search", "Search"),
   left("comments", "Comments"),
@@ -171,43 +170,43 @@ export const actions: Action[] = [
   left("layers", "Layers"),
   left("signatures", "Signatures"),
 
-  { id: "go.next", label: "Next page", group: "Go", keys: ["Ctrl+PageDown", "Ctrl+ArrowRight"], run: () => turnPage(1) },
-  { id: "go.prev", label: "Previous page", group: "Go", keys: ["Ctrl+PageUp", "Ctrl+ArrowLeft"], run: () => turnPage(-1) },
-  { id: "go.first", label: "First page", group: "Go", keys: ["Home"], run: () => goTo(0) },
-  { id: "go.last", label: "Last page", group: "Go", keys: ["End"], run: () => goTo(Infinity) },
-  dialog("go.page", "Go to page…", { kind: "goto" }, "Go", { keys: ["Ctrl+Shift+N"] }),
-  { id: "go.back", label: "Previous view", group: "Go", keys: ["Alt+ArrowLeft"], enabled: () => !!activeTab()?.history.back.length, run: () => travel("back") },
-  { id: "go.forward", label: "Next view", group: "Go", keys: ["Alt+ArrowRight"], enabled: () => !!activeTab()?.history.forward.length, run: () => travel("forward") },
+  { id: "go.next", label: "Next Page", group: "Go", keys: ["Ctrl+PageDown", "Ctrl+ArrowRight"], run: () => turnPage(1) },
+  { id: "go.prev", label: "Previous Page", group: "Go", keys: ["Ctrl+PageUp", "Ctrl+ArrowLeft"], run: () => turnPage(-1) },
+  { id: "go.first", label: "First Page", group: "Go", keys: ["Home"], run: () => goTo(0) },
+  { id: "go.last", label: "Last Page", group: "Go", keys: ["End"], run: () => goTo(Infinity) },
+  dialog("go.page", "Go to Page…", { kind: "goto" }, "Go", { keys: ["Ctrl+Shift+N"] }),
+  { id: "go.back", label: "Previous View", group: "Go", keys: ["Alt+ArrowLeft"], enabled: () => !!activeTab()?.history.back.length, run: () => travel("back") },
+  { id: "go.forward", label: "Next View", group: "Go", keys: ["Alt+ArrowRight"], enabled: () => !!activeTab()?.history.forward.length, run: () => travel("forward") },
 
   tool("select", "Select", "v"),
   tool("hand", "Hand", "h"),
-  tool("zoom", "Zoom to area", "z"),
-  tool("snapshot", "Copy an area as an image", "g"),
-  right("comment", "Comment and draw"),
-  right("sign", "Fill and sign"),
-  right("edit", "Edit content"),
-  right("pages", "Organize pages"),
-  right("form", "Prepare form"),
-  right("redact", "Redact, blur and pixelate"),
+  tool("zoom", "Zoom to Area", "z"),
+  tool("snapshot", "Copy an Area as an Image", "g"),
+  right("comment", "Comment and Draw"),
+  right("sign", "Fill and Sign"),
+  right("edit", "Edit Content"),
+  right("pages", "Organize Pages"),
+  right("form", "Prepare Form"),
+  right("redact", "Redact, Blur and Pixelate"),
   right("measure", "Measure"),
-  right("protect", "Protect and certify"),
+  right("protect", "Protect and Certify"),
   right("export", "Convert"),
-  right("compare", "Compare documents"),
-  tool("edit-content", "Edit text and pictures", undefined, "change replace fix typo move image"),
-  tool("add-text", "Add text to the page", undefined, "insert write"),
-  tool("link", "Add a link", undefined, "hyperlink url web address"),
-  tool("distance", "Measure distance", undefined, "ruler length dimension"),
-  tool("calibrate", "Set the scale from a known length", undefined, "calibrate measure ruler drawing plan"),
-  tool("perimeter", "Measure perimeter", undefined, "ruler length"),
-  tool("area", "Measure area", undefined, "ruler surface square"),
+  right("compare", "Compare Documents"),
+  tool("edit-content", "Edit Text and Pictures", undefined, "change replace fix typo move image"),
+  tool("add-text", "Add Text to the Page", undefined, "insert write"),
+  tool("link", "Add a Link", undefined, "hyperlink url web address"),
+  tool("distance", "Measure Distance", undefined, "ruler length dimension"),
+  tool("calibrate", "Set the Scale from a Known Length", undefined, "calibrate measure ruler drawing plan"),
+  tool("perimeter", "Measure Perimeter", undefined, "ruler length"),
+  tool("area", "Measure Area", undefined, "ruler surface square"),
   tool("highlight", "Highlight", "u", "mark yellow"),
   tool("underline", "Underline"),
-  tool("strikeout", "Strike through", "k"),
-  tool("squiggly", "Squiggly underline"),
-  tool("note", "Sticky note", "s"),
-  tool("textbox", "Text box", "x"),
+  tool("strikeout", "Strike Through", "k"),
+  tool("squiggly", "Squiggly Underline"),
+  tool("note", "Sticky Note", "s"),
+  tool("textbox", "Text Box", "x"),
   tool("callout", "Callout"),
-  tool("typewriter", "Type text", "t"),
+  tool("typewriter", "Type Text", "t"),
   tool("ink", "Pencil", "d", "draw freehand pen sketch"),
   tool("eraser", "Eraser", "e"),
   tool("line", "Line", "l"),
@@ -215,55 +214,57 @@ export const actions: Action[] = [
   tool("square", "Rectangle", "r"),
   tool("circle", "Oval", "o"),
   tool("polygon", "Polygon"),
-  tool("polyline", "Connected lines"),
+  tool("polyline", "Connected Lines"),
   tool("cloud", "Cloud"),
-  tool("redact", "Mark for redaction", "y", "black out censor"),
-  tool("blur", "Blur an area", undefined, "hide soften"),
-  tool("pixelate", "Pixelate an area", undefined, "mosaic hide censor"),
-  { id: "tool.sign_pad", label: "Create a signature or initials…", group: "Tools", words: "autograph draw sign", run: () => openDialog({ kind: "sign-pad" }) },
+  tool("redact", "Mark for Redaction", "y", "black out censor"),
+  tool("blur", "Blur an Area", undefined, "hide soften"),
+  tool("pixelate", "Pixelate an Area", undefined, "mosaic hide censor"),
+  { id: "tool.sign_pad", label: "Create a Signature or Initials…", group: "Tools", words: "autograph draw sign", run: () => openDialog({ kind: "sign-pad" }) },
 
-  dialog("doc.header_footer", "Header and footer…", { kind: "decor", what: "header_footer" }),
+  dialog("doc.header_footer", "Header and Footer…", { kind: "decor", what: "header_footer" }),
   dialog("doc.watermark", "Watermark…", { kind: "decor", what: "watermark" }),
   dialog("doc.background", "Background…", { kind: "decor", what: "background" }),
-  dialog("doc.bates", "Bates numbering…", { kind: "decor", what: "bates" }),
-  dialog("doc.bates_files", "Bates numbering across files…", { kind: "batch", bates: true }, "Document", { always: true, words: "several many legal" }),
-  dialog("doc.labels", "Page labels…", { kind: "labels" }, "Document", { words: "numbering roman" }),
-  { id: "doc.bookmark", label: "Add a bookmark", group: "Document", keys: ["Ctrl+B"], words: "outline", run: () => addBookmark() },
-  { id: "doc.rotate_pages", label: "Rotate pages right", group: "Document", keys: ["Ctrl+Shift+R"], words: "turn", run: () => rotatePages(90) },
-  { id: "doc.duplicate_pages", label: "Duplicate pages", group: "Document", run: () => duplicatePages() },
-  { id: "doc.delete_pages", label: "Delete pages", group: "Document", keys: ["Ctrl+Shift+D"], words: "remove", enabled: () => (activeTab()?.doc.page_count ?? 0) > 1, run: () => deletePages() },
-  dialog("doc.crop", "Crop pages…", { kind: "crop" }, "Document", { words: "trim margins" }),
-  dialog("doc.resize", "Change page size…", { kind: "resize" }, "Document", { words: "resize scale a4 letter paper" }),
-  dialog("doc.replace", "Replace pages…", { kind: "replace" }, "Document", { words: "swap" }),
-  dialog("doc.insert", "Insert pages…", { kind: "insert" }, "Document", { keys: ["Ctrl+Shift+I"] }),
-  dialog("doc.extract", "Extract pages…", { kind: "extract" }, "Document", { words: "save some pages" }),
-  dialog("doc.split", "Split document…", { kind: "extract", split: true }, "Document", { words: "divide separate" }),
-  dialog("doc.protect", "Password protection…", { kind: "protect" }, "Document", { words: "encrypt lock security permissions" }),
-  dialog("doc.export_protected", "Export a protected copy…", { kind: "export", format: "pdf", protect: true }),
-  { id: "doc.signature_field", label: "Add a signature field", group: "Document", run: () => pickTool("field-signature") },
-  dialog("doc.timestamp", "Add a timestamp…", { kind: "timestamp" }, "Document", { enabled: () => !get().prefs.lockdown }),
-  dialog("doc.sign", "Sign with a certificate…", { kind: "sign" }),
-  dialog("doc.sanitize", "Remove hidden information…", { kind: "sanitize" }),
+  dialog("doc.bates", "Bates Numbering…", { kind: "decor", what: "bates" }),
+  dialog("doc.bates_files", "Bates Numbering Across Files…", { kind: "batch", bates: true }, "Document", { always: true, words: "several many legal" }),
+  dialog("doc.labels", "Page Labels…", { kind: "labels" }, "Document", { words: "numbering roman" }),
+  { id: "doc.bookmark", label: "Add a Bookmark", group: "Document", keys: ["Ctrl+B"], words: "outline", run: () => addBookmark() },
+  { id: "doc.rotate_pages", label: "Rotate Pages Right", group: "Document", keys: ["Ctrl+Shift+R"], words: "turn", run: () => rotatePages(90) },
+  { id: "doc.duplicate_pages", label: "Duplicate Pages", group: "Document", run: () => duplicatePages() },
+  { id: "doc.delete_pages", label: "Delete Pages", group: "Document", keys: ["Ctrl+Shift+D"], words: "remove", enabled: () => (activeTab()?.doc.page_count ?? 0) > 1, run: () => deletePages() },
+  dialog("doc.crop", "Crop Pages…", { kind: "crop" }, "Document", { words: "trim margins" }),
+  dialog("doc.resize", "Change Page Size…", { kind: "resize" }, "Document", { words: "resize scale a4 letter paper" }),
+  dialog("doc.replace", "Replace Pages…", { kind: "replace" }, "Document", { words: "swap" }),
+  dialog("doc.insert", "Insert Pages…", { kind: "insert" }, "Document", { keys: ["Ctrl+Shift+I"] }),
+  dialog("doc.extract", "Extract Pages…", { kind: "extract" }, "Document", { words: "save some pages" }),
+  dialog("doc.split", "Split Document…", { kind: "extract", split: true }, "Document", { words: "divide separate", enabled: () => (activeTab()?.doc.page_count ?? 0) > 1 }),
+  dialog("doc.protect", "Password Protection…", { kind: "protect" }, "Document", { words: "encrypt lock security permissions" }),
+  dialog("doc.export_protected", "Export a Protected Copy…", { kind: "export", format: "pdf", protect: true }),
+  { id: "doc.signature_field", label: "Add a Signature Field", group: "Document", run: () => pickTool("field-signature") },
+  dialog("doc.timestamp", "Add a Timestamp…", { kind: "timestamp" }, "Document", { enabled: () => !get().prefs.lockdown }),
+  dialog("doc.sign", "Sign with a Certificate…", { kind: "sign" }),
+  dialog("doc.sanitize", "Remove Hidden Information…", { kind: "sanitize" }, "Document", { words: "metadata clean privacy", enabled: () => activeTab()?.facts?.hidden !== false }),
   dialog("doc.access", "Accessibility…", { kind: "access" }, "Document", { words: "tags screen reader alt text description structure language ua" }),
-  dialog("doc.ocr", "Recognize text (OCR)…", { kind: "ocr" }, "Document", { words: "scan searchable" }),
+  dialog("doc.ocr", "Recognize Text (OCR)…", { kind: "ocr" }, "Document", { words: "scan searchable" }),
   {
-    id: "doc.flatten", label: "Flatten comments and fields", group: "Document",
+    id: "doc.flatten", label: "Flatten Comments and Fields", group: "Document", enabled: () => !!(activeTab()?.annots?.length || activeTab()?.fields?.length),
     run: async () => {
-      if (await confirm("Flatten this document?", "Comments and form fields become part of the page and can no longer be edited.", "Flatten")) await change("annot.flatten", { forms: true })
+      if (await confirm("Flatten This Document?", "Comments and form fields become part of the page and can no longer be edited.", "Flatten")) await change("annot.flatten", { forms: true })
     },
   },
 
-  dialog("help.palette", "Find a command…", { kind: "palette" }, "Help", { keys: ["Ctrl+K", "Ctrl+Shift+P"], always: true }),
-  dialog("help.shortcuts", "Keyboard shortcuts", { kind: "shortcuts" }, "Help", { keys: ["F1"], always: true }),
-  { id: "help.update", label: "Check for updates", group: "Help", always: true, run: () => checkForUpdate(true) },
-  {
-    id: "help.auto_update", label: "Get updates automatically", group: "Help", always: true, words: "turn off disable stop automatic updates notifications",
-    enabled: () => !get().prefs.lockdown, checked: () => get().prefs.update_check, run: () => setPrefs({ update_check: !get().prefs.update_check }),
-  },
+  dialog("settings.open", "All Settings…", { kind: "settings" }, "Settings", { keys: ["Ctrl+,"], always: true, words: "preferences options configure colors features" }),
+  { id: "settings.dark", label: "Dark Mode", group: "Settings", always: true, words: "theme light night", checked: () => isDark(get().prefs.theme), run: () => setPrefs({ theme: isDark(get().prefs.theme) ? "light" : "dark" }) },
+  { id: "settings.updates", label: "Get Updates Automatically", group: "Settings", always: true, words: "turn off disable stop automatic updates notifications",
+    enabled: () => !get().prefs.lockdown, checked: () => get().prefs.update_check, run: () => setPrefs({ update_check: !get().prefs.update_check }) },
+  { id: "settings.lockdown", label: "Lockdown Mode", group: "Settings", always: true, words: "offline air gap airgapped airplane internet network private security", checked: () => get().prefs.lockdown, run: () => setLockdown(!get().prefs.lockdown) },
+
+  dialog("help.palette", "Search Commands…", { kind: "palette" }, "Help", { keys: ["Ctrl+K", "Ctrl+Shift+P"], always: true, words: "find a command", enabled: () => get().prefs.palette }),
+  dialog("help.shortcuts", "Keyboard Shortcuts", { kind: "shortcuts" }, "Help", { keys: ["F1"], always: true }),
+  { id: "help.update", label: "Check for Updates", group: "Help", always: true, enabled: () => !get().prefs.lockdown, run: () => checkForUpdate(true) },
   dialog("help.about", "About Feiye", { kind: "about" }, "Help", { always: true }),
 ]
 for (const id of [
-  "doc.bookmark", "doc.rotate_pages", "doc.insert", "edit.delete", "file.save", "file.print", "file.properties", "file.close", "edit.copy", "edit.find", "edit.settings", "view.actual", "view.single", "view.cover", "view.read",
+  "doc.bookmark", "doc.rotate_pages", "doc.insert", "edit.delete", "file.save", "file.print", "file.properties", "file.close", "edit.copy", "edit.find", "settings.dark", "view.actual", "view.single", "view.cover", "view.read",
   "panel.pages", "go.first", "go.back", "doc.labels", "doc.protect", "doc.ocr", "help.update",
 ]) {
   const a = actions.find((a) => a.id === id)

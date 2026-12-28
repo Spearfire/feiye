@@ -1,6 +1,6 @@
 import { memo, type ComponentType } from "react"
 import { useStore, type AskState, type DialogState } from "@/lib/store"
-import { AboutDialog, ConfirmDialog, GotoDialog, PaletteDialog, PasswordDialog, RecoverDialog, RedactionsDialog, SettingsDialog, ShortcutsDialog, UnsavedDialog, UpdateDialog } from "./app-dialogs"
+import { AboutDialog, ConfirmDialog, GotoDialog, PaletteDialog, PasswordDialog, RecoverDialog, RedactionsDialog, ShortcutsDialog, UnsavedDialog, UpdateDialog } from "./app-dialogs"
 import { AccessDialog } from "./access-dialog"
 import { BatchDialog } from "./batch-dialog"
 import { DecorDialog, LabelsDialog, LinkDialog } from "./content-dialogs"
@@ -9,6 +9,8 @@ import { CalibrateDialog, CropDialog, ReplaceDialog, ResizeDialog, ZoomDialog } 
 import { FieldDialog } from "./field-dialog"
 import { WithTab } from "./modal"
 import { PrintDialog } from "./print-dialog"
+import { SettingsDialog } from "./settings-dialog"
+import { Shade } from "./shade"
 import { ProtectDialog, SanitizeDialog, SignDialog, SignPadDialog, TimestampDialog } from "./security-dialogs"
 
 type Kind = NonNullable<DialogState>["kind"]
@@ -25,7 +27,7 @@ const ASK: Record<AskState["kind"], ComponentType<any>> = { password: PasswordDi
 export const Dialogs = memo(function Dialogs() {
   const ask = useStore((s) => s.ask)
   const Ask = ask && ASK[ask.kind]
-  return <><Current />{Ask && <Ask key={JSON.stringify(ask)} {...ask} />}</>
+  return <><Shade /><Current />{Ask && <Ask key={JSON.stringify(ask)} {...ask} />}</>
 })
 function Current() {
   const dialog = useStore((s) => s.dialog)

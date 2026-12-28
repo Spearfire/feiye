@@ -1,5 +1,5 @@
 import { Combine, FileImage, FilePlus2, FileText, FolderOpen, Pin, PinOff, X } from "lucide-react"
-import { Wordmark } from "@/components/wordmark"
+import { Logo } from "@/components/logo"
 import { IconButton } from "@/components/parts"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -17,21 +17,21 @@ export function Welcome() {
   const recent = useStore((s) => s.recent)
   const update = (path: string, patch: object) => attempt(async () => set({ recent: await call<RecentFile[]>("recent.update", { path, ...patch }) }))
   const fromImages = async () => {
-    const paths = await host.pickOpen({ title: "Choose images", multiple: true, filters: IMAGES })
+    const paths = await host.pickOpen({ title: "Choose Images", multiple: true, filters: IMAGES })
     if (paths.length) await openFiles(paths)
   }
   return (
     <main className="bg-background min-h-0 flex-1 overflow-y-auto" style={{ scrollbarGutter: "stable both-edges" }}>
       <div ref={middle} data-center className="flex w-[624px] flex-col gap-10">
         <div className="flex flex-col items-center gap-4 text-center">
-          <h1><Wordmark className="h-16 w-32" /></h1>
+          <h1><Logo className="size-20" /></h1>
         </div>
         <div className="grid grid-cols-4 gap-4">
           {([
             [FolderOpen, "Open", () => openFiles()],
             [Combine, "Merge", () => runAction("file.merge")],
-            [FileImage, "From images", fromImages],
-            [FilePlus2, "Blank page", () => runAction("file.new")],
+            [FileImage, "From Images", fromImages],
+            [FilePlus2, "Blank Page", () => runAction("file.new")],
           ] as const).map(([Icon, label, run]) => (
             <Button key={label} variant="outline" className="h-16 flex-col gap-2" onClick={() => void run()}>
               <Icon className="size-4!" />
@@ -42,7 +42,7 @@ export function Welcome() {
         {recent.length > 0 && (
           <Card>
             <CardHeader>
-              <CardTitle>Recent files</CardTitle>
+              <CardTitle>Recent Files</CardTitle>
               <CardAction>
                 <Button variant="ghost" size="sm" className="w-words" onClick={() => void attempt(async () => (await call("recent.clear"), await refreshRecent()))}>Clear</Button>
               </CardAction>
@@ -62,7 +62,7 @@ export function Welcome() {
                     </Item>
                     <div className="absolute inset-y-0 right-2 flex items-center opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
                       <IconButton icon={f.pinned ? PinOff : Pin} label={f.pinned ? "Unpin" : "Pin"} onClick={() => void update(f.path, { pinned: !f.pinned })} />
-                      <IconButton icon={X} label="Remove from list" onClick={() => void update(f.path, { remove: true })} />
+                      <IconButton icon={X} label="Remove from List" onClick={() => void update(f.path, { remove: true })} />
                     </div>
                   </div>
                 ))}

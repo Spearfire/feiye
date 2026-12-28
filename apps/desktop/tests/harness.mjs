@@ -26,8 +26,16 @@ export function serve(files, port) {
     },
   }
 }
+/** Newer browsers answer these with a promise, and Windows keeps the one the app runs in up to date. */
+const promising = () => {
+  for (const name of ["scrollIntoView", "scrollTo", "scrollBy", "scroll"]) {
+    const plain = Element.prototype[name]
+    Element.prototype[name] = function (...args) { return Promise.resolve(plain.apply(this, args)) }
+  }
+}
 /** Opens the interface, which may be asked for before the engine is up. */
 async function visit(page, url) {
+  await page.addInitScript(promising)
   for (let i = 0; ; i++) {
     try { return await page.goto(url) } catch (e) { if (i > 40) throw e; await new Promise((r) => setTimeout(r, 100)) }
   }

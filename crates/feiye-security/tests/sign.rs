@@ -283,7 +283,7 @@ fn existing_fields_can_be_signed_cleared_and_signed_again() {
 fn unreachable_timestamp_server_stops_the_signature() {
     let o = Options { timestamp_url: Some("http://127.0.0.1:9/tsa".into()), ..visible() };
     let e = sign(&mut open("report.pdf"), &rsa(), &o).unwrap_err();
-    assert!(e.to_string().contains("Nothing was signed"), "{e}");
+    assert!(e.to_string().contains("Nothing was signed") && e.to_string().contains("without a timestamp"), "{e}");
     let o = Options { timestamp_url: Some("file:///etc/passwd".into()), ..visible() };
     assert_eq!(sign(&mut open("report.pdf"), &rsa(), &o).unwrap_err().code(), "invalid");
 }

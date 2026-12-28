@@ -1,6 +1,6 @@
 import { GlobeLock, Minus, Moon, Search, Settings, Square, Sun, X } from "lucide-react"
 import { memo, useEffect, useState } from "react"
-import { Wordmark } from "@/components/wordmark"
+import { Logo } from "@/components/logo"
 import { IconButton } from "@/components/parts"
 import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
@@ -14,19 +14,23 @@ import { useStore } from "@/lib/store"
 import { useDark } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 
-const GROUPS: Action["group"][] = ["File", "Edit", "View", "Go", "Tools", "Document", "Help"]
+const GROUPS: Action["group"][] = ["File", "Edit", "View", "Go", "Tools", "Document", "Settings", "Help"]
 const drag = { "data-tauri-drag-region": true }
 
 /** The window's own frame: menus left, command search on the centre line, window buttons right. */
 export const TitleBar = memo(function TitleBar() {
+  const palette = useStore((s) => s.prefs.palette)
+  const themes = useStore((s) => s.prefs.theme_button)
   return (
-    <header {...drag} className="bg-sidebar centre-line h-[var(--bar)] shrink-0 border-b [--mid:28px] min-[1064px]:[--mid:192px] xl:[--mid:288px]" data-bar="title">
+    <header {...drag} className="bg-sidebar centre-line h-[var(--bar)] shrink-0 border-b [--mid:28px] min-[1152px]:[--mid:192px] xl:[--mid:288px]" data-bar="title">
       <div {...drag} className="flex min-w-0 items-center">
-        <span {...drag} className="flex shrink-0 pr-2 pl-4"><Wordmark start className="pointer-events-none h-5 w-10" /></span>
+        {/* Above the icons of the bar at the left. */}
+        <span {...drag} className="flex w-11 shrink-0 justify-center"><Logo className="pointer-events-none size-5" /></span>
         <Menubar className="h-7 gap-0 border-0 bg-transparent p-0">
           {GROUPS.map((g) => (
             <MenubarMenu key={g}>
-              <MenubarTrigger className="w-words h-7 justify-center py-0 text-muted-foreground aria-expanded:text-foreground focus-visible:bg-muted">{g}</MenubarTrigger>
+              {/* Menus open with a click. Passing over the others must not open them. */}
+              <MenubarTrigger onPointerEnter={(e) => e.preventDefault()} className="w-words h-7 justify-center py-0 max-[1023px]:px-1.5 text-muted-foreground aria-expanded:text-foreground focus-visible:bg-muted">{g}</MenubarTrigger>
               <MenubarContent className="max-h-[calc(100vh-4rem)] w-80 overflow-y-auto">
                 {actions.filter((a) => a.group === g).map((a) => <Entry key={a.id} a={a} />)}
               </MenubarContent>
@@ -34,15 +38,15 @@ export const TitleBar = memo(function TitleBar() {
           ))}
         </Menubar>
       </div>
-      <Button variant="outline" className="w-full justify-start font-normal max-[1063px]:justify-center max-[1063px]:px-0" aria-label="Search commands" data-center onClick={() => runAction("help.palette")}>
+      {!palette ? <div {...drag} data-center /> : <Button variant="outline" className="w-full justify-start font-normal max-[1151px]:justify-center max-[1151px]:px-0" aria-label="Search Commands" data-center onClick={() => runAction("help.palette")}>
         <Search />
-        <span className="flex-1 text-left max-[1063px]:hidden">Search commands</span>
-        <Kbd className="max-[1063px]:hidden">Ctrl K</Kbd>
-      </Button>
+        <span className="flex-1 text-left max-[1151px]:hidden">Search Commands</span>
+        <Kbd className="max-[1151px]:hidden">Ctrl K</Kbd>
+      </Button>}
       <div {...drag} className="flex h-full items-center justify-end gap-1">
         <Lockdown />
-        <ThemeToggle />
-        <IconButton icon={Settings} label="Settings" keys="Ctrl+," onClick={() => runAction("edit.settings")} />
+        {themes && <ThemeToggle />}
+        <IconButton icon={Settings} label="Settings" keys="Ctrl+," onClick={() => runAction("settings.open")} />
         <WindowButtons />
       </div>
     </header>
@@ -73,13 +77,13 @@ function Entry({ a }: { a: Action }) {
 /** Only there while Feiye is kept off the internet. */
 function Lockdown() {
   const on = useStore((s) => s.prefs.lockdown)
-  return on && <IconButton icon={GlobeLock} label="Lockdown is on" onClick={() => runAction("edit.lockdown")} />
+  return on && <IconButton icon={GlobeLock} label="Lockdown is on" onClick={() => runAction("settings.lockdown")} />
 }
 
 /** One click between light and dark. "Match Windows" stays available in Settings. */
 function ThemeToggle() {
   const dark = useDark()
-  return <IconButton icon={dark ? Sun : Moon} label={dark ? "Light mode" : "Dark mode"} onClick={() => setPrefs({ theme: dark ? "light" : "dark" })} />
+  return <IconButton icon={dark ? Sun : Moon} label={dark ? "Light Mode" : "Dark Mode"} onClick={() => setPrefs({ theme: dark ? "light" : "dark" })} />
 }
 
 const windowButton = "h-full w-11 rounded-none"

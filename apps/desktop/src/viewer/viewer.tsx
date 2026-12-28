@@ -61,11 +61,11 @@ function Pane({ tab, focused, right }: { tab: Tab; focused: boolean; right: bool
     swapPanes()
   }
   return (
-    <section ref={ref} aria-label={right ? "Right pane" : "Left pane"} data-focused={focused} className="flex h-full flex-col" onPointerDownCapture={use} onFocusCapture={use}>
+    <section ref={ref} aria-label={right ? "Right Pane" : "Left Pane"} data-focused={focused} className="flex h-full flex-col" onPointerDownCapture={use} onFocusCapture={use}>
       <header className="bg-sidebar grid h-[var(--bar)] shrink-0 grid-cols-[1.75rem_minmax(0,1fr)_1.75rem] items-center gap-2 border-b px-1">
         <FileText className={cn("size-3.5 justify-self-center", !focused && "text-muted-foreground")} aria-hidden />
-        <Choice label="Document in this pane" className={cn("w-full justify-center border-transparent bg-transparent!", !focused && "text-muted-foreground")} value={tab.id} onChange={(id) => set({ active: id })} options={tabs.map((t) => [t.id, t.doc.name] as const)} />
-        <IconButton icon={X} label="Close this pane" onClick={() => {
+        <Choice label="Document in This Pane" className={cn("w-full justify-center border-transparent bg-transparent!", !focused && "text-muted-foreground")} value={tab.id} onChange={(id) => set({ active: id })} options={tabs.map((t) => [t.id, t.doc.name] as const)} />
+        <IconButton icon={X} label="Close This Pane" onClick={() => {
           const s = get()
           // The other document stays, at the place it was.
           if (s.split) swapPanes()

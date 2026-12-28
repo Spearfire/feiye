@@ -37,7 +37,7 @@ export function ToolGrid({ items }: { items: ToolItem[] }) {
 }
 function Sticky() {
   const sticky = useStore((s) => s.prefs.sticky)
-  return <CheckBox label="Keep the tool selected after use" checked={sticky} onChange={(sticky) => setPrefs({ sticky })} />
+  return <CheckBox label="Keep the Tool Selected After Use" checked={sticky} onChange={(sticky) => setPrefs({ sticky })} />
 }
 
 export function CommentTools({ tab }: { tab: Tab }) {
@@ -46,7 +46,7 @@ export function CommentTools({ tab }: { tab: Tab }) {
       <Section title="Text">
         <ToolGrid items={[
           ["highlight", "Highlight", Highlighter], ["underline", "Underline", Underline], ["strikeout", "Strike", Strikethrough], ["squiggly", "Squiggly", Waves],
-          ["note", "Note", MessageSquare], ["textbox", "Text box", Type], ["callout", "Callout", MessageSquareQuote], ["typewriter", "Type", Baseline],
+          ["note", "Note", MessageSquare], ["textbox", "Text Box", Type], ["callout", "Callout", MessageSquareQuote], ["typewriter", "Type", Baseline],
           ["caret", "Insert", CornerDownLeft], ["replace", "Replace", Replace], ["file", "Attach", Paperclip], ["eraser", "Eraser", Eraser],
         ]} />
       </Section>
@@ -71,12 +71,12 @@ function Stamps() {
   const tool = useStore((s) => s.tool)
   useEffect(() => void attempt(async () => setStamps(await call<StampInfo[]>("annot.stamps"))), [])
   const custom = async () => {
-    const [image_path] = await host.pickOpen({ title: "Choose a stamp image", filters: IMAGES })
+    const [image_path] = await host.pickOpen({ title: "Choose a Stamp Image", filters: IMAGES })
     if (image_path) set({ tool: "stamp", pending: { image_path, aspect: await imageAspect(image_path) } })
   }
   return (
-    <Section title="Stamps" action={<IconButton icon={ImagePlus} label="Stamp from an image" className="-mr-3" onClick={() => void custom()} />}>
-      <Choice label="Stamp set" value={category} onChange={setCategory} options={[["standard", "Standard"], ["sign", "Sign here"], ["dynamic", "With name and date"]]} />
+    <Section title="Stamps" action={<IconButton icon={ImagePlus} label="Stamp from an Image" className="-mr-3" onClick={() => void custom()} />}>
+      <Choice label="Stamp Set" value={category} onChange={setCategory} options={[["standard", "Standard"], ["sign", "Sign Here"], ["dynamic", "With Name and Date"]]} />
       <ToggleGroup type="single" variant="outline" spacing={1} className="grid w-full grid-cols-2" value={tool === "stamp" ? (pending?.stamp ?? "") : ""}
         onValueChange={(stamp) => set(stamp ? { tool: "stamp", pending: { stamp } } : { tool: "select", pending: null })}>
         {stamps.filter((s) => s.category === category).map((s) => (
@@ -97,7 +97,7 @@ export function SignTools({ tab }: { tab: Tab }) {
   useEffect(() => void loadSignatures().then(setSaved), [dialog])
   return (
     <>
-      <Section title="Fill in">
+      <Section title="Fill In">
         <ToolGrid items={[
           ["typewriter", "Text", Type], ["check", "Check", Check], ["cross", "Cross", X], ["dot", "Dot", CircleDot],
           ["date", "Date", CalendarDays], ["ink", "Draw", Pencil], ["circle", "Circle", Circle], ["line", "Line", Minus],
@@ -105,8 +105,8 @@ export function SignTools({ tab }: { tab: Tab }) {
         <Sticky />
       </Section>
       <StyleEditor tab={tab} />
-      <Section title="Signatures" action={<IconButton icon={Plus} label="Add a signature" className="-mr-3" onClick={() => openDialog({ kind: "sign-pad" })} />}>
-        {!saved.length && <Button variant="outline" className="h-16" onClick={() => openDialog({ kind: "sign-pad" })}><Signature />Add your signature</Button>}
+      <Section title="Signatures" action={<IconButton icon={Plus} label="Add a Signature" className="-mr-3" onClick={() => openDialog({ kind: "sign-pad" })} />}>
+        {!saved.length && <Button variant="outline" className="h-16" onClick={() => openDialog({ kind: "sign-pad" })}><Signature />Add Your Signature</Button>}
         {saved.map((s) => (
           <div key={s.id} className="group relative">
             <Toggle variant="outline" pressed={pending?.image_data === s.image} onPressedChange={() => placeSignature(s)} aria-label={`Place ${s.kind}`} className="h-16 w-full bg-white! p-2 data-[state=on]:ring-2 data-[state=on]:ring-ring">
@@ -116,7 +116,7 @@ export function SignTools({ tab }: { tab: Tab }) {
           </div>
         ))}
         <FieldDescription>Pictures of signatures show intent but prove nothing. For a tamper-evident signature, use a certificate.</FieldDescription>
-        <Button variant="outline" onClick={() => openDialog({ kind: "sign" })}><PenLine />Sign with a certificate</Button>
+        <Button variant="outline" onClick={() => openDialog({ kind: "sign" })}><PenLine />Sign with a Certificate</Button>
       </Section>
     </>
   )
@@ -137,8 +137,8 @@ export function MeasureTools({ tab }: { tab: Tab }) {
       </Section>
       <Section title="Scale">
         <Row label="Unit"><Choice label="Unit" value={unit[0]} onChange={(u) => apply({ unit: u, scale: ratio * UNITS.find((x) => x[0] === u)![2] })} options={UNITS.map(([u, l]) => [u, l] as const)} /></Row>
-        <Row label="Scale, 1 to"><NumberInput label="Drawing scale" min={0.0001} max={1e6} value={ratio} onChange={(r) => apply({ scale: r * unit[2] })} /></Row>
-        <Button variant={tool === "calibrate" ? "secondary" : "outline"} onClick={() => runAction("tool.calibrate")}><Ruler />Set from a known length</Button>
+        <Row label="Scale, 1 to"><NumberInput label="Drawing Scale" min={0.0001} max={1e6} value={ratio} onChange={(r) => apply({ scale: r * unit[2] })} /></Row>
+        <Button variant={tool === "calibrate" ? "secondary" : "outline"} onClick={() => runAction("tool.calibrate")}><Ruler />Set from a Known Length</Button>
         <Row label="Decimals"><NumberInput label="Decimals" min={0} max={6} value={m.precision} onChange={(precision) => apply({ precision: Math.round(precision) })} /></Row>
       </Section>
       <StyleEditor tab={tab} />

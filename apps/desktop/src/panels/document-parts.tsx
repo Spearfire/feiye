@@ -41,7 +41,7 @@ export function AttachmentsPanel({ tab }: { tab: Tab }) {
             </ItemContent>
             <ItemActions className="gap-0">
               <IconButton icon={Download} label="Save" onClick={async () => {
-              const path = await host.pickSave({ title: "Save attachment", name: a.name })
+              const path = await host.pickSave({ title: "Save Attachment", name: a.name })
               if (path) await attempt(() => call("attach.save", { doc: tab.id, id: a.id, path }))
             }} />
             <IconButton icon={Trash2} label="Remove" onClick={() => void change("attach.delete", { id: a.id })} />
@@ -51,9 +51,9 @@ export function AttachmentsPanel({ tab }: { tab: Tab }) {
       </ItemGroup></ScrollArea>
       <PanelFooter>
         <Button variant="outline" className="w-full" onClick={async () => {
-          const paths = await host.pickOpen({ title: "Attach files", multiple: true })
+          const paths = await host.pickOpen({ title: "Attach Files", multiple: true })
           for (const path of paths) await change("attach.add", { path })
-        }}><Plus />Attach a file</Button>
+        }}><Plus />Attach a File</Button>
       </PanelFooter>
     </>
   )
@@ -107,19 +107,19 @@ export function SignaturesPanel({ tab }: { tab: Tab }) {
                 {s.changes.map((c) => <p key={c} className="text-amber-700 dark:text-amber-400">{c}</p>)}
                 {([
                   ["Signed", `${formatDate(s.time)}${s.time_source === "claimed" ? " (signer's clock)" : " (timestamped)"}`],
-                  ["Reason", s.reason], ["Location", s.location], ["Issued by", s.issuer], ["Email", s.email], ["Algorithm", s.algorithm],
+                  ["Reason", s.reason], ["Location", s.location], ["Issued By", s.issuer], ["Email", s.email], ["Algorithm", s.algorithm],
                 ] as const).map(([k, v]) => v && <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
                 {s.chain.length > 0 && <div><dt>Certificate</dt>{s.chain.map((c) => <dd key={c.subject + c.from}>{c.subject}, valid {formatDate(c.from, false)} to {formatDate(c.to, false)}</dd>)}</div>}
                 <Button variant="outline" className="mt-1" onClick={async () => {
-                  if (await confirm("Clear this signature?", "The signature is removed from the document. You can undo this.", "Clear signature", true)) await change("sign.clear", { field: s.field })
-                }}>Clear signature</Button>
+                  if (await confirm("Clear This Signature?", "The signature is removed from the document. You can undo this.", "Clear Signature", true)) await change("sign.clear", { field: s.field })
+                }}>Clear Signature</Button>
               </dl>
               </CollapsibleContent>
             </Collapsible>
           )
         })}
       </div></ScrollArea>
-      <PanelFooter><Button variant="outline" className="w-full" onClick={() => set({ dialog: { kind: "sign" } })}>Sign with a certificate</Button></PanelFooter>
+      <PanelFooter><Button variant="outline" className="w-full" onClick={() => set({ dialog: { kind: "sign" } })}>Sign with a Certificate</Button></PanelFooter>
     </>
   )
 }

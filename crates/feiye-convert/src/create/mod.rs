@@ -5,7 +5,7 @@ pub(crate) use decode::pack;
 pub mod jpeg;
 
 use crate::parallel::{self, ordered};
-use crate::pdf_out;
+use crate::{pdf_out, Progress};
 use decode::Embedded;
 use lopdf::{dictionary, Dictionary, Document, Object, Stream};
 use serde::Deserialize;
@@ -58,7 +58,7 @@ pub struct ImagePages {
 }
 
 /// One page per picture, or per frame of a multi-page TIFF.
-pub fn from_images(paths: &[PathBuf], o: &ImagePages) -> Result<Vec<u8>> {
+pub fn from_images(paths: &[PathBuf], o: &ImagePages, progress: Progress) -> Result<Vec<u8>> {
     if paths.is_empty() {
         return Err(Error::Invalid("Choose at least one picture.".into()));
     }
@@ -69,11 +69,11 @@ pub fn from_images(paths: &[PathBuf], o: &ImagePages) -> Result<Vec<u8>> {
         paths.len(),
         parallel::cores().min(4),
         |i| decode::load(&paths[i]),
-        |_, frames: Vec<Embedded>| {
+        |i, frames: Vec<Embedded>| {
             for f in frames {
                 kids.push(image_page(&mut d, tree, f, o).into());
             }
-            Ok(())
+            progress(i + 1, paths.len())
         },
     )?;
     let title = (paths.len() == 1).then(|| crate::files::stem(&paths[0]));

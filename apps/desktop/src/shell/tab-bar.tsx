@@ -25,7 +25,7 @@ export const TabBar = memo(function TabBar() {
   return (
     <Tabs value={active == null ? "home" : String(active)} onValueChange={(v) => (endEditing(), set({ active: v === "home" ? null : +v }))}
       className="bg-sidebar h-[var(--bar)] shrink-0 flex-row! items-stretch gap-0 border-b" data-bar="tabs">
-      <TabsList ref={list} onWheel={(e) => !e.deltaX && e.currentTarget.scrollBy({ left: e.deltaY })} variant="line" aria-label="Open documents" className="h-full! min-w-0 justify-start gap-0 overflow-x-auto overflow-y-hidden p-0 [scrollbar-width:none]">
+      <TabsList ref={list} onWheel={(e) => !e.deltaX && e.currentTarget.scrollBy({ left: e.deltaY })} variant="line" aria-label="Open Documents" className="h-full! min-w-0 justify-start gap-0 overflow-x-auto overflow-y-hidden p-0 [scrollbar-width:none]">
         <TabsTrigger value="home" className={tab}><House />Home</TabsTrigger>
         {docs.map((t) => (
           <ContextMenu key={t.id}>
@@ -35,20 +35,20 @@ export const TabBar = memo(function TabBar() {
               <FileText /><span className="truncate">{t.name}</span>
             </TabsTrigger>
             <Button variant="ghost" size="icon-xs" aria-label={`Close ${t.name}`} className="absolute top-1/2 inset-y-2 top-2! right-3 translate-y-0!" onClick={() => void closeTabs([t.id])}>
-              {t.dirty && <span className="bg-foreground absolute size-2 rounded-full group-hover:opacity-0" title="Unsaved changes" />}
+              {t.dirty && <span className="bg-foreground absolute size-2 rounded-full group-hover:opacity-0" title="Unsaved Changes" />}
               <X className={cn("size-3!", t.id !== active || t.dirty ? "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100" : "opacity-60")} />
             </Button>
           </div>
           </ContextMenuTrigger>
           <ContextMenuContent className="min-w-48">
             <ContextMenuItem onSelect={() => void save(t.id)} disabled={!t.dirty && !!t.path}>Save</ContextMenuItem>
-            <ContextMenuItem onSelect={() => (active == null && set({ active: t.id }), splitWith(t.id))}>Open in split view</ContextMenuItem>
-            <ContextMenuItem disabled={!t.path} onSelect={() => void attempt(() => call("platform.reveal", { path: t.path }))}>Show in folder</ContextMenuItem>
-            <ContextMenuItem disabled={!t.path} onSelect={() => void navigator.clipboard.writeText(t.path!)}>Copy path</ContextMenuItem>
+            <ContextMenuItem onSelect={() => (active == null && set({ active: t.id }), splitWith(t.id))}>Open in Split View</ContextMenuItem>
+            <ContextMenuItem disabled={!t.path} onSelect={() => void attempt(() => call("platform.reveal", { path: t.path }))}>Show in Folder</ContextMenuItem>
+            <ContextMenuItem disabled={!t.path} onSelect={() => void navigator.clipboard.writeText(t.path!)}>Copy Path</ContextMenuItem>
             <ContextMenuSeparator />
             <ContextMenuItem onSelect={() => void closeTabs([t.id])}>Close</ContextMenuItem>
-            <ContextMenuItem disabled={docs.length < 2} onSelect={() => void closeTabs(docs.filter((o) => o.id !== t.id).map((o) => o.id))}>Close others</ContextMenuItem>
-            <ContextMenuItem disabled={t === docs[docs.length - 1]} onSelect={() => void closeTabs(docs.slice(docs.indexOf(t) + 1).map((o) => o.id))}>Close tabs to the right</ContextMenuItem>
+            <ContextMenuItem disabled={docs.length < 2} onSelect={() => void closeTabs(docs.filter((o) => o.id !== t.id).map((o) => o.id))}>Close Others</ContextMenuItem>
+            <ContextMenuItem disabled={t === docs[docs.length - 1]} onSelect={() => void closeTabs(docs.slice(docs.indexOf(t) + 1).map((o) => o.id))}>Close Tabs to the Right</ContextMenuItem>
           </ContextMenuContent>
           </ContextMenu>
         ))}

@@ -156,7 +156,7 @@ export function PrintDialog({ tab }: { tab: Tab }) {
           <Section>
             <Row label="Printer">
               <Choice label="Printer" value={o.printer} onChange={(printer) => patch({ printer, own_size: null })} options={printers.map((p) => [p.id, p.name] as const)} />
-              {!pdf && host.kind === "app" && <IconButton icon={Settings2} label="Printer's own settings" className="shrink-0" onClick={() => void attempt(() => call("print.properties", { printer: o.printer }))} />}
+              {!pdf && host.kind === "app" && <IconButton icon={Settings2} label="Printer's Own Settings" className="shrink-0" onClick={() => void attempt(() => call("print.properties", { printer: o.printer }))} />}
             </Row>
             {!pdf && (
               <>
@@ -166,30 +166,30 @@ export function PrintDialog({ tab }: { tab: Tab }) {
             )}
             <Row label="Paper">
               <Choice label="Paper" value={own ? "own" : (o.paper ?? "")} onChange={(paper) => patch(paper === "own" ? { own_size: true } : { paper, own_size: false })}
-                options={[...(o.type === "size" ? [["own" as string | number, "Same as document"] as const] : []), ...(caps?.papers ?? []).map((p) => [p.id, p.name] as const)]} />
+                options={[...(o.type === "size" ? [["own" as string | number, "Same as Document"] as const] : []), ...(caps?.papers ?? []).map((p) => [p.id, p.name] as const)]} />
             </Row>
             {o.type === "size" && (
               <>
-                <Row label="Scaling"><Choice label="Scaling" value={o.mode} onChange={(mode) => patch({ mode })} options={[["shrink", "Shrink large pages"], ["fit", "Fit to paper"], ["fill", "Fill paper, crop edges"], ["actual", "Actual size"], ["custom", "Custom scale"]]} /></Row>
+                <Row label="Scaling"><Choice label="Scaling" value={o.mode} onChange={(mode) => patch({ mode })} options={[["shrink", "Shrink Large Pages"], ["fit", "Fit to Paper"], ["fill", "Fill Paper, Crop Edges"], ["actual", "Actual Size"], ["custom", "Custom Scale"]]} /></Row>
                 {o.mode === "custom" && <Row label="Scale"><NumberInput label="Scale" unit="%" min={1} max={1000} value={o.scale} onChange={(scale) => patch({ scale })} /></Row>}
               </>
             )}
             {!!caps?.bins.length && <Row label="Tray"><Choice label="Tray" value={o.bin ?? "auto"} onChange={(b) => patch({ bin: b === "auto" ? null : b })} options={[["auto" as string | number, "Automatic"], ...caps.bins.map((b) => [b.id, b.name] as const)]} /></Row>}
             {!own && <Row label="Orientation"><Choice label="Orientation" value={o.orientation} onChange={(orientation) => patch({ orientation })} options={[["auto", "Automatic"], ["portrait", "Portrait"], ["landscape", "Landscape"]]} /></Row>}
             {caps?.duplex && o.type !== "booklet" && (
-              <Row label="Both sides"><Choice label="Both sides" value={o.duplex} onChange={(duplex) => patch({ duplex })} options={[["off", "Off"], ["long", "Flip on long edge"], ["short", "Flip on short edge"]]} /></Row>
+              <Row label="Both Sides"><Choice label="Both Sides" value={o.duplex} onChange={(duplex) => patch({ duplex })} options={[["off", "Off"], ["long", "Flip on Long Edge"], ["short", "Flip on Short Edge"]]} /></Row>
             )}
           </Section>
           <Section title="Ink">
-            <Row label="Color"><Choice label="Color" value={o.color} onChange={(color) => patch({ color })} options={[...(caps?.color === false ? [] : [["color", "Color"] as const]), ["gray", "Grayscale"], ["mono", "Black and white"]]} /></Row>
-            <Row label="Save ink"><Choice label="Save ink" value={o.save_ink} onChange={(save_ink) => patch({ save_ink })} options={[["off", "Off"], ["low", "A little"], ["medium", "Medium"], ["high", "As much as possible"]]} /></Row>
-            {o.save_ink !== "off" && <Row label=""><Check label="Keep text dark" checked={o.keep_text_dark} onChange={(keep_text_dark) => patch({ keep_text_dark })} /></Row>}
+            <Row label="Color"><Choice label="Color" value={o.color} onChange={(color) => patch({ color })} options={[...(caps?.color === false ? [] : [["color", "Color"] as const]), ["gray", "Grayscale"], ["mono", "Black and White"]]} /></Row>
+            <Row label="Save Ink"><Choice label="Save Ink" value={o.save_ink} onChange={(save_ink) => patch({ save_ink })} options={[["off", "Off"], ["low", "A Little"], ["medium", "Medium"], ["high", "As Much as Possible"]]} /></Row>
+            {o.save_ink !== "off" && <Row label=""><Check label="Keep Text Dark" checked={o.keep_text_dark} onChange={(keep_text_dark) => patch({ keep_text_dark })} /></Row>}
             {pdf && o.color === "mono" && <FieldDescription>Black and white is made of dots, so pages are saved as pictures and their text cannot be selected.</FieldDescription>}
           </Section>
           {tab.doc.page_count > 1 && <Section title="Pages">
             {range.ui}
-            <Row label="Include"><Choice label="Include" value={o.subset} onChange={(subset) => patch({ subset })} options={[["all", "Odd and even"], ["odd", "Odd pages only"], ["even", "Even pages only"]]} /></Row>
-            <Check label="Last page first" checked={o.reverse} onChange={(reverse) => patch({ reverse })} />
+            <Row label="Include"><Choice label="Include" value={o.subset} onChange={(subset) => patch({ subset })} options={[["all", "Odd and Even"], ["odd", "Odd Pages Only"], ["even", "Even Pages Only"]]} /></Row>
+            <Check label="Last Page First" checked={o.reverse} onChange={(reverse) => patch({ reverse })} />
           </Section>}
           <Section title="Layout">
             <Tabs value={o.type} onValueChange={(t) => patch({ type: t as LayoutType })}>
@@ -197,36 +197,36 @@ export function PrintDialog({ tab }: { tab: Tab }) {
                 <TabsTrigger value="size">Single</TabsTrigger><TabsTrigger value="multiple">Multiple</TabsTrigger><TabsTrigger value="booklet">Booklet</TabsTrigger><TabsTrigger value="poster">Poster</TabsTrigger>
               </TabsList>
               <TabsContent value="multiple" className="grid gap-3 pt-3">
-                <Row label="Pages per sheet">
-                  <Choice label="Pages per sheet" value={[1, 2, 4, 6, 9, 16].includes(o.cols * o.rows) ? `${o.cols}x${o.rows}` : "custom"} onChange={(v) => v !== "custom" && patch({ cols: +v.split("x")[0], rows: +v.split("x")[1], either_way: true })}
+                <Row label="Pages per Sheet">
+                  <Choice label="Pages per Sheet" value={[1, 2, 4, 6, 9, 16].includes(o.cols * o.rows) ? `${o.cols}x${o.rows}` : "custom"} onChange={(v) => v !== "custom" && patch({ cols: +v.split("x")[0], rows: +v.split("x")[1], either_way: true })}
                     options={[...new Map([["2x1", "2"], ["2x2", "4"], ["3x2", "6"], ["3x3", "9"], ["4x4", "16"], [`${o.cols}x${o.rows}`, `${o.cols * o.rows}`], ...([1, 2, 4, 6, 9, 16].includes(o.cols * o.rows) ? [] : [["custom", `${o.cols * o.rows}`]])] as [string, string][])]} />
                 </Row>
-                <Row label="Across, down">
+                <Row label="Across, Down">
                   <NumberInput label="Across" min={1} max={10} value={o.cols} onChange={(cols) => patch({ cols: Math.round(cols), either_way: false })} />
                   <NumberInput label="Down" min={1} max={10} value={o.rows} onChange={(rows) => patch({ rows: Math.round(rows), either_way: false })} />
                 </Row>
-                <Row label="Order"><Choice label="Page order" value={o.order} onChange={(order) => patch({ order })} options={[["horizontal", "Across, then down"], ["horizontal_reversed", "Across, right to left"], ["vertical", "Down, then across"], ["vertical_reversed", "Down, right to left"]]} /></Row>
-                <Row label="Space between"><NumberInput label="Space between pages" unit="pt" min={0} max={144} value={o.gap} onChange={(gap) => patch({ gap })} /></Row>
-                <Check label="Draw a border around each page" checked={o.border} onChange={(border) => patch({ border })} />
+                <Row label="Order"><Choice label="Page Order" value={o.order} onChange={(order) => patch({ order })} options={[["horizontal", "Across, Then Down"], ["horizontal_reversed", "Across, Right to Left"], ["vertical", "Down, Then Across"], ["vertical_reversed", "Down, Right to Left"]]} /></Row>
+                <Row label="Space Between"><NumberInput label="Space Between Pages" unit="pt" min={0} max={144} value={o.gap} onChange={(gap) => patch({ gap })} /></Row>
+                <Check label="Draw a Border Around Each Page" checked={o.border} onChange={(border) => patch({ border })} />
               </TabsContent>
               <TabsContent value="booklet" className="grid gap-3 pt-3">
-                <Row label="Binding"><Choice label="Binding" value={o.binding} onChange={(binding) => patch({ binding })} options={[["left", "Left"], ["right", "Right"], ["left_tall", "Left, tall"], ["right_tall", "Right, tall"]]} /></Row>
-                <Row label="Sides"><Choice label="Sides" value={o.booklet} onChange={(booklet) => patch({ booklet })} options={[["both", "Both sides"], ["front", "Front sides only"], ["back", "Back sides only"]]} /></Row>
+                <Row label="Binding"><Choice label="Binding" value={o.binding} onChange={(binding) => patch({ binding })} options={[["left", "Left"], ["right", "Right"], ["left_tall", "Left, Tall"], ["right_tall", "Right, Tall"]]} /></Row>
+                <Row label="Sides"><Choice label="Sides" value={o.booklet} onChange={(booklet) => patch({ booklet })} options={[["both", "Both Sides"], ["front", "Front Sides Only"], ["back", "Back Sides Only"]]} /></Row>
                 {caps && !caps.duplex && <p className="text-muted-foreground text-xs text-pretty">This printer cannot print both sides by itself. Print the front sides, put the stack back in, then print the back sides.</p>}
               </TabsContent>
               <TabsContent value="poster" className="grid gap-3 pt-3">
-                <Row label="Scale"><NumberInput label="Poster scale" unit="%" min={1} max={2000} step={10} value={o.poster_scale} onChange={(poster_scale) => patch({ poster_scale })} /></Row>
+                <Row label="Scale"><NumberInput label="Poster Scale" unit="%" min={1} max={2000} step={10} value={o.poster_scale} onChange={(poster_scale) => patch({ poster_scale })} /></Row>
                 <Row label="Overlap"><NumberInput label="Overlap" unit="pt" min={0} max={144} value={o.overlap} onChange={(overlap) => patch({ overlap })} /></Row>
-                <Check label="Cut marks" checked={o.cut_marks} onChange={(cut_marks) => patch({ cut_marks })} />
-                <Check label="Label each sheet" checked={o.labels} onChange={(labels) => patch({ labels })} />
-                <Check label="Tile only pages larger than the paper" checked={o.only_large} onChange={(only_large) => patch({ only_large })} />
+                <Check label="Cut Marks" checked={o.cut_marks} onChange={(cut_marks) => patch({ cut_marks })} />
+                <Check label="Label Each Sheet" checked={o.labels} onChange={(labels) => patch({ labels })} />
+                <Check label="Tile Only Pages Larger Than the Paper" checked={o.only_large} onChange={(only_large) => patch({ only_large })} />
               </TabsContent>
             </Tabs>
-            <Check label="Turn pages to match the paper" checked={o.auto_rotate} onChange={(auto_rotate) => patch({ auto_rotate })} />
-            <Check label="Center on the paper" checked={o.center} onChange={(center) => patch({ center })} />
+            <Check label="Turn Pages to Match the Paper" checked={o.auto_rotate} onChange={(auto_rotate) => patch({ auto_rotate })} />
+            <Check label="Center on the Paper" checked={o.center} onChange={(center) => patch({ center })} />
           </Section>
           <Section title="Content">
-            <Row label="Print"><Choice label="What to print" value={o.content} onChange={(content) => patch({ content })} options={[["markups", "Document and comments"], ["document", "Document only"], ["stamps", "Document and stamps"], ["forms_only", "Form answers only"]]} /></Row>
+            <Row label="Print"><Choice label="What to Print" value={o.content} onChange={(content) => patch({ content })} options={[["markups", "Document and Comments"], ["document", "Document Only"], ["stamps", "Document and Stamps"], ["forms_only", "Form Answers Only"]]} /></Row>
             <Row label="Quality"><Choice label="Quality" value={o.dpi} onChange={(dpi) => patch({ dpi })} options={[...new Set([150, 300, 600, o.dpi, ...(caps?.dpis ?? []).filter((d) => d <= 1200)])].sort((a, b) => a - b).map((d) => [d, `${d} dpi`] as const)} /></Row>
           </Section>
         </ScrollArea>
@@ -265,15 +265,15 @@ function Preview({ tab, settings, side, sides, setSide, ready, scale }: { tab: T
   return (
     <div className="bg-desk flex min-h-0 flex-col">
       <div className="relative min-h-0 flex-1" data-preview>
-        <canvas ref={ref} aria-label="Print preview" className="absolute inset-0 m-auto max-h-[calc(100%-2.5rem)] max-w-[calc(100%-3rem)] bg-white shadow-[0_0_0_1px_var(--page-edge),0_8px_24px_-12px_rgb(0_0_0/.35)]" style={{ visibility: "hidden", opacity: busy ? 0.4 : 1 }} />
+        <canvas ref={ref} aria-label="Print Preview" className="absolute inset-0 m-auto max-h-[calc(100%-2.5rem)] max-w-[calc(100%-3rem)] bg-white shadow-[0_0_0_1px_var(--page-edge),0_8px_24px_-12px_rgb(0_0_0/.35)]" style={{ visibility: "hidden", opacity: busy ? 0.4 : 1 }} />
         {busy && <Spinner className="absolute inset-0 m-auto size-5" />}
       </div>
       <div className="centre-line h-11 shrink-0 px-4 [--mid:152px] text-xs/relaxed">
         <span className="text-muted-foreground">{scale ? `${Math.round(scale)}%` : ""}</span>
         <div className="flex items-center gap-2">
-          <Button type="button" variant="ghost" size="icon" aria-label="Previous side" disabled={!side} onClick={() => setSide(side - 1)}><ChevronLeft /></Button>
+          <Button type="button" variant="ghost" size="icon" aria-label="Previous Side" disabled={!side} onClick={() => setSide(side - 1)}><ChevronLeft /></Button>
           <span className="w-20 text-center">{sides ? `${side + 1} of ${sides}` : "Nothing"}</span>
-          <Button type="button" variant="ghost" size="icon" aria-label="Next side" disabled={side + 1 >= sides} onClick={() => setSide(side + 1)}><ChevronRight /></Button>
+          <Button type="button" variant="ghost" size="icon" aria-label="Next Side" disabled={side + 1 >= sides} onClick={() => setSide(side + 1)}><ChevronRight /></Button>
         </div>
         <span />
       </div>

@@ -2,10 +2,10 @@ import { openDialog } from "@/lib/actions"
 import { memo, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { addAnnots, attempt, change, confirm, setPrefs } from "@/lib/docs"
-import { boundsOf, normRect, quadOf, type PageTransform } from "@/lib/geometry"
+import { boundsOf, measured, normRect, quadOf, type PageTransform } from "@/lib/geometry"
 import { host } from "@/lib/host"
 import { drawPicture } from "@/lib/pixels"
-import { get, patchTab, set, styleFor, useStore, type Style, type Tab, type Tool } from "@/lib/store"
+import { get, patchTab, set, styleFor, tabById, useStore, type Style, type Tab, type Tool } from "@/lib/store"
 import type { NewAnnot, PageText, Point, Rect } from "@/lib/types"
 import { endEditing, markSelection, viewer, zoomStep } from "./api"
 import { clamp } from "@/lib/utils"
@@ -30,7 +30,7 @@ const CLICK_SIZE: Partial<Record<Tool, [number, number]>> = {
   "signature-field": [180, 60], "add-image": [200, 150],
 }
 
-export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused }: { focused: boolean; tab: Tab; page: number; t: PageTransform; text: PageText | null }) {
+export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, shown }: { focused: boolean; shown: number; tab: Tab; page: number; t: PageTransform; text: PageText | null }) {
   const tool = useStore((s) => s.tool)
   const prefs = useStore((s) => s.prefs)
   const layer = useRef<HTMLDivElement>(null)
@@ -40,6 +40,7 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused }
   const setDraft = (d: Point[]) => showDraft((drawn.current = d))
   /** Drawn and on their way into the document. The next one can be drawn meanwhile. */
   const [sent, setSent] = useState<Sent[]>([])
+  useEffect(() => setSent((l) => (l.some((x) => onPage(x, shown)) ? l.filter((x) => !onPage(x, shown)) : l)), [shown])
   const [hover, setHover] = useState<Point | null>(null)
   const mode = useRef<"text" | "box" | "line" | "ink" | "erase" | null>(null)
   const origin = useRef<Point>([0, 0])
@@ -141,9 +142,14 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused }
     try {
       await attempt(work)
     } finally {
-      setSent((l) => l.filter((x) => x !== mine))
+      // It leaves when the picture of the page that has it is there, or it would blink.
+      const until = tabById(tab.id)?.doc.revision ?? 0
+      setSent((l) => l.map((x) => (x === mine ? { ...x, until } : x)))
     }
   }
+
+  /** Pointing at the corner everything began with. */
+  const closing = (p: Point) => drawn.current.length > 2 && Math.hypot(p[0] - drawn.current[0][0], p[1] - drawn.current[0][1]) <= CLOSE
 
   const down = (e: React.PointerEvent) => {
     if (e.button !== 0) return
@@ -172,6 +178,10 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused }
     }
     if (POLYS.includes(tool)) {
       const last = drawn.current.at(-1)
+      if (closing(p)) {
+        if (tool === "polyline" || tool === "perimeter") setDraft([...drawn.current, drawn.current[0]])
+        return void finishPoly()
+      }
       return setDraft([...drawn.current, e.shiftKey && last ? snap(last, p) : p])
     }
     if (CLICKS.includes(tool)) return void click(p)
@@ -184,7 +194,7 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused }
 
   const move = (e: React.PointerEvent) => {
     const p = at(e)
-    if (POLYS.includes(tool)) return setHover(e.shiftKey && draft.length ? snap(draft[draft.length - 1], p) : p)
+    if (POLYS.includes(tool)) return setHover(closing(p) ? draft[0] : e.shiftKey && draft.length ? snap(draft[draft.length - 1], p) : p)
     if (tool === "eraser") setHover(p)
     if (!mode.current) return
     if (mode.current === "text") {
@@ -293,7 +303,7 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused }
       await addAnnots([{ page, kind: "note", rect: normRect(u, [u[0] + 20, u[1] - 20]), color: style.color, icon: "Comment", contents: "" }], true)
       setPrefs({ left: "comments" })
     } else if (tool === "file") {
-      const [file] = await host.pickOpen({ title: "Attach a file" })
+      const [file] = await host.pickOpen({ title: "Attach a File" })
       if (file) await addAnnots([{ page, kind: "file", rect: normRect(u, [u[0] + 20, u[1] - 20]), color: style.color, icon: "PushPin", file_path: file }], true)
     } else if (tool === "caret") await addAnnots([{ page, kind: "caret", rect: around(10, 12), color: style.color, contents: "" }], true)
     else if (tool === "date") {
@@ -305,8 +315,8 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused }
       const at = (x: number, y: number): Point => t.toUser([p[0] + x * w, p[1] + y * h])
       const strokes =
         tool === "check" ? [[at(-0.8, 0.1), at(-0.2, 0.7), at(0.9, -0.8)]] : tool === "cross" ? [[at(-0.7, -0.7), at(0.7, 0.7)], [at(0.7, -0.7), at(-0.7, 0.7)]] : null
-      if (strokes) await addAnnots([{ page, kind: "ink", strokes, rect: boundsOf(strokes.flat(), 2), color: style.color, width: s / 7, opacity: 1, subject: "Fill and sign" }])
-      else await addAnnots([{ page, kind: "circle", rect: around(s * 0.55, s * 0.55), color: style.color, fill: style.color, width: 0, opacity: 1, subject: "Fill and sign" }])
+      if (strokes) await addAnnots([{ page, kind: "ink", strokes, rect: boundsOf(strokes.flat(), 2), color: style.color, width: s / 7, opacity: 1, subject: "Fill and Sign" }])
+      else await addAnnots([{ page, kind: "circle", rect: around(s * 0.55, s * 0.55), color: style.color, fill: style.color, width: 0, opacity: 1, subject: "Fill and Sign" }])
       return
     }
     finished()
@@ -320,12 +330,12 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused }
       return finished()
     }
     if (tool === "crop") {
-      if (await confirm("Crop this page?", "Cropping hides the area outside the box. It does not delete it, and you can undo or reset it at any time.", "Crop page"))
+      if (await confirm("Crop This Page?", "Cropping hides the area outside the box. It does not delete it, and you can undo or reset it at any time.", "Crop Page"))
         await change("page.crop", { pages: [page], rect })
       return finished()
     }
     if (tool === "blur" || tool === "pixelate" || tool === "blackout" || tool === "whiteout") {
-      if (tab.fields?.some((f) => f.signed) && !(await confirm("Change a signed document?", "This removes content for good, so the signatures in this document are cleared.", "Change it", true))) return
+      if (tab.fields?.some((f) => f.signed) && !(await confirm("Change a Signed Document?", "This removes content for good, so the signatures in this document are cleared.", "Change It", true))) return
       await change("redact.effect", { page, rect, effect: tool, strength: Math.round((prefs.styles.blur?.opacity ?? 0.5) * 100) })
       return
     }
@@ -372,6 +382,7 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused }
   }
 
   const selecting = tool === "select" || MARKUP.includes(tool)
+  const tip = POLYS.includes(tool) ? hover : tool === "distance" ? (draft[1] ?? null) : null
   return (
     <div
       ref={layer}
@@ -391,8 +402,9 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused }
       }}
       onDoubleClick={() => POLYS.includes(tool) && void finishPoly()}
     >
-      {sent.map((x) => <Preview key={x.id} tool={x.tool} draft={x.draft} hover={null} style={x.style} scale={t.scale} />)}
+      {sent.filter((x) => !onPage(x, shown)).map((x) => <Preview key={x.id} tool={x.tool} draft={x.draft} hover={null} style={x.style} scale={t.scale} />)}
       <Preview tool={tool} draft={draft} hover={hover} style={style} scale={t.scale} />
+      {tip && draft.length > 0 && <Tip tool={tool} draft={draft} at={tip} t={t} measure={prefs.measure} />}
       {tool === "select" && focused && <SelectionMenu tab={tab} page={page} t={t} text={text} />}
     </div>
   )
@@ -403,11 +415,16 @@ interface Sent {
   tool: Tool
   draft: Point[]
   style: Style
+  /** The revision that has it. */
+  until?: number
 }
+const onPage = (x: Sent, shown: number) => x.until != null && shown >= x.until
 let sends = 0
 /** Names of fields on their way into each document. */
 const given = new Map<number, string[]>()
 const ERASER = 9
+/** How near a click has to be to the first corner to close a shape, in pixels. */
+const CLOSE = 10
 const pageHooks = new Map<number, (x: number, y: number) => [number, number] | null>()
 
 const normScreen = (a: Point, b: Point) => ({
@@ -460,6 +477,24 @@ async function snapshot(doc: number, page: number, t: PageTransform, turns: numb
   })
 }
 
+/** Beside the pointer: what has been measured so far, and how to finish. */
+function Tip({ tool, draft, at, t, measure }: { tool: Tool; draft: Point[]; at: Point; t: PageTransform; measure: { scale: number; unit: string; precision: number } }) {
+  const line = tool === "distance" ? draft : [...draft, at]
+  const kind = tool === "distance" || tool === "perimeter" || tool === "area" ? tool : null
+  const closed = tool === "area" || tool === "polygon"
+  const value = kind && line.length > (closed ? 2 : 1) ? measured(kind, line.map((p) => t.toUser(p)), measure) : ""
+  const how = tool === "distance" ? "" : draft.length < (closed ? 3 : 2) ? (closed ? "Click to add corners" : "Click to add points") : closed ? "Click the first corner to finish" : "Double-click to finish"
+  // On the side with more room.
+  const [right, low] = [at[0] > t.width / 2, at[1] > t.height - 56]
+  return (
+    <div data-testid="tip" className="bg-popover text-popover-foreground pointer-events-none absolute z-10 flex h-7 items-center gap-2 rounded-md border px-2 text-xs whitespace-nowrap shadow-md"
+      style={{ ...(right ? { right: Math.round(t.width - at[0]) + 16 } : { left: Math.round(at[0]) + 16 }), top: Math.round(at[1]) + (low ? -44 : 16) }}>
+      {value && <span className="font-medium tabular-nums">{value}</span>}
+      {how && <span className="text-muted-foreground">{how}</span>}
+    </div>
+  )
+}
+
 function Preview({ tool, draft, hover, style, scale }: { tool: Tool; draft: Point[]; hover: Point | null; style: Style; scale: number }) {
   if (tool === "eraser" && hover)
     return (
@@ -476,11 +511,16 @@ function Preview({ tool, draft, hover, style, scale }: { tool: Tool; draft: Poin
   let shape
   if (tool === "ink") shape = <polyline points={d} {...stroke} strokeLinecap="round" strokeLinejoin="round" />
   else if (POLYS.includes(tool)) {
-    const all = hover ? [...draft, hover] : draft
+    const all = (hover ? [...draft, hover] : draft).map((p) => p.join(",")).join(" ")
+    const closed = tool === "polygon" || tool === "area"
+    // The dots are for drawing on. What is on its way into the document has none.
+    const dots = hover && draft.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={!i && draft.length > 2 ? (hover === p ? 7 : 5) : 3} fill={!i && draft.length > 2 ? "white" : style.color} stroke={style.color} strokeWidth={1.5} />)
     shape = (
       <>
-        <polyline points={all.map((p) => p.join(",")).join(" ")} {...stroke} />
-        {draft.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={3} fill={style.color} />)}
+        {closed && <polygon points={all} fill={style.fill ?? "none"} fillOpacity={style.opacity} />}
+        {closed && hover && draft.length > 1 && <line x1={hover[0]} y1={hover[1]} x2={draft[0][0]} y2={draft[0][1]} {...stroke} strokeDasharray="4 4" />}
+        <polyline points={all} {...stroke} />
+        {dots}
       </>
     )
   } else if (!draft[1]) return null
@@ -496,6 +536,10 @@ function Preview({ tool, draft, hover, style, scale }: { tool: Tool; draft: Poin
     else if (tool === "blur" || tool === "pixelate")
       // Softens what is below at once; the document follows a moment later.
       return <div data-testid="preview" className="pointer-events-none absolute bg-black/5 backdrop-blur-[5px]" style={b} />
+    // Marked is outlined, covered is covered: what comes out shows while drawing.
+    else if (tool === "redact") shape = <rect x={b.left} y={b.top} width={b.width} height={b.height} fill={style.color} fillOpacity={0.12} stroke={style.color} />
+    else if (tool === "blackout" || tool === "whiteout")
+      shape = <rect x={b.left} y={b.top} width={b.width} height={b.height} fill={tool === "blackout" ? "#000000" : "#ffffff"} className={tool === "whiteout" ? "stroke-marker" : undefined} strokeDasharray="4 3" />
     else shape = <rect x={b.left} y={b.top} width={b.width} height={b.height} className="fill-marker/15 stroke-marker" strokeDasharray="4 3" />
   }
   return <svg data-testid="preview" className="pointer-events-none absolute inset-0 size-full overflow-visible">{shape}</svg>

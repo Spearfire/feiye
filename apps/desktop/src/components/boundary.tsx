@@ -18,8 +18,8 @@ export class Boundary extends Component<{ children: ReactNode; onClose: () => vo
         </EmptyHeader>
         <EmptyContent>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={this.props.onClose}>Close it</Button>
-            <Button onClick={() => this.setState({ failed: false })}>Try again</Button>
+            <Button variant="outline" onClick={this.props.onClose}>Close It</Button>
+            <Button onClick={() => this.setState({ failed: false })}>Try Again</Button>
           </div>
         </EmptyContent>
       </Empty>

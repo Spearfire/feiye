@@ -14,9 +14,14 @@ Conventions
   after each mutating command, so mutating commands only return what is stated here.
 - Long jobs accept `job?: string`; they emit `job {id,done,total}` events and can be cancelled with `job.cancel`.
 
-## Core: doc.*, page.sizes/geometry/render/text/web_links, text.*, search.pages, settings.*, recent.*, image.size {path} -> {width,height}
+## Core: doc.*, page.sizes/geometry/render/lift/text/web_links, text.*, search.pages, settings.*, recent.*, image.size {path} -> {width,height}
 
 Their arguments are the structs in `commands/document.rs` and `commands/view.rs` of feiye-app.
+```
+doc.facts {doc} -> {signed,pictures,hidden:bool}   (whether there is anything to work on; what has nothing to do is greyed out)
+page.lift {doc,page,scale,turns?=0,ids? | content?,only?:bool=false,patch?} -> f32 scale, i32 left, i32 top, u32 width, u32 height, RGBA rows
+  What is dragged: the page without it, or with `only` the thing alone on nothing. `ids` are comments or fields, `content` is text or a picture of the page.
+```
 
 ## annot (crate feiye-annot)
 ```
@@ -78,7 +83,7 @@ page.crop {doc,pages?,rect?:Rect|null (null resets),margins?:[top,right,bottom,l
 page.resize {doc,pages?,width,height,scale_content?}
 page.labels {doc} -> string[] ; page.label_ranges {doc} -> the ranges of page.set_labels, or null ; page.set_labels {doc,ranges:{from,style:"decimal"|"roman"|"ROMAN"|"alpha"|"ALPHA"|"none",prefix?,start?}[]}
 doc.save {doc,path?,copy?,compact?,force?} -> State   (fails with code "changed" when another program wrote to the file meanwhile; `force` saves anyway)
-doc.merge {files:({path,password?}|{doc})&{pages?}[],bookmarks?=true} -> State (new unsaved session; open documents count as they are on screen)
+doc.merge {files:({path,password?}|{doc})&{pages?}[],bookmarks?=true,job?} -> State (new unsaved session; open documents count as they are on screen)
 doc.probe {path,password?} -> {page_count}
 doc.new {width,height,pages?} -> State
 decor.header_footer {doc,pages?,texts:{tl,tc,tr,bl,bc,br},font?,size?,color?,margins?:[t,r,b,l],start?} tokens {page} {pages} {date} {title} {file} {bates}
@@ -130,7 +135,7 @@ export.file {doc,path,format:"txt"|"html"|"docx"|"rtf"|"md"|"csv"|"svg"|"pdf_ima
 export.pdf {doc,path,pages?,version?:"1.4"|"1.5"|"1.6"|"1.7"|"2.0" (default: as is),flatten?,sanitize?,reduce?:bool,protect?:the fields of security.set,job?} -> string[]   (a new file; the open document stays as it is)
 export.extract_images {doc,dir,pages?,min_size?=16,job?} -> string[]
 optimize.audit {doc} -> {category,bytes}[] ; optimize.run {doc,preset?:"light"|"balanced"|"strong",image_dpi?,image_quality?,gray?,remove_thumbnails?,remove_unused?,flatten_forms?,job?} -> {before,after}
-create.from_images {paths,page?:"image"|"a4"|"letter",orientation?:"auto"|"portrait"|"landscape",margin?=0,fit?:"fit"|"fill"|"actual"} -> State
+create.from_images {paths,page?:"image"|"a4"|"letter",orientation?:"auto"|"portrait"|"landscape",margin?=0,fit?:"fit"|"fill"|"actual",job?} -> State
 compare.run {a,b,mode:"text"|"visual",job?} -> {summary:{added,removed,changed,pages_added,pages_removed},pages:{a?:number,b?:number,changes:{kind:"added"|"removed"|"changed",a_rects:Rect[],b_rects:Rect[],a_text?,b_text?}[]}[]}
 ```
 

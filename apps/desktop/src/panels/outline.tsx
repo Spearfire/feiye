@@ -57,7 +57,7 @@ export function OutlinePanel({ tab }: { tab: Tab }) {
         {items && !items.length && <EmptyNote>No bookmarks yet. Add one for the page you are on.</EmptyNote>}
         <ul>{items?.map((it, i) => <Node key={`${i}${it.title}`} it={it} siblings={items.length} path={[i]} {...shared} />)}</ul>
       </div></ScrollArea>
-      <PanelFooter><Button variant="outline" className="w-full" onClick={() => void add()}><BookmarkPlus />Add bookmark</Button></PanelFooter>
+      <PanelFooter><Button variant="outline" className="w-full" onClick={() => void add()}><BookmarkPlus />Add Bookmark</Button></PanelFooter>
     </>
   )
 }
@@ -79,16 +79,16 @@ function Node({ it, path, siblings, ...shared }: { it: OutlineItem; path: Path; 
   const here = (f: (list: OutlineItem[], i: number) => OutlineItem[]) => () => store(edit(items, path, f))
   const commands: [string, () => void, boolean?][] = [
     ["Rename", () => setTimeout(() => setRenaming(key))],
-    ["Point to this page", here((l, i) => ((l[i] = { ...l[i], page, y: null }), l))],
-    [it.bold ? "Normal text" : "Bold text", here((l, i) => ((l[i] = { ...l[i], bold: !it.bold }), l))],
-    ["Move up", here((l, i) => (([l[i - 1], l[i]] = [l[i], l[i - 1]]), l)), !i],
-    ["Move down", here((l, i) => (([l[i + 1], l[i]] = [l[i], l[i + 1]]), l)), last],
-    ["Move under previous", here((l, i) => {
+    ["Point to This Page", here((l, i) => ((l[i] = { ...l[i], page, y: null }), l))],
+    [it.bold ? "Normal Text" : "Bold Text", here((l, i) => ((l[i] = { ...l[i], bold: !it.bold }), l))],
+    ["Move Up", here((l, i) => (([l[i - 1], l[i]] = [l[i], l[i - 1]]), l)), !i],
+    ["Move Down", here((l, i) => (([l[i + 1], l[i]] = [l[i], l[i + 1]]), l)), last],
+    ["Move Under Previous", here((l, i) => {
       const [me] = l.splice(i, 1)
       l[i - 1] = { ...l[i - 1], open: true, children: [...l[i - 1].children, me] }
       return l
     }), !i],
-    ["Move out", () => store(edit(items, path.slice(0, -1), (l, at) => {
+    ["Move Out", () => store(edit(items, path.slice(0, -1), (l, at) => {
       l[at] = { ...l[at], children: l[at].children.filter((_, k) => k !== i) }
       l.splice(at + 1, 0, it)
       return l
@@ -104,7 +104,7 @@ function Node({ it, path, siblings, ...shared }: { it: OutlineItem; path: Path; 
           <ChevronRight className={cn("transition-transform", open && "rotate-90")} />
         </Button>
         {renaming === key ? (
-          <TextInput data-interactive autoFocus defaultValue={it.title} aria-label="Bookmark name" className="h-6 flex-1 px-2" onFocus={(e) => e.target.select()}
+          <TextInput data-interactive autoFocus defaultValue={it.title} aria-label="Bookmark Name" className="h-6 flex-1 px-2" onFocus={(e) => e.target.select()}
             onBlur={(e) => {
               setRenaming(null)
               const title = e.target.value.trim()
@@ -122,7 +122,7 @@ function Node({ it, path, siblings, ...shared }: { it: OutlineItem; path: Path; 
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label="Bookmark actions" className="opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"><MoreHorizontal /></Button>
+            <Button variant="ghost" size="icon" aria-label="Bookmark Actions" className="opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"><MoreHorizontal /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
             {commands.map(([label, run, off]) => <DropdownMenuItem key={label} disabled={off} variant={label === "Delete" ? "destructive" : "default"} onSelect={run}>{label}</DropdownMenuItem>)}

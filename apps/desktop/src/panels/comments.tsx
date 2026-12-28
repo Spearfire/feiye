@@ -10,10 +10,11 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Item, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
-import { attempt, change } from "@/lib/docs"
+import { attempt, change, setPrefs } from "@/lib/docs"
 import { call, host } from "@/lib/host"
-import { get, patchTab, set, type Tab } from "@/lib/store"
+import { get, patchTab, set, useStore, type Tab } from "@/lib/store"
 import type { Annot, AnnotKind } from "@/lib/types"
 import { cn, formatDate, plural, stem } from "@/lib/utils"
 import { reveal } from "@/viewer/api"
@@ -21,17 +22,24 @@ import { PanelFooter } from "./panel"
 
 export const KIND: Record<AnnotKind, [string, LucideIcon]> = {
   note: ["Note", MessageSquare], highlight: ["Highlight", Highlighter], underline: ["Underline", Underline], squiggly: ["Squiggly", Underline],
-  strikeout: ["Strikethrough", Strikethrough], caret: ["Insertion", Type], replace: ["Replacement", Type], textbox: ["Text box", Type],
+  strikeout: ["Strikethrough", Strikethrough], caret: ["Insertion", Type], replace: ["Replacement", Type], textbox: ["Text Box", Type],
   callout: ["Callout", Type], typewriter: ["Text", Type], ink: ["Drawing", PenLine], line: ["Line", ArrowUpRight], arrow: ["Arrow", ArrowUpRight],
-  square: ["Rectangle", Square], circle: ["Oval", Circle], polygon: ["Polygon", Square], polyline: ["Connected lines", ArrowUpRight],
-  cloud: ["Cloud", Square], stamp: ["Stamp", Stamp], file: ["Attached file", Paperclip], redact: ["Redaction mark", Square],
+  square: ["Rectangle", Square], circle: ["Oval", Circle], polygon: ["Polygon", Square], polyline: ["Connected Lines", ArrowUpRight],
+  cloud: ["Cloud", Square], stamp: ["Stamp", Stamp], file: ["Attached File", Paperclip], redact: ["Redaction Mark", Square],
   distance: ["Distance", Ruler], perimeter: ["Perimeter", Ruler], area: ["Area", Ruler], other: ["Comment", MessageSquare],
 }
+/** What the page itself says with these is not a remark on it. */
+const PAGE_TEXT: AnnotKind[] = ["textbox", "typewriter", "stamp"]
+const REMARKS: AnnotKind[] = ["note", "caret", "replace", "callout"]
+/** Something somebody wrote, rather than only drew or highlighted. */
+const written = (a: Annot, replies: Annot[]) =>
+  REMARKS.includes(a.kind) || replies.length > 0 || (!!a.status && a.status !== "None") || (!PAGE_TEXT.includes(a.kind) && !!a.contents.trim() && a.contents !== a.measure?.label)
 const STATUS = ["None", "Accepted", "Rejected", "Completed", "Cancelled"]
 
 export function CommentsPanel({ tab }: { tab: Tab }) {
   const [filter, setFilter] = useState("")
   const [sort, setSort] = useState<"page" | "date" | "author" | "kind">("page")
+  const show = useStore((s) => s.prefs.comments)
   const all = tab.annots ?? []
   const threads = useMemo(() => {
     const q = filter.toLowerCase()
@@ -43,28 +51,33 @@ export function CommentsPanel({ tab }: { tab: Tab }) {
       author: (a, b) => a.author.localeCompare(b.author),
       kind: (a, b) => a.kind.localeCompare(b.kind),
     }
-    return roots.map((r) => ({ root: r, replies: all.filter((a) => a.reply_to === r.id) })).filter((t) => match(t.root) || t.replies.some(match)).sort((a, b) => by[sort](a.root, b.root))
-  }, [all, filter, sort])
+    // What is selected on the page can always be commented on.
+    const wanted = (t: { root: Annot; replies: Annot[] }) => show === "all" || written(t.root, t.replies) || tab.selected.includes(t.root.id)
+    return roots.map((r) => ({ root: r, replies: all.filter((a) => a.reply_to === r.id) })).filter((t) => wanted(t) && (match(t.root) || t.replies.some(match))).sort((a, b) => by[sort](a.root, b.root))
+  }, [all, filter, sort, show, tab.selected])
 
   const exportTo = async (format: string, ext: string, summary: boolean) => {
-    const path = await host.pickSave({ title: summary ? "Save comment summary" : "Export comments", name: `${stem(tab.doc.name)} comments.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] })
+    const path = await host.pickSave({ title: summary ? "Save Comment Summary" : "Export Comments", name: `${stem(tab.doc.name)} comments.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] })
     if (path && (await attempt(async () => (await call(summary ? "annot.summary" : "annot.export", { doc: tab.id, path, format, ...(summary && { sort }) }), true)))) toast.success("Comments exported")
   }
   const importFrom = async () => {
-    const [path] = await host.pickOpen({ title: "Import comments", filters: [{ name: "Comment files", extensions: ["xfdf", "fdf"] }] })
+    const [path] = await host.pickOpen({ title: "Import Comments", filters: [{ name: "Comment Files", extensions: ["xfdf", "fdf"] }] })
     if (!path) return
     const n = await change<number>("annot.import", { path })
     if (n != null) toast.success(`${plural(n, "comment")} imported`)
   }
   return (
     <>
-      <div className="grid grid-cols-2 gap-1 border-b p-4">
-        <TextInput placeholder="Filter" aria-label="Filter comments" value={filter} onChange={(e) => setFilter(e.target.value)} />
-        <Choice label="Sort by" value={sort} onChange={setSort} options={[["page", "By page"], ["date", "By date"], ["author", "By author"], ["kind", "By type"]]} />
+      <div className="grid grid-cols-2 gap-x-1 gap-y-2 border-b p-4">
+        <Tabs value={show} onValueChange={(v) => setPrefs({ comments: v as typeof show })} className="col-span-2">
+          <TabsList aria-label="Show" className="grid w-full grid-cols-2 gap-1"><TabsTrigger value="written">Comments</TabsTrigger><TabsTrigger value="all">All Markup</TabsTrigger></TabsList>
+        </Tabs>
+        <TextInput placeholder="Filter" aria-label="Filter Comments" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <Choice label="Sort By" value={sort} onChange={setSort} options={[["page", "By Page"], ["date", "By Date"], ["author", "By Author"], ["kind", "By Type"]]} />
       </div>
       <ScrollArea className="flex-1" data-testid="comments"><div className="p-1">
         {!all.length && <EmptyNote>No comments yet. Pick a tool on the right, or select text to highlight it.</EmptyNote>}
-        {all.length > 0 && !threads.length && <EmptyNote>No comments match.</EmptyNote>}
+        {all.length > 0 && !threads.length && <EmptyNote>{filter ? "Nothing matches the filter." : "No written comments. Highlights, drawings and other marks are under All Markup."}</EmptyNote>}
         {threads.map(({ root, replies }) => <Thread key={root.id} tab={tab} root={root} replies={replies} open={tab.selected.includes(root.id)} />)}
       </div></ScrollArea>
       <PanelFooter>
@@ -112,26 +125,26 @@ function Thread({ tab, root, replies, open }: { tab: Tab; root: Annot; replies: 
               <span className="truncate">{root.author || label}</span>
               {root.status && root.status !== "None" && <Badge variant="secondary">{root.status}</Badge>}
             </ItemTitle>
-            <span className="text-muted-foreground truncate" title={formatDate(root.modified)}>{root.author ? `${label}, ` : ""}page {root.page + 1}{root.measure?.label ? `, ${root.measure.label}` : ""}{root.modified ? `, ${formatDate(root.modified, false)}` : ""}</span>
+            <span className="text-muted-foreground truncate" title={formatDate(root.modified)}>{root.author ? `${label}, ` : ""}Page {root.page + 1}{root.measure?.label ? `, ${root.measure.label}` : ""}{root.modified ? `, ${formatDate(root.modified, false)}` : ""}</span>
             {!open && root.contents && <span className="line-clamp-3 break-words whitespace-pre-wrap">{root.contents}</span>}
           </ItemContent>
         </button>
         </Item>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" aria-label="Comment actions" className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"><MoreHorizontal /></Button></DropdownMenuTrigger>
+          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" aria-label="Comment Actions" className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"><MoreHorizontal /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-44">
             {STATUS.map((s) => (
               <DropdownMenuItem key={s} onSelect={() => void change("annot.status", { id: root.id, state: s, author: get().prefs.author })}>
-                <CheckIcon className={cn((root.status ?? "None") !== s && "opacity-0")} />{s === "None" ? "No status" : s}
+                <CheckIcon className={cn((root.status ?? "None") !== s && "opacity-0")} />{s === "None" ? "No Status" : s}
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => void change("annot.update", { id: root.id, patch: { locked: !root.locked } })}>{root.locked ? "Unlock" : "Lock"}</DropdownMenuItem>
             {root.kind === "file" && (
               <DropdownMenuItem onSelect={async () => {
-                const path = await host.pickSave({ title: "Save attached file", name: root.file_name ?? "attachment" })
+                const path = await host.pickSave({ title: "Save Attached File", name: root.file_name ?? "attachment" })
                 if (path) await attempt(() => call("annot.save_attachment", { doc: tab.id, id: root.id, path }))
-              }}>Save file…</DropdownMenuItem>
+              }}>Save File…</DropdownMenuItem>
             )}
             <DropdownMenuItem variant="destructive" disabled={root.locked} onSelect={() => void change("annot.delete", { ids: [root.id] })}><Trash2 />Delete</DropdownMenuItem>
           </DropdownMenuContent>
@@ -145,7 +158,7 @@ function Thread({ tab, root, replies, open }: { tab: Tab; root: Annot; replies: 
               <span className="flex items-center gap-1 text-xs font-medium">
                 <span className="truncate">{r.author || "Reply"}</span>
                 <span className="text-muted-foreground flex-1 truncate font-normal">{formatDate(r.modified)}</span>
-                <IconButton icon={Trash2} label="Delete reply" onClick={() => void change("annot.delete", { ids: [r.id] })} />
+                <IconButton icon={Trash2} label="Delete Reply" onClick={() => void change("annot.delete", { ids: [r.id] })} />
               </span>
               <ReplyText key={r.contents} r={r} />
             </div>
@@ -162,7 +175,7 @@ function Thread({ tab, root, replies, open }: { tab: Tab; root: Annot; replies: 
 function NoteBox({ a }: { a: Annot }) {
   const [text, setText] = useState(a.contents)
   return (
-    <Textarea dir="auto" data-interactive aria-label="Comment" placeholder="Add a comment" className="min-h-16" autoFocus={a.kind === "note" && !a.contents} disabled={a.locked || !a.editable}
+    <Textarea dir="auto" data-interactive aria-label="Comment" placeholder="Add a Comment" className="min-h-16" autoFocus={a.kind === "note" && !a.contents} disabled={a.locked || !a.editable}
       value={text} onChange={(e) => setText(e.target.value)} onBlur={() => text !== a.contents && void change("annot.update", { id: a.id, patch: { contents: text } })}
       onKeyDown={(e) => (e.key === "Escape" || (e.key === "Enter" && e.ctrlKey)) && e.currentTarget.blur()} />
   )
@@ -171,9 +184,9 @@ function NoteBox({ a }: { a: Annot }) {
 function ReplyText({ r }: { r: Annot }) {
   const [text, setText] = useState<string | null>(null)
   if (text == null)
-    return <button className="text-left text-xs/relaxed break-words whitespace-pre-wrap" title="Edit reply" onClick={() => setText(r.contents)}>{r.contents}</button>
+    return <button className="text-left text-xs/relaxed break-words whitespace-pre-wrap" title="Edit Reply" onClick={() => setText(r.contents)}>{r.contents}</button>
   return (
-    <Textarea dir="auto" data-interactive aria-label="Edit reply" autoFocus className="min-h-12" value={text} onChange={(e) => setText(e.target.value)}
+    <Textarea dir="auto" data-interactive aria-label="Edit Reply" autoFocus className="min-h-12" value={text} onChange={(e) => setText(e.target.value)}
       onBlur={() => (text.trim() && text !== r.contents ? void change("annot.update", { id: r.id, patch: { contents: text } }) : setText(null))}
       onKeyDown={(e) => {
         if (e.key === "Escape") setText(null)

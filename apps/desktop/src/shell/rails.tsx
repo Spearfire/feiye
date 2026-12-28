@@ -28,9 +28,10 @@ export const LeftRail = memo(function LeftRail() {
 })
 export const RightRail = memo(function RightRail() {
   const open = useStore((s) => s.prefs.right)
+  const hidden = useStore((s) => s.prefs.hidden_tools)
   return (
     <nav aria-label="Tools" className={`${rail} border-l`} data-rail="right">
-      {RIGHT.map(([p, icon]) => (
+      {RIGHT.filter(([p]) => !hidden.includes(p)).map(([p, icon]) => (
         <IconButton key={p} icon={icon} label={byId[`open.${p}`].label} side="left" pressed={open === p} onClick={() => toggleRight(p)} />
       ))}
     </nav>

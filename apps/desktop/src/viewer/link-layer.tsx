@@ -31,7 +31,7 @@ function loadLinks(doc: number, revision: number, page: number) {
 }
 
 export function describeTarget(t: LinkTarget) {
-  if ("page" in t) return `Go to page ${t.page + 1}`
+  if ("page" in t) return `Go to Page ${t.page + 1}`
   if ("url" in t) return t.url
   if ("file" in t) return `Opens another file: ${t.file}`
   if ("action" in t) return t.action
@@ -44,7 +44,7 @@ export async function followTarget(t: LinkTarget) {
     return void toast.warning("Lockdown is on, so links are not opened.", { description: t.url, action: { label: "Copy", onClick: copy } })
   }
   if ("url" in t) {
-    if (await confirm("Open this link?", t.url, "Open in browser")) await attempt(() => call("platform.open_url", { url: t.url }))
+    if (await confirm("Open This Link?", t.url, "Open in Browser")) await attempt(() => call("platform.open_url", { url: t.url }))
     return
   }
   if ("action" in t) {

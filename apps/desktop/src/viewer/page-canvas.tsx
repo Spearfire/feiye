@@ -33,9 +33,11 @@ interface Props {
   priority: number
   /** Visible part of this page in CSS px, or null when off screen. Only read at high zoom. */
   visible: { left: number; top: number; right: number; bottom: number } | null
+  /** The picture of this revision is on the screen. */
+  onShown: (revision: number) => void
 }
 
-export const PageCanvas = memo(function PageCanvas({ doc, revision, page, turns, t, w, h, annotations, priority, visible }: Props) {
+export const PageCanvas = memo(function PageCanvas({ doc, revision, page, turns, t, w, h, annotations, priority, visible, onShown }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const tile = useRef<HTMLCanvasElement>(null)
   const drawn = useRef(false)
@@ -82,6 +84,7 @@ export const PageCanvas = memo(function PageCanvas({ doc, revision, page, turns,
         paint(b, canvas.current)
         lies.current = now.current
         align()
+        onShown(revision)
       }
       drawn.current = true
       setFailed(false)

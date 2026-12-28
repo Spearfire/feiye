@@ -29,7 +29,7 @@ function LeaveReading() {
   return (
     <div className="centre-line pointer-events-none absolute inset-x-0 top-3 z-20 [--mid:192px]">
       <Button variant="outline" className="bg-popover! pointer-events-auto col-start-2 w-full shadow-md" onClick={() => void leaveReading()}>
-        <X />{fullscreen ? "Exit full screen" : "Exit read mode"}<Kbd>Esc</Kbd>
+        <X />{fullscreen ? "Exit Full Screen" : "Exit Read Mode"}<Kbd>Esc</Kbd>
       </Button>
     </div>
   )
@@ -41,6 +41,7 @@ function Desk() {
   const reading = useStore((s) => s.reading)
   const right = useStore((s) => s.prefs.right)
   const left = useStore((s) => s.prefs.left)
+  const status = useStore((s) => s.prefs.status_bar)
   if (!tab) return null
   return (
     <>
@@ -55,7 +56,7 @@ function Desk() {
         {!reading && right && <RightPanel tab={tab} panel={right} />}
         {!reading && <RightRail />}
       </div>
-      {!reading && <StatusBar tab={tab} />}
+      {!reading && status && <StatusBar tab={tab} />}
     </>
   )
 }
@@ -64,6 +65,7 @@ export function App() {
   const active = useStore((s) => (s.tabs.some((t) => t.id === s.active) ? s.active : null))
   const reading = useStore((s) => s.reading)
   const fullscreen = useStore((s) => s.fullscreen)
+  const status = useStore((s) => s.prefs.status_bar)
   const dark = useDark()
   // Moving between two panes must not rebuild them.
   const split = useStore((s) => !!s.split)
@@ -94,7 +96,7 @@ export function App() {
         )}
       </div>
       <Dialogs />
-      <Toaster theme={dark ? "dark" : "light"} position="bottom-center" />
+      <Toaster theme={dark ? "dark" : "light"} position="bottom-center" expand offset={{ bottom: active != null && !reading && status ? "calc(var(--status) + 16px)" : 16 }} />
     </TooltipProvider>
   )
 }

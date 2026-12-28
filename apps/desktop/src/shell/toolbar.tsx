@@ -150,7 +150,7 @@ function LayoutMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Page layout" title="Page layout"><BookOpen /></Button>
+        <Button variant="ghost" size="icon" aria-label="Page Layout" title="Page Layout"><BookOpen /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="center" className="w-60" onCloseAutoFocus={toPage}>
         {["view.single", "view.continuous", "view.double", "view.double_continuous"].map((id) => (

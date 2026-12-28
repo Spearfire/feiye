@@ -1,27 +1,39 @@
 import { memo, useRef, useState } from "react"
 import { change, setPrefs } from "@/lib/docs"
 import { boundsOf, normRect, type PageTransform } from "@/lib/geometry"
-import { patchTab, set, type Tab } from "@/lib/store"
+import { patchTab, set, tabById, type Tab } from "@/lib/store"
 import type { Annot, Point, Rect } from "@/lib/types"
 import { clamp, cn } from "@/lib/utils"
 import { endEditing } from "./api"
+import { Lifted, useHold } from "./lifted"
 import { useEscape } from "./use-escape"
-import { hitShape, pts } from "./shapes"
+import { hitShape } from "./shapes"
 
 const RESIZABLE: Annot["kind"][] = ["textbox", "typewriter", "square", "circle", "stamp", "ink", "cloud", "polygon", "area", "callout"]
 const VERTICES: Annot["kind"][] = ["line", "arrow", "distance", "polyline", "perimeter", "polygon", "area"]
 const FIXED: Annot["kind"][] = ["highlight", "underline", "squiggly", "strikeout", "replace", "caret"]
 const TEXT: Annot["kind"][] = ["textbox", "typewriter", "callout"]
 
-type Drag = { kind: "move" | "vertex"; index: number; from: Point; to: Point } | { kind: "resize"; h: [number, number]; from: Point; to: Point }
+type Drag = {
+  from: Point
+  to: Point
+  /** As they were when it began. */
+  items: Annot[]
+  /** Further than a click that slips. */
+  moved?: boolean
+  /** Let go, and on its way into the document. */
+  dropped?: boolean
+} & ({ kind: "move" } | { kind: "vertex"; index: number } | { kind: "resize"; h: [number, number] })
+type Patch = Partial<Pick<Annot, "rect" | "points">>
 
-export const AnnotLayer = memo(function AnnotLayer({ tab, page, t, interactive }: { tab: Tab; page: number; t: PageTransform; interactive: boolean }) {
+export const AnnotLayer = memo(function AnnotLayer({ tab, page, t, interactive, shown }: { tab: Tab; page: number; t: PageTransform; interactive: boolean; shown: number }) {
   const svg = useRef<SVGSVGElement>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   const click = useRef({ id: "", time: 0 })
-  useEscape(!!drag, () => setDrag(null))
+  const hold = useHold(shown, () => setDrag(null))
+  useEscape(!!drag && !drag.dropped, () => setDrag(null))
   const list = tab.annots?.filter((a) => a.page === page && !a.hidden && !a.reply_to) ?? []
-  const chosen = list.filter((a) => tab.selected.includes(a.id))
+  const chosen = drag?.items ?? list.filter((a) => tab.selected.includes(a.id))
   if (!list.length) return null
 
   const at = (e: React.PointerEvent): Point => {
@@ -49,12 +61,12 @@ export const AnnotLayer = memo(function AnnotLayer({ tab, page, t, interactive }
       else setPrefs({ left: "comments" })
       return
     }
-    if (a.locked || !a.editable || FIXED.includes(a.kind)) return
-    svg.current!.setPointerCapture(e.pointerId)
-    setDrag({ kind: "move", index: 0, from: at(e), to: at(e) })
+    const items = list.filter((a) => selected.includes(a.id) && !a.locked && a.editable && !FIXED.includes(a.kind))
+    if (items.some((i) => i.id === a.id)) start({ kind: "move", from: at(e), to: at(e), items }, e)
   }
   const start = (d: Drag, e: React.PointerEvent) => {
-    if (e.button) return
+    // The last one has to land first.
+    if (e.button || drag) return
     e.stopPropagation()
     svg.current!.setPointerCapture(e.pointerId)
     setDrag(d)
@@ -81,38 +93,54 @@ export const AnnotLayer = memo(function AnnotLayer({ tab, page, t, interactive }
   /** Keeps what is dragged on its page. */
   const limited = (d: Drag, to: Point): Point => {
     if (d.kind !== "move") return [clamp(to[0], 0, t.width), clamp(to[1], 0, t.height)]
-    const boxes = chosen.map((a) => t.box(a.rect))
+    const boxes = d.items.map((a) => t.box(a.rect))
     const axis = (i: 0 | 1, lo: number, hi: number, full: number) => (hi - lo > full ? to[i] : clamp(to[i], d.from[i] - lo, d.from[i] + full - hi))
     return [
       axis(0, Math.min(...boxes.map((b) => b.left)), Math.max(...boxes.map((b) => b.left + b.width)), t.width),
       axis(1, Math.min(...boxes.map((b) => b.top)), Math.max(...boxes.map((b) => b.top + b.height)), t.height),
     ]
   }
+  /** What a drag of a handle makes of the comment. */
+  const patchOf = (d: Drag): Patch | undefined => {
+    const [a] = d.items
+    if (d.kind === "resize") return { rect: resized(a, d) }
+    if (d.kind === "move") return
+    const points = a.points!.map((p, i) => (i === d.index ? t.toUser(d.to) : p))
+    return { points, rect: boundsOf(points, a.width * 4) }
+  }
+  const moving = (d: Drag, e: React.PointerEvent): Drag => {
+    const to = limited(d, at(e))
+    return { ...d, to, moved: d.moved || Math.hypot(to[0] - d.from[0], to[1] - d.from[1]) >= 3 }
+  }
   const finish = async (e: React.PointerEvent) => {
+    if (!drag || drag.dropped) return
     // The last movement may not have been drawn yet.
-    const d = drag && { ...drag, to: limited(drag, at(e)) }
-    setDrag(null)
-    if (!d || !chosen.length || Math.hypot(d.to[0] - d.from[0], d.to[1] - d.from[1]) < 3) return
-    if (d.kind === "resize") return void (await change("annot.update", { id: chosen[0].id, patch: { rect: resized(chosen[0], d) } }))
-    if (d.kind === "vertex") {
-      const points = chosen[0].points!.map((p, i) => (i === d.index ? t.toUser(d.to) : p))
-      return void (await change("annot.update", { id: chosen[0].id, patch: { points, rect: boundsOf(points, chosen[0].width * 4) } }))
-    }
+    const d = moving(drag, e)
+    if (!d.moved) return setDrag(null)
+    setDrag({ ...d, dropped: true })
     const [a, b] = [t.toUser(d.from), t.toUser(d.to)]
-    await change("annot.move", { ids: chosen.filter((a) => !a.locked && a.editable).map((a) => a.id), dx: b[0] - a[0], dy: b[1] - a[1] })
+    const ids = d.items.map((i) => i.id)
+    const done = await (d.kind === "move" ? change<unknown>("annot.move", { ids, dx: b[0] - a[0], dy: b[1] - a[1] }) : change<unknown>("annot.update", { ids, patch: patchOf(d) }))
+    if (done === undefined) setDrag(null)
+    else hold(tabById(tab.id)?.doc.revision ?? 0)
   }
 
   const one = chosen.length === 1 ? chosen[0] : null
   const canEdit = one && one.editable && !one.locked && interactive
   const handle = "fill-white stroke-marker"
+  const [dx, dy] = drag?.kind === "move" ? [drag.to[0] - drag.from[0], drag.to[1] - drag.from[1]] : [0, 0]
+  const patch = drag?.moved ? patchOf(drag) : undefined
+  const now = (a: Annot) => (patch ? { ...a, ...patch } : a)
   return (
+    <>
+    {drag?.moved && <Lifted tab={tab} page={page} t={t} item={{ ids: drag.items.map((a) => a.id) }} by={[dx, dy]} patch={patch} />}
     <svg
       ref={svg}
       data-testid="annots"
       className="pointer-events-none absolute inset-0 size-full overflow-visible"
-      onPointerMove={(e) => drag && setDrag({ ...drag, to: limited(drag, at(e)) })}
+      onPointerMove={(e) => drag && !drag.dropped && setDrag(moving(drag, e))}
       onPointerUp={(e) => void finish(e)}
-      onPointerCancel={() => setDrag(null)}
+      onPointerCancel={() => drag && !drag.dropped && setDrag(null)}
     >
       <g className={cn(interactive && "pointer-events-auto")}>
         {interactive &&
@@ -130,9 +158,8 @@ export const AnnotLayer = memo(function AnnotLayer({ tab, page, t, interactive }
             </g>
           ))}
       </g>
-      {chosen.map((a) => {
-        const b = t.box(drag?.kind === "resize" ? resized(a, drag) : a.rect)
-        const [dx, dy] = drag?.kind === "move" ? [drag.to[0] - drag.from[0], drag.to[1] - drag.from[1]] : [0, 0]
+      {drag?.kind !== "vertex" && chosen.map((a) => {
+        const b = t.box(now(a).rect)
         return (
           <rect
             key={a.id}
@@ -144,25 +171,16 @@ export const AnnotLayer = memo(function AnnotLayer({ tab, page, t, interactive }
             fill="none"
             className="stroke-marker"
             strokeWidth={1.25}
-            strokeDasharray={drag ? "4 3" : undefined}
           />
         )
       })}
       {canEdit && VERTICES.includes(one.kind) && one.points && (
         <g className="pointer-events-auto" data-interactive data-handles-of={one.id}>
-          {drag?.kind === "vertex" && (
-            <polyline
-              points={pts(t, one.points.map((p, i) => (i === drag.index ? t.toUser(drag.to) : p)))}
-              fill="none"
-              className="stroke-marker"
-              strokeDasharray="4 3"
-            />
-          )}
-          {one.points.map((p, i) => {
-            const [x, y] = drag?.kind === "vertex" && drag.index === i ? drag.to : t.toScreen(p)
+          {now(one).points!.map((p, i) => {
+            const [x, y] = t.toScreen(p).map((v, k) => v + [dx, dy][k])
             return (
               <circle key={i} cx={x} cy={y} r={4.5} className={cn(handle, "cursor-move")} strokeWidth={1.5}
-                onPointerDown={(e) => start({ kind: "vertex", index: i, from: at(e), to: at(e) }, e)} />
+                onPointerDown={(e) => start({ kind: "vertex", index: i, from: at(e), to: at(e), items: [one] }, e)} />
             )
           })}
         </g>
@@ -176,11 +194,12 @@ export const AnnotLayer = memo(function AnnotLayer({ tab, page, t, interactive }
             const cursor = h[0] && h[1] ? (h[0] === h[1] ? "nwse-resize" : "nesw-resize") : h[0] ? "ew-resize" : "ns-resize"
             return (
               <rect key={h.join()} data-handle={h.join()} x={x - 4} y={y - 4} width={8} height={8} rx={2} className={handle} strokeWidth={1.5} style={{ cursor }}
-                onPointerDown={(e) => start({ kind: "resize", h, from: at(e), to: at(e) }, e)} />
+                onPointerDown={(e) => start({ kind: "resize", h, from: at(e), to: at(e), items: [one] }, e)} />
             )
           })}
         </g>
       )}
     </svg>
+    </>
   )
 })

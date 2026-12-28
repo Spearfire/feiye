@@ -40,6 +40,12 @@ export interface Search {
   running: boolean
   done: number
 }
+interface Facts {
+  signed: boolean
+  pictures: boolean
+  /** Hidden information of any kind. */
+  hidden: boolean
+}
 export interface Tab {
   id: number
   doc: DocState
@@ -51,6 +57,8 @@ export interface Tab {
   /** Page names, when they are not simply 1, 2, 3. */
   labels: string[] | null
   fields: Field[] | null
+  /** What there is to work on. Null until it has been looked for. */
+  facts: Facts | null
   selection: Selection | null
   selected: string[]
   search: Search
@@ -94,6 +102,16 @@ export interface Prefs {
   /** Dragging a thumbnail moves its page. */
   drag_pages: boolean
   colors: Colors
+  /** Parts of the window that can be left out. */
+  palette: boolean
+  theme_button: boolean
+  status_bar: boolean
+  selection_bar: boolean
+  hidden_tools: RightPanel[]
+  /** Confirms the time of signatures. Empty for none. */
+  timestamp_server: string
+  /** The Comments panel shows only what somebody wrote, or everything added to the pages. */
+  comments: "written" | "all"
 }
 /** Colours on the page that belong to the app and not to the document. */
 export interface Colors {
@@ -127,6 +145,13 @@ export const defaultPrefs: Prefs = {
   sticky: false,
   drag_pages: true,
   colors: defaultColors,
+  palette: true,
+  theme_button: true,
+  status_bar: true,
+  selection_bar: true,
+  hidden_tools: [],
+  timestamp_server: "http://timestamp.digicert.com",
+  comments: "written",
 }
 
 const base: Style = {
@@ -173,6 +198,8 @@ interface JobInfo {
   label: string
   done: number
   total: number
+  /** Over soon, and waited for where it matters. */
+  brief: boolean
 }
 export type DialogState =
   | null
@@ -286,6 +313,7 @@ export function makeTab(doc: DocState, sizes: [number, number][], prefs: Prefs, 
     annots: null,
     labels: null,
     fields: null,
+    facts: null,
     selection: null,
     selected: [],
     search: emptySearch,

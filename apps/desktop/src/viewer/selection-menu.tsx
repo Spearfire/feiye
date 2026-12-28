@@ -3,7 +3,7 @@ import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { findSelected } from "@/lib/actions"
 import type { PageTransform } from "@/lib/geometry"
-import type { Tab } from "@/lib/store"
+import { useStore, type Tab } from "@/lib/store"
 import type { PageText } from "@/lib/types"
 import { clamp } from "@/lib/utils"
 import { copySelection, markSelection } from "./api"
@@ -12,6 +12,7 @@ import { ordered, rangeRects } from "./text"
 /** Appears next to finished text selections with the things people do most. */
 export function SelectionMenu({ tab, page, t, text }: { tab: Tab; page: number; t: PageTransform; text: PageText | null }) {
   const [settled, setSettled] = useState(false)
+  const wanted = useStore((s) => s.prefs.selection_bar)
   const s = tab.selection
   useEffect(() => {
     setSettled(false)
@@ -20,7 +21,7 @@ export function SelectionMenu({ tab, page, t, text }: { tab: Tab; page: number; 
     addEventListener("pointerup", show, { once: true })
     return () => removeEventListener("pointerup", show)
   }, [s])
-  if (!s || !settled || !text) return null
+  if (!wanted || !s || !settled || !text) return null
   const [a, b] = ordered(s)
   if (b[0] !== page || (a[0] === b[0] && a[1] === b[1])) return null
   const rects = rangeRects(text, a[0] === page ? a[1] : 0, b[1])
@@ -32,8 +33,8 @@ export function SelectionMenu({ tab, page, t, text }: { tab: Tab; page: number; 
     { label: "Copy", icon: Copy, run: copySelection },
     { label: "Highlight", icon: Highlighter, run: () => markSelection("highlight") },
     { label: "Underline", icon: Underline, run: () => markSelection("underline") },
-    { label: "Strike through", icon: Strikethrough, run: () => markSelection("strikeout") },
-    { label: "Find in document", icon: Search, run: findSelected },
+    { label: "Strike Through", icon: Strikethrough, run: () => markSelection("strikeout") },
+    { label: "Find in Document", icon: Search, run: findSelected },
   ]
   return (
     <div

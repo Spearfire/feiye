@@ -30,34 +30,40 @@ struct Item {
 const REVISIONS: &str = "old_revisions";
 
 const ITEMS: [Item; 13] = [
-    Item { id: "metadata", label: "Document properties", detail: "Title, author, dates and other metadata.", clean: metadata },
-    Item { id: "attachments", label: "Attached files", detail: "Files embedded in the document or in comments.", clean: attachments },
-    Item { id: "scripts", label: "Scripts and automatic actions", detail: "JavaScript, form submission and programs started by the document.", clean: scripts },
+    Item { id: "metadata", label: "Document Properties", detail: "Title, author, dates and other metadata.", clean: metadata },
+    Item { id: "attachments", label: "Attached Files", detail: "Files embedded in the document or in comments.", clean: attachments },
+    Item { id: "scripts", label: "Scripts and Automatic Actions", detail: "JavaScript, form submission and programs started by the document.", clean: scripts },
     Item { id: "links", label: "Links", detail: "Clickable areas. Visible text stays.", clean: |d, _| Ok(remove_annotations(d, |k| k == "Link")) },
     Item { id: "comments", label: "Comments", detail: "Notes, highlights, drawings and stamps.", clean: comments },
-    Item { id: "form_data", label: "Form fields", detail: "Fields are removed; what they show becomes part of the page.", clean: flatten },
-    Item { id: "hidden_text", label: "Invisible text", detail: "Includes the searchable text behind scanned pages.", clean: hidden_text },
-    Item { id: "hidden_layers", label: "Hidden layers", detail: "Content of layers that are switched off. Visible layers are merged.", clean: hidden_layers },
+    Item { id: "form_data", label: "Form Fields", detail: "Fields are removed; what they show becomes part of the page.", clean: flatten },
+    Item { id: "hidden_text", label: "Invisible Text", detail: "Includes the searchable text behind scanned pages.", clean: hidden_text },
+    Item { id: "hidden_layers", label: "Hidden Layers", detail: "Content of layers that are switched off. Visible layers are merged.", clean: hidden_layers },
     Item { id: "bookmarks", label: "Bookmarks", detail: "The document outline.", clean: bookmarks },
-    Item { id: "thumbnails", label: "Embedded page previews", detail: "They can show an older version of the page.", clean: |d, _| Ok(remove_key(d, b"Thumb")) },
-    Item { id: "private_data", label: "Data of other programs", detail: "Private data left by editing software.", clean: private_data },
-    Item { id: "signatures", label: "Digital signatures", detail: "Any change to the file breaks them anyway.", clean: signatures },
-    Item { id: REVISIONS, label: "Earlier versions", detail: "Previous states and deleted objects still stored in the file.", clean: |d, _| Ok(unused(d)) },
+    Item { id: "thumbnails", label: "Embedded Page Previews", detail: "They can show an older version of the page.", clean: |d, _| Ok(remove_key(d, b"Thumb")) },
+    Item { id: "private_data", label: "Data of Other Programs", detail: "Private data left by editing software.", clean: private_data },
+    Item { id: "signatures", label: "Digital Signatures", detail: "Any change to the file breaks them anyway.", clean: signatures },
+    Item { id: REVISIONS, label: "Earlier Versions", detail: "Previous states and deleted objects still stored in the file.", clean: |d, _| Ok(unused(d)) },
 ];
 
+/// Whether there is any hidden information at all.
+pub fn any(w: &mut WorkingDoc, engine: &Arc<Engine>) -> Result<bool> {
+    let mut found = findings(w, engine)?;
+    found.find_map(|f| f.map(|f| (f.count > 0).then_some(true)).transpose()).unwrap_or(Ok(false))
+}
 /// Every kind of hidden information with how much of it there is.
 pub fn inspect(w: &mut WorkingDoc, engine: &Arc<Engine>) -> Result<Vec<Finding>> {
+    findings(w, engine)?.collect()
+}
+/// One kind after the other, each looked for only when asked for.
+fn findings<'a>(w: &mut WorkingDoc, engine: &'a Arc<Engine>) -> Result<impl Iterator<Item = Result<Finding>> + 'a> {
     let versions = w.bytes().windows(9).filter(|w| w == b"startxref").count().saturating_sub(1);
     let mut doc = w.doc()?.clone();
     // Counted before the other items leave things unused.
     let unused = unused(&mut doc);
-    ITEMS
-        .iter()
-        .map(|i| {
-            let count = if i.id == REVISIONS { versions + unused } else { (i.clean)(&mut doc, engine)? };
-            Ok(Finding { id: i.id, label: i.label, count, detail: i.detail })
-        })
-        .collect()
+    Ok(ITEMS.iter().map(move |i| {
+        let count = if i.id == REVISIONS { versions + unused } else { (i.clean)(&mut doc, engine)? };
+        Ok(Finding { id: i.id, label: i.label, count, detail: i.detail })
+    }))
 }
 
 /// Removes the chosen kinds. Earlier versions of the file always go with them. `prepare` may work on

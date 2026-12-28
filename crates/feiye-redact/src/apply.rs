@@ -59,7 +59,7 @@ pub fn apply(w: &mut WorkingDoc, engine: &Arc<Engine>, color: Color) -> Result<A
     }
     let regions: Regions = marks.iter().map(|(p, m)| (*p, m.iter().map(|m| m.area).collect())).collect();
     let done = Applied { regions: regions.values().map(Vec::len).sum(), pages: regions.len() };
-    destroy(w, engine, "Apply redactions", &regions, false, |tx, _| {
+    destroy(w, engine, "Apply redactions", &regions, false, true, |tx, _| {
         for (page, marks) in &marks {
             let mut c = Canvas::new();
             for m in marks {
@@ -149,20 +149,21 @@ fn draw(c: &mut Canvas, m: &Marked) {
 
 /// Removes everything inside the regions, checks that it is gone, lets `cover` draw on top,
 /// and only then replaces the document, as one step. `cover` also gets the boxes of pictures
-/// that went altogether.
+/// that went altogether. `marks` says that the regions are the redaction marks of their pages.
 pub(crate) fn destroy(
     w: &mut WorkingDoc,
     engine: &Arc<Engine>,
     label: &str,
     regions: &Regions,
     blend: bool,
+    marks: bool,
     cover: impl FnOnce(&mut Tx, &[Rect]) -> Result<()>,
 ) -> Result<()> {
     // Positions computed from damaged fonts can be off; the second attempt removes whole strings.
     for strict in [false, true] {
         let mut gone = vec![];
         let draft = w.draft(|doc| {
-            gone = remove(doc, engine, regions, strict, blend)?;
+            gone = remove(doc, engine, regions, strict, blend, marks)?;
             Ok(())
         })?;
         if remains::none(&draft.display_bytes(), engine, regions)? {
@@ -174,7 +175,7 @@ pub(crate) fn destroy(
     ))
 }
 
-fn remove(doc: &mut Document, engine: &Arc<Engine>, regions: &Regions, strict: bool, blend: bool) -> Result<Vec<Rect>> {
+fn remove(doc: &mut Document, engine: &Arc<Engine>, regions: &Regions, strict: bool, blend: bool, applied: bool) -> Result<Vec<Rect>> {
     let pages = st::pages(doc);
     let mut retired = HashSet::new();
     let mut lost = vec![];
@@ -212,7 +213,7 @@ fn remove(doc: &mut Document, engine: &Arc<Engine>, regions: &Regions, strict: b
             d.remove(k);
         }
         tags::strip(doc, page, &marks);
-        remove_annotations(doc, page, areas, &mut retired);
+        remove_annotations(doc, page, areas, applied, &mut retired);
     }
     // Rewriting breaks every signature. An empty field is honest, a broken signature alarming.
     remove_signatures(doc);
@@ -242,8 +243,9 @@ pub(crate) fn annotations(doc: &Document, page: ObjectId) -> Vec<Object> {
     doc.get_dictionary(page).ok().and_then(|d| st::array(doc, d, "Annots")).cloned().unwrap_or_default()
 }
 
-/// Comments, links and fields under a region hold copies of what is below them.
-fn remove_annotations(doc: &mut Document, page: ObjectId, areas: &[Rect], retired: &mut HashSet<ObjectId>) {
+/// Comments, links and fields under a region hold copies of what is below them. A redaction mark that
+/// waits to be applied holds none, and losing it would leave the rest of its area readable.
+fn remove_annotations(doc: &mut Document, page: ObjectId, areas: &[Rect], applied: bool, retired: &mut HashSet<ObjectId>) {
     let list = annotations(doc, page);
     let mut gone: HashSet<usize> = HashSet::new();
     let mut fields = vec![];
@@ -253,7 +255,8 @@ fn remove_annotations(doc: &mut Document, page: ObjectId, areas: &[Rect], retire
         let rect = st::rect(doc, a, "Rect").unwrap_or_default();
         let under = kind != "Popup"
             && areas.iter().any(|r| r.intersect(&rect.inflate(0.01)).is_some_and(|x| x.width().min(x.height()) > 0.5));
-        if kind == "Redact" || under {
+        let goes = if kind == "Redact" { applied || areas.iter().any(|r| r.union(&rect) == *r) } else { under };
+        if goes {
             gone.insert(i);
             if let (true, Ok(id)) = (under && kind == "Widget", o.as_reference()) {
                 fields.push(id);

@@ -56,7 +56,7 @@ export function AccessDialog({ tab }: { tab: Tab }) {
   const changed = language !== report.language || title !== was || Object.keys(alt).length > 0 || Object.keys(labels).length > 0
 
   const tag = async (replace: boolean) => {
-    const r = await runJob<{ elements: number }>("Adding accessibility tags", "access.tag", { doc: tab.id, language, title, replace })
+    const r = await runJob<{ elements: number }>("Adding Accessibility Tags", "access.tag", { doc: tab.id, language, title, replace })
     if (!r) return
     if (Object.keys(labels).length) await change("access.set", { labels })
     await refresh(tab.id)
@@ -65,7 +65,7 @@ export function AccessDialog({ tab }: { tab: Tab }) {
     await load()
   }
   const again = async () => {
-    if (await confirm("Build the tags again?", "The structure is worked out from the page. Tags and picture descriptions the document has now are lost.", "Build again")) await tag(true)
+    if (await confirm("Build the Tags Again?", "The structure is worked out from the page. Tags and picture descriptions the document has now are lost.", "Build Again")) await tag(true)
   }
   const state = (ok: boolean, name: string, text: string, action?: React.ReactNode) => (
     <Item key={name} variant="outline" size="xs" role="listitem">
@@ -76,36 +76,36 @@ export function AccessDialog({ tab }: { tab: Tab }) {
   )
   return (
     <Modal title="Accessibility" note="Lets screen readers read this document in the right order." width={560}
-      action={report.tagged ? "Save" : "Add tags"} disabled={!language || !title.trim() || (report.tagged ? !changed : report.signed)}
+      action={report.tagged ? "Save" : "Add Tags"} disabled={!language || !title.trim() || (report.tagged ? !changed : report.signed)}
       onAction={async () => (report.tagged ? closeIf(await change("access.set", { language, title, alt, labels })) : tag(false))}>
       <ItemGroup className="gap-2">
         {state(report.tagged, "Structure", report.tagged ? (report.headings ? `Tagged, with ${plural(report.headings, "heading")}.` : "Tagged.") : report.signed ? "Not tagged. Tags would break the signature." : "Not tagged. Headings, lists, tables and pictures are found for you.",
-          report.tagged && !report.signed && <Button type="button" variant="outline" size="sm" onClick={() => void again()}>Build again</Button>)}
+          report.tagged && !report.signed && <Button type="button" variant="outline" size="sm" onClick={() => void again()}>Build Again</Button>)}
         {silent > 0 && state(false, "Text", `${plural(silent, "page has", "pages have")} no text, only a picture or nothing at all.`,
-          <Button type="button" variant="outline" size="sm" onClick={() => set({ dialog: { kind: "ocr" } })}>Recognize text</Button>)}
+          <Button type="button" variant="outline" size="sm" onClick={() => set({ dialog: { kind: "ocr" } })}>Recognize Text</Button>)}
         {report.figures.length > 0 && state(!bare, "Pictures", bare ? `${bare} of ${report.figures.length} need a description.` : "All have a description.")}
-        {fields.length > 0 && state(!mute, "Form fields", mute ? `${mute} of ${fields.length} need a description.` : "All have a description.")}
+        {fields.length > 0 && state(!mute, "Form Fields", mute ? `${mute} of ${fields.length} need a description.` : "All have a description.")}
       </ItemGroup>
       <div className="grid gap-3">
         <Row label="Language"><Choice label="Language" value={language} onChange={setLanguage} options={languages(language)} /></Row>
         <Row label="Title"><TextInput aria-label="Title" value={title} onChange={(e) => setTitle(e.target.value)} /></Row>
       </div>
       {report.figures.length > 0 && (
-        <Labelled label="Picture descriptions">
+        <Labelled label="Picture Descriptions">
           <ItemGroup className="gap-2">
             {report.figures.map((f, i) => (
               <Item key={f.id} variant="outline" size="xs" role="listitem">
                 <Glimpse tab={tab} page={f.page} rect={f.rect} />
-                <ItemContent><TextInput aria-label={`Description of picture ${i + 1}`} placeholder={f.page === null ? "What it shows" : `What it shows (page ${f.page + 1})`} value={alt[f.id] ?? f.alt} onChange={(e) => setAlt({ ...alt, [f.id]: e.target.value })} /></ItemContent>
+                <ItemContent><TextInput aria-label={`Description of Picture ${i + 1}`} placeholder={f.page === null ? "What It Shows" : `What It Shows (Page ${f.page + 1})`} value={alt[f.id] ?? f.alt} onChange={(e) => setAlt({ ...alt, [f.id]: e.target.value })} /></ItemContent>
               </Item>
             ))}
           </ItemGroup>
         </Labelled>
       )}
       {fields.length > 0 && (
-        <Labelled label="Field descriptions">
+        <Labelled label="Field Descriptions">
           <div className="grid gap-3">{fields.map((f) => (
-            <Row key={f.id} label={f.name}><TextInput aria-label={`Description of ${f.name}`} placeholder="What to fill in" value={labels[f.id] ?? f.label} onChange={(e) => setLabels({ ...labels, [f.id]: e.target.value })} /></Row>
+            <Row key={f.id} label={f.name}><TextInput aria-label={`Description of ${f.name}`} placeholder="What to Fill In" value={labels[f.id] ?? f.label} onChange={(e) => setLabels({ ...labels, [f.id]: e.target.value })} /></Row>
           ))}</div>
         </Labelled>
       )}

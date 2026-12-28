@@ -35,6 +35,7 @@ export const PageView = memo(function PageView({ tab, page, t, x, y, w, h, visib
   const tool = useStore((s) => s.tool)
   const hide = useStore((s) => s.prefs.hide_annots)
   const editing = useStore((s) => s.editing)
+  const [shown, setShown] = useState(0)
   const designing = useStore((s) => s.prefs.right === "form" && !s.reading)
   return (
     <section
@@ -54,13 +55,14 @@ export const PageView = memo(function PageView({ tab, page, t, x, y, w, h, visib
         annotations={!hide}
         priority={priority}
         visible={visible}
+        onShown={setShown}
       />
       <TextHighlights tab={tab} page={page} t={t} text={text} />
-      <ToolLayer tab={tab} page={page} t={t} text={text} focused={focused} />
+      <ToolLayer tab={tab} page={page} t={t} text={text} focused={focused} shown={shown} />
       {["select", "hand", "link"].includes(tool) && <LinkLayer tab={tab} page={page} t={t} active={!!visible} editing={tool === "link"} />}
-      {designing || (!hide && !!tab.fields?.length) ? <FormLayer tab={tab} page={page} t={t} designing={designing} /> : null}
-      {!hide && <AnnotLayer tab={tab} page={page} t={t} interactive={tool === "select"} />}
-      {tool === "edit-content" && <ContentLayer tab={tab} page={page} t={t} />}
+      {designing || (!hide && !!tab.fields?.length) ? <FormLayer tab={tab} page={page} t={t} designing={designing} shown={shown} /> : null}
+      {!hide && <AnnotLayer tab={tab} page={page} t={t} interactive={tool === "select"} shown={shown} />}
+      {tool === "edit-content" && <ContentLayer tab={tab} page={page} t={t} shown={shown} />}
       {focused && editing?.page === page && <InlineEditor tab={tab} t={t} editing={editing} />}
     </section>
   )

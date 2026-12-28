@@ -30,7 +30,7 @@ try {
     await shot("document")
   })
   await test("rails, panels and bars mirror each other", async () => {
-    await page.getByRole("button", { name: "Comment and draw", exact: true }).click()
+    await page.getByRole("button", { name: "Comment and Draw", exact: true }).click()
     const [l, r, lp, rp] = await Promise.all(['[data-rail="left"]', '[data-rail="right"]', 'aside[data-panel="left"]', 'aside[data-panel="right"]'].map(box))
     near(l.width, r.width, "rail widths")
     near(lp.width, rp.width, "panel widths")
@@ -87,10 +87,10 @@ try {
   await test("zooming out and in by the buttons", async () => {
     const zoom = async () => parseInt(await page.getByLabel("Zoom", { exact: true }).innerText())
     const before = await zoom()
-    await page.getByRole("button", { name: "Zoom out", exact: true }).click()
+    await page.getByRole("button", { name: "Zoom Out", exact: true }).click()
     const less = await zoom()
     assert.ok(less < before, `${before}% became ${less}%`)
-    await page.getByRole("button", { name: "Zoom in", exact: true }).click()
+    await page.getByRole("button", { name: "Zoom In", exact: true }).click()
     assert.ok((await zoom()) > less)
     await page.evaluate(() => feiye.view({ fit: "width" }))
   })

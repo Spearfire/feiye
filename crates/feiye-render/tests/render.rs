@@ -51,6 +51,12 @@ fn search_finds_words_across_lines_with_boxes() {
     let hits = d.search(&q, 0..6, 1000).unwrap();
     assert_eq!(hits.len(), 54);
     assert!(hits.iter().any(|h| h.rects.len() == 2), "some matches wrap onto a second line");
+    let words: Vec<char> = d.text(0).unwrap().chars.clone();
+    let words = words.iter().collect::<String>();
+    let words: Vec<&str> = words.split_whitespace().collect();
+    for h in hits.iter().filter(|h| h.page == 0) {
+        assert!(h.before.split_whitespace().chain(h.after.split_whitespace().skip(1)).all(|w| words.contains(&w)), "whole words around it: {h:?}");
+    }
     let q = SearchQuery { text: r"\d{3}-\d{3}-\d{4}".into(), regex: true, ..Default::default() };
     assert!(d.search(&q, 0..1, 1000).unwrap().len() >= 8);
     assert!(d.search(&SearchQuery { text: "(".into(), regex: true, ..Default::default() }, 0..1, 9).is_err());

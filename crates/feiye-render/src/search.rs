@@ -133,9 +133,18 @@ fn find(re: &Regex, page: usize, s: &str, place: impl Fn(&Match) -> (usize, usiz
         let (start, end, rects) = place(&m);
         let clean = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
         let first = s[..m.start()].char_indices().rev().take(32).last().map_or(m.start(), |c| c.0);
-        let before = &s[first..m.start()];
-        let after = &s[m.end()..];
-        let after = &after[..after.char_indices().nth(48).map_or(after.len(), |c| c.0)];
+        let mut before = &s[first..m.start()];
+        // Whole words only, where the text has any.
+        if first > 0 && !s[..first].ends_with(char::is_whitespace) {
+            before = before.find(char::is_whitespace).map_or(before, |i| &before[i..]);
+        }
+        let mut after = &s[m.end()..];
+        if let Some((cut, c)) = after.char_indices().nth(48) {
+            after = &after[..cut];
+            if !c.is_whitespace() {
+                after = after.rfind(char::is_whitespace).map_or(after, |i| &after[..i]);
+            }
+        }
         let pad = |on: bool| if on { " " } else { "" };
         hits.push(SearchHit {
             page,

@@ -4,7 +4,7 @@ use crate::session::State;
 use crate::{write_atomic, App, Origin, RecentFile, Registry, Session, Settings};
 use serde::Deserialize;
 use feiye_core::{Error, Result};
-use feiye_doc::{structure as st, SaveStyle};
+use feiye_doc::{structure as st, SaveStyle, WorkingDoc};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -62,6 +62,7 @@ pub fn register(r: &mut Registry) {
     r.json("doc.revert", revert);
     r.json("doc.undo", |app, a: Doc| step(app, a, false));
     r.json("doc.redo", |app, a: Doc| step(app, a, true));
+    r.json("doc.facts", facts);
     r.json("image.size", |_, a: ImagePath| {
         let (width, height) = image::ImageReader::open(&a.path)?
             .with_guessed_format()?
@@ -88,6 +89,18 @@ pub fn register(r: &mut Registry) {
         app.cancel_job(&j.id);
         Ok(())
     });
+}
+
+/// What there is to work on. A command with nothing to do is greyed out.
+fn facts(app: &Arc<App>, a: Doc) -> Result<serde_json::Value> {
+    let bytes = app.session(a.doc)?.work(|w| Ok(w.bytes()))?;
+    // On a copy, so that work on the document need not wait.
+    let mut copy = WorkingDoc::open(bytes.to_vec(), None)?;
+    let doc = copy.doc()?;
+    let signed = st::is_signed(doc);
+    let pictures = doc.objects.values().any(|o| o.as_stream().is_ok_and(|s| st::name(doc, &s.dict, "Subtype").as_deref() == Some("Image")));
+    let hidden = feiye_redact::sanitize::any(&mut copy, &app.engine)?;
+    Ok(serde_json::json!({ "signed": signed, "pictures": pictures, "hidden": hidden }))
 }
 
 pub(super) fn file_name(p: &Path) -> String {

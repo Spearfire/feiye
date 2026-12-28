@@ -1,21 +1,22 @@
 import { memo, useEffect, useRef, useState } from "react"
 import { change, setPrefs } from "@/lib/docs"
 import { normRect, type PageTransform } from "@/lib/geometry"
-import { patchTab, set, useStore, type Tab } from "@/lib/store"
+import { patchTab, set, tabById, useStore, type Tab } from "@/lib/store"
 import type { Field, Point } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { endEditing } from "./api"
+import { Lifted, useHold } from "./lifted"
 import { useEscape } from "./use-escape"
 
 /** Live form controls over the page. The page itself shows committed values. */
-export const FormLayer = memo(function FormLayer({ tab, page, t, designing }: { tab: Tab; page: number; t: PageTransform; designing: boolean }) {
+export const FormLayer = memo(function FormLayer({ tab, page, t, designing, shown }: { tab: Tab; page: number; t: PageTransform; designing: boolean; shown: number }) {
   const tool = useStore((s) => s.tool)
   const tint = useStore((s) => s.prefs.highlight_fields)
   const fields = tab.fields?.filter((f) => f.page === page) ?? []
   return (
     // With a drawing tool they stay in sight and out of the way.
     <div className="contents" inert={!["select", "hand"].includes(tool)}>
-      {fields.map((f) => (designing ? <Designer key={f.id} tab={tab} f={f} t={t} /> : <Control key={f.id} f={f} t={t} tint={tint} page={page} />))}
+      {fields.map((f) => (designing ? <Designer key={f.id} tab={tab} f={f} t={t} shown={shown} /> : <Control key={f.id} f={f} t={t} tint={tint} page={page} />))}
     </div>
   )
 })
@@ -67,7 +68,7 @@ function Control({ f, t, tint, page }: { f: Field; t: PageTransform; tint: boole
       ) : (
         <button {...common} className={cn(common.className, "text-marker border-marker/60 border border-dashed text-xs font-medium")}
           onClick={() => set({ dialog: { kind: "sign", field: f.name, page, rect: f.rect } })}>
-          {box.height > 14 && "Sign here"}
+          {box.height > 14 && "Sign Here"}
         </button>
       )
     case "button":
@@ -140,54 +141,69 @@ function TextControl({ f, t, common, box }: { f: Field; t: PageTransform; common
   )
 }
 
+type Box = { left: number; top: number; width: number; height: number }
+
 /** Field box in Prepare Form: drag to move, corner to resize, double-click for properties. */
-function Designer({ tab, f, t }: { tab: Tab; f: Field; t: PageTransform }) {
-  const [drag, setDrag] = useState<{ size: boolean; from: Point; to: Point } | null>(null)
-  const moved = useRef(false)
+function Designer({ tab, f, t, shown }: { tab: Tab; f: Field; t: PageTransform; shown: number }) {
+  const [drag, setDrag] = useState<{ size: boolean; from: Point; to: Point; moved?: boolean; /** Where it was let go. */ dropped?: Box } | null>(null)
+  const hold = useHold(shown, () => setDrag(null))
   const chosen = tab.selected.includes(`field:${f.id}`)
   const b = t.box(f.rect)
-  const at = (d: NonNullable<typeof drag>) => {
+  const at = (d: NonNullable<typeof drag>): Box => {
+    if (d.dropped) return d.dropped
     const [dx, dy] = [d.to[0] - d.from[0], d.to[1] - d.from[1]]
     return d.size ? { ...b, width: Math.max(6, b.width + dx), height: Math.max(6, b.height + dy) } : { ...b, left: b.left + dx, top: b.top + dy }
   }
-  useEscape(!!drag, () => setDrag(null))
+  useEscape(!!drag && !drag.dropped, () => setDrag(null))
+  /** As it was before the drag, for the picture that is taken along. */
+  const before = useRef(b)
   const start = (size: boolean) => (e: React.PointerEvent) => {
-    if (e.button) return
+    if (e.button || drag) return
     e.stopPropagation()
-    moved.current = false
+    before.current = b
     endEditing()
     patchTab(tab.id, { selected: [`field:${f.id}`] })
     e.currentTarget.setPointerCapture(e.pointerId)
     setDrag({ size, from: [e.clientX, e.clientY], to: [e.clientX, e.clientY] })
   }
   const move = (e: React.PointerEvent) => {
-    if (!drag) return
-    if (Math.hypot(e.clientX - drag.from[0], e.clientY - drag.from[1]) > 3) moved.current = true
-    setDrag({ ...drag, to: [e.clientX, e.clientY] })
+    if (!drag || drag.dropped) return
+    setDrag({ ...drag, to: [e.clientX, e.clientY], moved: drag.moved || Math.hypot(e.clientX - drag.from[0], e.clientY - drag.from[1]) > 3 })
   }
-  const end = (e: React.PointerEvent) => {
-    setDrag(null)
-    if (!drag || !moved.current) return
+  const end = async (e: React.PointerEvent) => {
+    if (!drag || drag.dropped) return
+    if (!drag.moved) return setDrag(null)
     const now = at({ ...drag, to: [e.clientX, e.clientY] })
-    void change("form.update", { id: f.id, patch: { rect: normRect(t.toUser([now.left, now.top]), t.toUser([now.left + now.width, now.top + now.height])) } })
+    setDrag({ ...drag, dropped: now })
+    const done = await change<unknown>("form.update", { id: f.id, patch: { rect: normRect(t.toUser([now.left, now.top]), t.toUser([now.left + now.width, now.top + now.height])) } })
+    if (done === undefined) setDrag(null)
+    else hold(tabById(tab.id)?.doc.revision ?? 0)
   }
+  const old = before.current
+  const box = drag ? at(drag) : b
   return (
+    <>
+    {drag?.moved && (
+      <Lifted tab={tab} page={f.page} t={t} item={{ ids: [f.id] }} by={[box.left - old.left, box.top - old.top]}
+        stretch={[box.width / old.width, box.height / old.height]} />
+    )}
     <div
       data-interactive
       data-field={f.name}
       data-field-id={f.id}
       className={cn("border-marker/70 bg-marker/10 text-marker absolute cursor-move overflow-hidden border text-[10px] leading-tight font-medium", chosen && "ring-marker ring-2")}
-      style={drag ? at(drag) : b}
+      style={box}
       onPointerDown={start(false)}
       onPointerMove={move}
-      onPointerUp={end}
-      onPointerCancel={() => setDrag(null)}
+      onPointerUp={(e) => void end(e)}
+      onPointerCancel={() => !drag?.dropped && setDrag(null)}
       onDoubleClick={() => set({ dialog: { kind: "field", id: f.id } })}
     >
       <span className="px-1">{f.name}</span>
       {chosen && (
-        <div className="bg-marker absolute right-0 bottom-0 size-2.5 cursor-nwse-resize" onPointerDown={start(true)} onPointerMove={move} onPointerUp={end} />
+        <div className="bg-marker absolute right-0 bottom-0 size-2.5 cursor-nwse-resize" onPointerDown={start(true)} onPointerMove={move} onPointerUp={(e) => void end(e)} />
       )}
     </div>
+    </>
   )
 }

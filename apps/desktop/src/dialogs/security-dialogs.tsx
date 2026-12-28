@@ -8,9 +8,9 @@ import { Field, FieldContent, FieldDescription, FieldLabel, FieldTitle } from "@
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { attempt, change, PDF, refresh, setPrefs } from "@/lib/docs"
+import { attempt, change, PDF, refresh, setPrefs, work } from "@/lib/docs"
 import { call, host } from "@/lib/host"
-import { useStore, type Tab } from "@/lib/store"
+import { defaultPrefs, get, useStore, type Tab } from "@/lib/store"
 import type { DocState, Identity, Rect } from "@/lib/types"
 import { fileName, formatDate, plural, stem } from "@/lib/utils"
 import { addSignature, loadSignatures, trimmed, type SavedSignature } from "@/tools/signatures"
@@ -37,12 +37,12 @@ export function ProtectDialog({ tab }: { tab: Tab }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [tab.id])
   return (
-    <Modal title="Password protection" width={480} action="Protect" disabled={!form.ok} onAction={async () => {
+    <Modal title="Password Protection" width={480} action="Protect" disabled={!form.ok} onAction={async () => {
       if ((await change("security.set", form.value)) !== undefined) {
         close()
         toast.success("Protection is applied when you save")
       }
-    }} extra={now?.protected && <Button type="button" variant="outline" onClick={() => void removeProtection().then((ok) => ok && close())}>Remove protection</Button>}>
+    }} extra={now?.protected && <Button type="button" variant="outline" onClick={() => void removeProtection().then((ok) => ok && close())}>Remove Protection</Button>}>
       {form.ui}
     </Modal>
   )
@@ -50,21 +50,19 @@ export function ProtectDialog({ tab }: { tab: Tab }) {
 
 /** Has an independent authority confirm that the file existed today. */
 export function TimestampDialog({ tab }: { tab: Tab }) {
-  const [url, setUrl] = useState("")
-  useEffect(() => void call<any>("settings.get").then((s) => setUrl(s.timestamp_url ?? ""), () => {}), [])
+  const [url, setUrl] = useState(get().prefs.timestamp_server || defaultPrefs.timestamp_server)
   return (
-    <Modal title="Add a timestamp" width={480} action="Add timestamp" disabled={!/^https?:\/\/./i.test(url.trim())} onAction={async () => {
-      const path = await host.pickSave({ title: "Save timestamped document as", name: `${stem(tab.doc.name)} (timestamped).pdf`, filters: PDF })
+    <Modal title="Add a Timestamp" width={480} action="Add Timestamp" disabled={!/^https?:\/\/./i.test(url.trim())} onAction={async () => {
+      const path = await host.pickSave({ title: "Save Timestamped Document As", name: `${stem(tab.doc.name)} (timestamped).pdf`, filters: PDF })
       if (!path) return
-      const state = await attempt(() => call<DocState>("sign.timestamp", { doc: tab.id, path, url: url.trim() }))
+      const state = await attempt(() => work<DocState>("sign.timestamp", { doc: tab.id, path, url: url.trim() }))
       if (!state) return
-      void call("settings.set", { timestamp_url: url.trim() }).catch(() => {})
       await refresh(tab.id, state)
       close()
-      setPrefs({ left: "signatures" })
+      setPrefs({ left: "signatures", ...(get().prefs.timestamp_server && { timestamp_server: url.trim() }) })
       toast.success("Timestamp added")
     }}>
-      <Row label="Timestamp server"><TextInput aria-label="Timestamp server" placeholder="Web address" value={url} onChange={(e) => setUrl(e.target.value)} /></Row>
+      <Row label="Timestamp Server"><TextInput aria-label="Timestamp Server" placeholder="Web Address" value={url} onChange={(e) => setUrl(e.target.value)} /></Row>
       <FieldDescription>The server confirms the date and that nothing changed since. It receives a checksum, never the document.</FieldDescription>
     </Modal>
   )
@@ -81,7 +79,7 @@ export function SanitizeDialog({ tab }: { tab: Tab }) {
     setOn(list.map((i) => i.id).filter((id) => !["comments", "form_data", "links", "bookmarks", "signatures", "hidden_text"].includes(id)))
   }), [tab.id])
   return (
-    <Modal title="Hidden information" width={480} note={found?.length ? "Choose what to remove. Old versions of the content stored in the file go too." : undefined} action="Remove" disabled={!on.length} danger onAction={async () => {
+    <Modal title="Hidden Information" width={480} note={found?.length ? "Choose what to remove. Old versions of the content stored in the file go too." : undefined} action="Remove" disabled={!on.length} danger onAction={async () => {
       const r = await change<{ removed: number }>("sanitize.apply", { items: on })
       if (r) (close(), toast.success(`${plural(r.removed, "item")} removed`))
     }}>
@@ -173,7 +171,7 @@ export function SignPadDialog() {
   }
   const ready = how === "draw" ? strokes.length > 0 : how === "type" ? !!text.trim() : !!picture
   return (
-    <Modal title="Add a signature" width={544} action="Add" disabled={!ready} onAction={async () => {
+    <Modal title="Add a Signature" width={544} action="Add" disabled={!ready} onAction={async () => {
       const made = how === "draw" ? trimmed(pad.current!) : how === "type" ? typed() : picture
       if (!made) return
       await addSignature({ kind, ...made })
@@ -197,7 +195,7 @@ export function SignPadDialog() {
             }} />
         </TabsContent>
         <TabsContent value="type" className="grid gap-3 pt-3">
-          <TextInput autoFocus aria-label="Your name" placeholder={kind === "signature" ? "Your name" : "Your initials"} maxLength={40} value={text} onChange={(e) => setText(e.target.value)} />
+          <TextInput autoFocus aria-label="Your Name" placeholder={kind === "signature" ? "Your Name" : "Your Initials"} maxLength={40} value={text} onChange={(e) => setText(e.target.value)} />
           <ToggleGroup type="single" variant="outline" className="grid w-full grid-cols-3" spacing={1} value={String(font)} onValueChange={(v) => v && setFont(+v)}>
             {FONTS.map((f, i) => (
               <ToggleGroupItem key={f} value={String(i)} aria-label={`Style ${i + 1}`} className="h-24 w-full bg-white! text-2xl font-normal data-[state=on]:ring-2 data-[state=on]:ring-ring" style={{ fontFamily: f, color: ink }}><span className="truncate">{text || "Name"}</span></ToggleGroupItem>
@@ -206,7 +204,7 @@ export function SignPadDialog() {
         </TabsContent>
         <TabsContent value="image" className="pt-3">
           <label className="hover:border-primary grid aspect-[1536/540] w-full place-items-center rounded-md border border-dashed bg-white p-4 text-xs/relaxed text-slate-600">
-            {picture ? <img src={`data:image/png;base64,${picture.image}`} alt="Your signature" className="max-h-full max-w-full object-contain" /> : "Choose a photo or scan of your signature"}
+            {picture ? <img src={`data:image/png;base64,${picture.image}`} alt="Your Signature" className="max-h-full max-w-full object-contain" /> : "Choose a photo or scan of your signature"}
             <input type="file" accept="image/*" className="sr-only" onChange={(e) => void choose(e.target.files?.[0])} />
           </label>
         </TabsContent>
@@ -227,7 +225,7 @@ export function SignDialog({ tab, page, rect, field, certify }: { tab: Tab; page
   const [reason, setReason] = useState("")
   const [location, setLocation] = useState("")
   const [level, setLevel] = useState<"0" | "1" | "2" | "3">(certify ? "2" : "0")
-  const [tsa, setTsa] = useState("")
+  const [tsa, setTsa] = useState(get().prefs.timestamp_server)
   const lockdown = useStore((s) => s.prefs.lockdown)
   const [lock, setLock] = useState(false)
   const [pictures, setPictures] = useState<SavedSignature[]>([])
@@ -241,33 +239,33 @@ export function SignDialog({ tab, page, rect, field, certify }: { tab: Tab; page
   useEffect(() => {
     void load()
     void loadSignatures().then(setPictures)
-    void call<any>("settings.get").then((s) => setTsa(s.timestamp_url ?? ""), () => {})
   }, [])
   const one = list?.find((i) => i.id === id)
   const visible = !!rect || !!field
   if (making) return <NewIdentity onDone={(made) => (setMaking(false), void load(made?.id))} />
+  // At its full size from the start.
+  if (!list) return null
   const go = async () => {
-    const path = await host.pickSave({ title: "Save signed document as", name: `${stem(tab.doc.name)} (signed).pdf`, filters: PDF })
+    const path = await host.pickSave({ title: "Save Signed Document As", name: `${stem(tab.doc.name)} (signed).pdf`, filters: PDF })
     if (!path) return
     const image = pictures.find((p) => p.id === picture)?.image
-    const state = await attempt(() => call<DocState>("sign.apply", {
+    const state = await attempt(() => work<DocState>("sign.apply", {
       doc: tab.id, identity: id, password: password || undefined, path, page, rect, field, reason: reason || undefined, location: location || undefined,
       certify: level === "0" ? undefined : +level, timestamp_url: (!lockdown && tsa.trim()) || undefined, lock, appearance: visible ? { ...look, image_data: image } : undefined,
     }))
     if (!state) return
-    void call("settings.set", { timestamp_url: tsa.trim() }).catch(() => {})
     await refresh(tab.id, state)
     close()
-    setPrefs({ left: "signatures" })
+    setPrefs({ left: "signatures", timestamp_server: tsa.trim() })
     toast.success("Document signed")
   }
   return (
-    <Modal title={level === "0" ? "Sign with a certificate" : "Certify with a certificate"} width={520} action="Sign" disabled={!one || (one.source === "file" && !password)} onAction={go}
-      extra={!!list?.length && <Button type="button" variant="outline" onClick={() => setMaking(true)}><Plus />Add certificate</Button>}>
-      {list?.length === 0 && (
-        <div className="grid justify-items-center gap-3 py-4 text-center"><BadgeCheck className="text-muted-foreground size-8" /><p className="text-muted-foreground max-w-80 text-xs/relaxed text-pretty">You need a certificate to sign. Use one you were given, or make your own.</p><Button type="button" className="w-words" onClick={() => setMaking(true)}><FilePlus2 />Add certificate</Button></div>
+    <Modal title={level === "0" ? "Sign with a Certificate" : "Certify with a Certificate"} width={520} action="Sign" disabled={!one || (one.source === "file" && !password)} onAction={go}
+      extra={!!list.length && <Button type="button" variant="outline" onClick={() => setMaking(true)}><Plus />Add Certificate</Button>}>
+      {!list.length && (
+        <div className="grid justify-items-center gap-3 py-4 text-center"><BadgeCheck className="text-muted-foreground size-8" /><p className="text-muted-foreground max-w-80 text-xs/relaxed text-pretty">You need a certificate to sign. Use one you were given, or make your own.</p><Button type="button" className="w-words" onClick={() => setMaking(true)}><FilePlus2 />Add Certificate</Button></div>
       )}
-      {!!list?.length && (
+      {!!list.length && (
         <>
           <ScrollArea className="-mx-1 max-h-44"><RadioGroup aria-label="Certificate" value={id} onValueChange={setId} className="p-1">
             {list.map((i) => (
@@ -282,20 +280,20 @@ export function SignDialog({ tab, page, rect, field, certify }: { tab: Tab; page
               </FieldLabel>
             ))}
           </RadioGroup></ScrollArea>
-          {one?.source === "file" && <Row label="Certificate password"><TextInput type="password" aria-label="Certificate password" value={password} onChange={(e) => setPassword(e.target.value)} /></Row>}
+          {one?.source === "file" && <Row label="Certificate Password"><TextInput type="password" aria-label="Certificate Password" value={password} onChange={(e) => setPassword(e.target.value)} /></Row>}
           <Row label="Reason"><TextInput aria-label="Reason" placeholder="Optional" value={reason} onChange={(e) => setReason(e.target.value)} /></Row>
           <Row label="Location"><TextInput aria-label="Location" placeholder="Optional" value={location} onChange={(e) => setLocation(e.target.value)} /></Row>
-          <Row label="Afterwards, allow"><Choice label="Allowed changes" value={level} onChange={setLevel} options={[["0", "Any change, which will show"], ["3", "Comments, forms and signing"], ["2", "Forms and signing"], ["1", "Nothing"]]} /></Row>
-          <Row label="Timestamp server"><TextInput aria-label="Timestamp server" disabled={lockdown} placeholder={lockdown ? "Off in lockdown" : "Optional web address"} value={lockdown ? "" : tsa} onChange={(e) => setTsa(e.target.value)} /></Row>
+          <Row label="Afterwards, Allow"><Choice label="Allowed Changes" value={level} onChange={setLevel} options={[["0", "Any Change, Which Will Show"], ["3", "Comments, Forms and Signing"], ["2", "Forms and Signing"], ["1", "Nothing"]]} /></Row>
+          <Row label="Timestamp Server"><TextInput aria-label="Timestamp Server" disabled={lockdown} placeholder={lockdown ? "Off in Lockdown" : "None"} value={lockdown ? "" : tsa} onChange={(e) => setTsa(e.target.value)} /></Row>
           {visible && (
             <>
               <Row label="Picture"><Choice label="Picture" value={picture} onChange={setPicture} options={[["none", "None"], ...pictures.map((p, i) => [p.id, `${p.kind === "signature" ? "Signature" : "Initials"} ${i + 1}`] as const)]} /></Row>
               <div className="grid grid-cols-3 gap-x-4 gap-y-3">
-                {([["show_name", "Name"], ["show_date", "Date"], ["show_reason", "Reason"], ["show_location", "Location"], ["show_dn", "Full details"], ["show_labels", "Labels"]] as const).map(([k, l]) => <Check key={k} label={l} checked={look[k]} onChange={(v) => setLook({ ...look, [k]: v })} />)}
+                {([["show_name", "Name"], ["show_date", "Date"], ["show_reason", "Reason"], ["show_location", "Location"], ["show_dn", "Full Details"], ["show_labels", "Labels"]] as const).map(([k, l]) => <Check key={k} label={l} checked={look[k]} onChange={(v) => setLook({ ...look, [k]: v })} />)}
               </div>
             </>
           )}
-          <Check label="Lock form fields after signing" checked={lock} onChange={setLock} />
+          <Check label="Lock Form Fields After Signing" checked={lock} onChange={setLock} />
         </>
       )}
     </Modal>
@@ -309,25 +307,25 @@ function NewIdentity({ onDone }: { onDone: (i?: Identity) => void }) {
   const [name, setName] = useState("")
   const [organization, setOrganization] = useState("")
   const [email, setEmail] = useState("")
-  const p12 = [{ name: "Certificate with private key", extensions: ["p12", "pfx"] }]
+  const p12 = [{ name: "Certificate with Private Key", extensions: ["p12", "pfx"] }]
   const go = async () => {
     let made: Identity | undefined
     if (how === "file") made = await attempt(() => call<Identity>("sign.add_identity", { path, password }))
     else {
-      const to = await host.pickSave({ title: "Save certificate as", name: `${name}.p12`, filters: p12 })
+      const to = await host.pickSave({ title: "Save Certificate As", name: `${name}.p12`, filters: p12 })
       if (!to) return
       made = await attempt(() => call<Identity>("sign.create_identity", { name, organization: organization || undefined, email: email || undefined, path: to, password }))
     }
     if (made) onDone(made)
   }
   return (
-    <Modal title="Add a certificate" width={480} action={how === "file" ? "Add" : "Create"} disabled={how === "file" ? !path : !name.trim() || password.length < 8} onAction={go} onCancel={() => onDone()}>
-      <Radios label="Certificate source" value={how} onChange={setHow} options={[["file", "Use a certificate file I have (.p12 or .pfx)"], ["new", "Make my own certificate"]]} />
+    <Modal title="Add a Certificate" width={480} action={how === "file" ? "Add" : "Create"} disabled={how === "file" ? !path : !name.trim() || password.length < 8} onAction={go} onCancel={() => onDone()}>
+      <Radios label="Certificate Source" value={how} onChange={setHow} options={[["file", "Use a Certificate File I Have (.p12 or .pfx)"], ["new", "Make My Own Certificate"]]} />
       {how === "file" ? (
-        <Row label="File"><Button type="button" variant="outline" className="flex-1 justify-start text-xs/relaxed font-normal" onClick={async () => setPath((await host.pickOpen({ title: "Choose a certificate", filters: p12 }))[0] ?? path)}><span className="truncate">{fileName(path) || "Choose a file"}</span></Button></Row>
+        <Row label="File"><Button type="button" variant="outline" className="flex-1 justify-start text-xs/relaxed font-normal" onClick={async () => setPath((await host.pickOpen({ title: "Choose a Certificate", filters: p12 }))[0] ?? path)}><span className="truncate">{fileName(path) || "Choose a File"}</span></Button></Row>
       ) : (
         <>
-          <Row label="Full name"><TextInput aria-label="Full name" value={name} onChange={(e) => setName(e.target.value)} /></Row>
+          <Row label="Full Name"><TextInput aria-label="Full Name" value={name} onChange={(e) => setName(e.target.value)} /></Row>
           <Row label="Organization"><TextInput aria-label="Organization" placeholder="Optional" value={organization} onChange={(e) => setOrganization(e.target.value)} /></Row>
           <Row label="Email"><TextInput aria-label="Email" type="email" placeholder="Optional" value={email} onChange={(e) => setEmail(e.target.value)} /></Row>
         </>
