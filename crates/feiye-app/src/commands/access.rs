@@ -52,7 +52,7 @@ pub fn register(r: &mut Registry) {
     });
     r.json("access.tag", tag);
     r.json("access.set", |app, a: Set| {
-        app.session(a.doc)?.edit(Permission::Modify, "Improve accessibility", |tx| {
+        app.session(a.doc)?.edit(Permission::Modify, "Improve Accessibility", |tx| {
             if let Some(l) = &a.language {
                 tagging::set_language(tx, l)?;
             }
@@ -90,7 +90,7 @@ fn tag(app: &Arc<App>, a: Tag) -> Result<serde_json::Value> {
         if w.revision() != revision {
             return Err(Error::Invalid("The document changed meanwhile. Try again.".into()));
         }
-        w.edit("Add accessibility tags", |tx| {
+        w.edit("Add Accessibility Tags", |tx| {
             set_title(tx, a.title)?;
             tagging::apply(tx, &model, &a.language)
         })

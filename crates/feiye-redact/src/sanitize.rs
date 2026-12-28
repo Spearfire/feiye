@@ -1,4 +1,4 @@
-//! Hidden information: finding it and taking it out.
+//! Metadata in the widest sense, everything in a file that its pages do not show: finding it and taking it out.
 
 use crate::apply::{annotations, contents, forget, form_mut, remove_signatures};
 use crate::images::references;
@@ -30,7 +30,7 @@ struct Item {
 const REVISIONS: &str = "old_revisions";
 
 const ITEMS: [Item; 13] = [
-    Item { id: "metadata", label: "Document Properties", detail: "Title, author, dates and other metadata.", clean: metadata },
+    Item { id: "metadata", label: "Document Properties", detail: "Title, author, dates and the program used.", clean: metadata },
     Item { id: "attachments", label: "Attached Files", detail: "Files embedded in the document or in comments.", clean: attachments },
     Item { id: "scripts", label: "Scripts and Automatic Actions", detail: "JavaScript, form submission and programs started by the document.", clean: scripts },
     Item { id: "links", label: "Links", detail: "Clickable areas. Visible text stays.", clean: |d, _| Ok(remove_annotations(d, |k| k == "Link")) },
@@ -45,12 +45,12 @@ const ITEMS: [Item; 13] = [
     Item { id: REVISIONS, label: "Earlier Versions", detail: "Previous states and deleted objects still stored in the file.", clean: |d, _| Ok(unused(d)) },
 ];
 
-/// Whether there is any hidden information at all.
+/// Whether there is any metadata at all.
 pub fn any(w: &mut WorkingDoc, engine: &Arc<Engine>) -> Result<bool> {
     let mut found = findings(w, engine)?;
     found.find_map(|f| f.map(|f| (f.count > 0).then_some(true)).transpose()).unwrap_or(Ok(false))
 }
-/// Every kind of hidden information with how much of it there is.
+/// Every kind of metadata with how much of it there is.
 pub fn inspect(w: &mut WorkingDoc, engine: &Arc<Engine>) -> Result<Vec<Finding>> {
     findings(w, engine)?.collect()
 }
@@ -82,7 +82,7 @@ pub fn apply(
     }
     let mut id = [0u8; 16];
     getrandom::fill(&mut id).map_err(|_| Error::Unsupported("No secure random numbers are available.".into()))?;
-    w.rewrite("Remove hidden information", true, |doc| {
+    w.rewrite("Remove Metadata", true, |doc| {
         let mut removed = prepare(doc)?;
         for i in ITEMS.iter().filter(|i| items.iter().any(|x| x == i.id)) {
             removed += (i.clean)(doc, engine)?;

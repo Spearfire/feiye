@@ -133,7 +133,7 @@ fn draw(doc: &Document, d: &Dictionary, kind: Kind, geo: &PageGeometry) -> Optio
         Kind::Textbox | Kind::Typewriter | Kind::Callout => Some(text::draw(doc, d, kind, &pen, rect)),
         Kind::Ink => lines::ink(&pen, &x::strokes(doc, d)),
         Kind::Line | Kind::Arrow | Kind::Distance => lines::line(doc, d, kind, &pen, geo),
-        Kind::Polyline | Kind::Perimeter | Kind::Polygon | Kind::Cloud | Kind::Area => {
+        Kind::Polyline | Kind::Perimeter | Kind::Polygon | Kind::Cloud | Kind::Area | Kind::Angle => {
             lines::path(doc, d, kind, &pen, geo)
         }
         Kind::Square | Kind::Circle => Some(lines::shape(doc, d, kind, &pen, rect)),

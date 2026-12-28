@@ -1,4 +1,4 @@
-//! Passwords, signatures, redaction and hidden information. See docs/COMMANDS.md.
+//! Passwords, signatures, redaction and metadata. See docs/COMMANDS.md.
 
 use super::document::{file_name, Doc};
 use crate::session::State;
@@ -9,6 +9,7 @@ use feiye_core::{Color, Error, Rect, Result};
 use feiye_doc::lopdf::Document;
 use feiye_doc::{SaveStyle, WorkingDoc};
 use feiye_redact::{sanitize, Effect};
+use feiye_render::SearchQuery;
 use feiye_security::identity::{self, FileIdentity, Identity, NewIdentity, Signer, Source};
 use feiye_security::{protect, trust, Appearance, Options};
 use std::path::{Path, PathBuf};
@@ -78,7 +79,14 @@ struct Find {
     doc: u32,
     #[serde(default)]
     patterns: Vec<String>,
+    /// Words to find, with the same options as an ordinary search.
     custom: Option<Vec<String>>,
+    #[serde(default)]
+    match_case: bool,
+    #[serde(default)]
+    whole_word: bool,
+    #[serde(default)]
+    regex: bool,
     from: Option<usize>,
     to: Option<usize>,
 }
@@ -118,7 +126,7 @@ pub fn register(r: &mut Registry) {
         feiye_security::list(&bytes, password.as_deref(), trust::system().as_ref())
     });
     r.json("sign.clear", |app, a: Field| {
-        app.session(a.doc)?.edit(Permission::Modify, "Clear signature", |tx| feiye_security::clear(tx, &a.field))
+        app.session(a.doc)?.edit(Permission::Modify, "Clear Signature", |tx| feiye_security::clear(tx, &a.field))
     });
 
     r.json("redact.apply", |app, a: Apply| {
@@ -134,7 +142,9 @@ pub fn register(r: &mut Registry) {
     r.json("redact.find", |app, a: Find| {
         let view = app.session(a.doc)?.view();
         let pages = a.from.unwrap_or(0)..a.to.unwrap_or(usize::MAX).min(view.page_count());
-        feiye_redact::find(&view, &a.patterns, &a.custom.unwrap_or_default(), pages, MAX_HITS)
+        let (match_case, whole_word, regex) = (a.match_case, a.whole_word, a.regex);
+        let own: Vec<_> = a.custom.into_iter().flatten().map(|text| SearchQuery { text, match_case, whole_word, regex }).collect();
+        feiye_redact::find(&view, &a.patterns, &own, pages, MAX_HITS)
     });
     r.json("sanitize.inspect", |app, a: Doc| app.session(a.doc)?.work(|w| sanitize::inspect(w, &app.engine)));
     r.json("sanitize.apply", clean);
@@ -241,7 +251,7 @@ fn clean(app: &Arc<App>, a: Sanitize) -> Result<serde_json::Value> {
 /// its stored appearances are used then.
 fn flattened(w: &WorkingDoc) -> Option<(Document, usize)> {
     let mut scratch = WorkingDoc::open(w.bytes().to_vec(), None).ok()?;
-    let count = scratch.edit("Flatten form", |tx| feiye_forms::flatten(tx, None)).ok()?;
+    let count = scratch.edit("Flatten Form", |tx| feiye_forms::flatten(tx, None)).ok()?;
     Some((scratch.doc().ok()?.clone(), count))
 }
 
@@ -361,9 +371,11 @@ mod tests {
         let all = json!({ "print": "high", "change": "any", "copy": true, "accessibility": true });
         d.call("security.set", json!({ "doc": doc, "open_password": "in", "owner_password": "own", "permissions": all, "algorithm": "aes128" }));
         d.call("doc.save", json!({ "doc": doc }));
-        assert!(d.call("redact.patterns", json!({})).as_array().unwrap().len() >= 7);
+        assert!(d.call("redact.patterns", json!({})).as_array().unwrap().len() >= 9);
         assert!(d.try_call("redact.apply", json!({ "doc": doc })).is_err(), "nothing marked");
-        let hits = d.call("redact.find", json!({ "doc": doc, "patterns": [], "custom": ["SECRETNAME"] }));
+        let exact = json!({ "doc": doc, "patterns": [], "custom": ["secretname"], "match_case": true });
+        assert_eq!(d.call("redact.find", exact), json!([]));
+        let hits = d.call("redact.find", json!({ "doc": doc, "patterns": [], "custom": ["secretname"] }));
         let r = &hits[0]["rects"][0];
         d.call("annot.add", json!({ "doc": doc, "annots": [{ "page": hits[0]["page"], "kind": "redact", "rect": r }] }));
         assert_eq!(d.call("redact.apply", json!({ "doc": doc })), json!({ "regions": 1, "pages": 1 }));

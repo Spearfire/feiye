@@ -131,6 +131,8 @@ pub struct PageGeometry {
     /// Displayed size in points, rotation applied.
     pub width: f64,
     pub height: f64,
+    /// Real points (1/72 inch) per unit of all of these. Only very large sheets differ from 1.
+    pub unit: f64,
 }
 
 impl PageGeometry {
@@ -138,7 +140,7 @@ impl PageGeometry {
         let rotate = rotate.rem_euclid(360) / 90 * 90;
         let (w, h) = (crop.width(), crop.height());
         let (width, height) = if rotate % 180 == 0 { (w, h) } else { (h, w) };
-        PageGeometry { crop, rotate, width, height }
+        PageGeometry { crop, rotate, width, height, unit: 1.0 }
     }
     /// User space -> displayed page: origin bottom-left of what the reader sees, y up,
     /// points. Its inverse places upright artwork (watermarks, stamps) on rotated pages.

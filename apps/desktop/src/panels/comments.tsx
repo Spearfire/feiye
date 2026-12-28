@@ -1,6 +1,6 @@
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
-  ArrowUpRight, Check as CheckIcon, Circle, Download, Highlighter, MessageSquare, MoreHorizontal, Paperclip, PenLine, Ruler, Square, Stamp, Strikethrough, Trash2,
+  ArrowUpRight, CaseSensitive, Check as CheckIcon, Circle, Download, Highlighter, MessageSquare, MoreHorizontal, Paperclip, PenLine, Ruler, Square, Stamp, Strikethrough, Trash2,
   Type, Underline, Upload, type LucideIcon,
 } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -26,7 +26,7 @@ export const KIND: Record<AnnotKind, [string, LucideIcon]> = {
   callout: ["Callout", Type], typewriter: ["Text", Type], ink: ["Drawing", PenLine], line: ["Line", ArrowUpRight], arrow: ["Arrow", ArrowUpRight],
   square: ["Rectangle", Square], circle: ["Oval", Circle], polygon: ["Polygon", Square], polyline: ["Connected Lines", ArrowUpRight],
   cloud: ["Cloud", Square], stamp: ["Stamp", Stamp], file: ["Attached File", Paperclip], redact: ["Redaction Mark", Square],
-  distance: ["Distance", Ruler], perimeter: ["Perimeter", Ruler], area: ["Area", Ruler], other: ["Comment", MessageSquare],
+  distance: ["Distance", Ruler], perimeter: ["Perimeter", Ruler], area: ["Area", Ruler], angle: ["Angle", Ruler], other: ["Comment", MessageSquare],
 }
 /** What the page itself says with these is not a remark on it. */
 const PAGE_TEXT: AnnotKind[] = ["textbox", "typewriter", "stamp"]
@@ -38,13 +38,15 @@ const STATUS = ["None", "Accepted", "Rejected", "Completed", "Cancelled"]
 
 export function CommentsPanel({ tab }: { tab: Tab }) {
   const [filter, setFilter] = useState("")
+  const [exact, setExact] = useState(false)
   const [sort, setSort] = useState<"page" | "date" | "author" | "kind">("page")
   const show = useStore((s) => s.prefs.comments)
   const all = tab.annots ?? []
   const threads = useMemo(() => {
-    const q = filter.toLowerCase()
+    const fold = (s: string) => (exact ? s : s.toLowerCase())
+    const q = fold(filter)
     const roots = all.filter((a) => !a.reply_to)
-    const match = (a: Annot) => !q || [a.contents, a.author, a.subject, KIND[a.kind][0], a.status].some((s) => s?.toLowerCase().includes(q))
+    const match = (a: Annot) => !q || [a.contents, a.author, a.subject, KIND[a.kind][0], a.status].some((s) => s && fold(s).includes(q))
     const by: Record<typeof sort, (a: Annot, b: Annot) => number> = {
       page: (a, b) => a.page - b.page || b.rect[3] - a.rect[3],
       date: (a, b) => (b.modified ?? "").localeCompare(a.modified ?? ""),
@@ -54,7 +56,7 @@ export function CommentsPanel({ tab }: { tab: Tab }) {
     // What is selected on the page can always be commented on.
     const wanted = (t: { root: Annot; replies: Annot[] }) => show === "all" || written(t.root, t.replies) || tab.selected.includes(t.root.id)
     return roots.map((r) => ({ root: r, replies: all.filter((a) => a.reply_to === r.id) })).filter((t) => wanted(t) && (match(t.root) || t.replies.some(match))).sort((a, b) => by[sort](a.root, b.root))
-  }, [all, filter, sort, show, tab.selected])
+  }, [all, filter, exact, sort, show, tab.selected])
 
   const exportTo = async (format: string, ext: string, summary: boolean) => {
     const path = await host.pickSave({ title: summary ? "Save Comment Summary" : "Export Comments", name: `${stem(tab.doc.name)} comments.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] })
@@ -72,7 +74,10 @@ export function CommentsPanel({ tab }: { tab: Tab }) {
         <Tabs value={show} onValueChange={(v) => setPrefs({ comments: v as typeof show })} className="col-span-2">
           <TabsList aria-label="Show" className="grid w-full grid-cols-2 gap-1"><TabsTrigger value="written">Comments</TabsTrigger><TabsTrigger value="all">All Markup</TabsTrigger></TabsList>
         </Tabs>
-        <TextInput placeholder="Filter" aria-label="Filter Comments" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <div className="flex min-w-0 gap-1">
+          <TextInput placeholder="Filter" aria-label="Filter Comments" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <IconButton icon={CaseSensitive} label="Match Case" pressed={exact} onClick={() => setExact(!exact)} />
+        </div>
         <Choice label="Sort By" value={sort} onChange={setSort} options={[["page", "By Page"], ["date", "By Date"], ["author", "By Author"], ["kind", "By Type"]]} />
       </div>
       <ScrollArea className="flex-1" data-testid="comments"><div className="p-1">

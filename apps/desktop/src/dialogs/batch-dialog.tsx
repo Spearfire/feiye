@@ -51,7 +51,7 @@ export function BatchDialog({ bates }: { bates?: boolean }) {
     ...(["header_footer", "watermark", "background", "bates"] as const).map((id) => ({ id, label: decor[id].title, command: `decor.${id}`, args: decor[id].args, ok: decor[id].ok, ui: decor[id].ui })),
     { id: "ocr", label: "Recognize Text in Scans", command: "ocr.run", args: { language: ocr.language, skip_text_pages: true }, ok: !!ocr.language, ui: ocr.ui },
     { id: "flatten", label: "Make Comments and Fields Permanent", command: "annot.flatten", args: { forms: true } },
-    { id: "sanitize", label: "Remove Hidden Information", command: "sanitize.apply" },
+    { id: "sanitize", label: "Remove Metadata", command: "sanitize.apply" },
     {
       id: "reduce", label: "Reduce File Size", command: "optimize.run", args: { preset: strength },
       ui: <Row label="Strength"><Choice label="Strength" value={strength} onChange={setStrength} options={[["light", "Light"], ["balanced", "Balanced, 150 dpi"], ["strong", "Strong, 96 dpi"]]} /></Row>,

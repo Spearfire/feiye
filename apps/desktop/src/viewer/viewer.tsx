@@ -114,6 +114,12 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
   const live = useRef({ layout, view, paged })
   live.current = { layout, view, paged }
 
+  /** A place in the window, counted from where the pages begin: the scroll bar has room kept on both sides. */
+  const within = useCallback((x: number, y: number): [number, number] => {
+    const el = box.current!
+    const r = el.getBoundingClientRect()
+    return [x - r.left - (el.offsetWidth - el.clientWidth) / 2, y - r.top]
+  }, [])
   const capture = useCallback((sx?: number, sy?: number) => {
     const el = box.current
     const { layout, view } = live.current
@@ -170,7 +176,16 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout])
 
+  const pointer = useRef<[number, number] | null>(null)
   useEffect(() => {
+    const locate = (x: number, y: number) => {
+      const el = box.current
+      if (!el) return null
+      const [sx, sy] = within(x, y)
+      const [px, py] = [sx + el.scrollLeft, sy + el.scrollTop]
+      const p = live.current.layout.pages.find((p) => px >= p.x && px <= p.x + p.w && py >= p.y && py <= p.y + p.h)
+      return p ? { page: p.page, at: p.t.toUser([px - p.x, py - p.y]) } : null
+    }
     setViewer(side, {
       scrollTo,
       reveal(page: number, rect: Rect) {
@@ -186,8 +201,7 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
       },
       zoomTo(zoom, at) {
         const el = box.current!
-        const r = el.getBoundingClientRect()
-        capture(at ? at.x - r.left : r.width / 2, at ? at.y - r.top : r.height / 2)
+        capture(...(at ? within(at.x, at.y) : [el.clientWidth / 2, el.clientHeight / 2] as const))
         patch({ zoom, fit: "none" })
       },
       zoomToRect(page, rect) {
@@ -202,13 +216,8 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
         patch({ zoom: clamp(live.current.layout.zoom * k, 0.05, 64), fit: "none" })
       },
       zoom: () => live.current.layout.zoom,
-      locate(x, y) {
-        const r = box.current?.getBoundingClientRect()
-        if (!r) return null
-        const [px, py] = [x - r.left + box.current!.scrollLeft, y - r.top + box.current!.scrollTop]
-        const p = live.current.layout.pages.find((p) => px >= p.x && px <= p.x + p.w && py >= p.y && py <= p.y + p.h)
-        return p ? { page: p.page, at: p.t.toUser([px - p.x, py - p.y]) } : null
-      },
+      hovered: () => pointer.current && locate(...pointer.current),
+      locate,
       atEdge(dir) {
         const el = box.current
         return !el || (dir > 0 ? el.scrollTop + el.clientHeight >= el.scrollHeight - 2 : el.scrollTop <= 1)
@@ -219,7 +228,7 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
       size: () => ({ width: box.current?.clientWidth ?? 0, height: box.current?.clientHeight ?? 0 }),
     })
     return () => setViewer(side, null)
-  }, [scrollTo, capture, patch, side])
+  }, [scrollTo, capture, within, patch, side])
 
   const frame = useRef(0)
   const onScroll = () => {
@@ -248,8 +257,7 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
     const wheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault()
-        const r = el.getBoundingClientRect()
-        capture(e.clientX - r.left, e.clientY - r.top)
+        capture(...within(e.clientX, e.clientY))
         patch({ zoom: clamp(live.current.layout.zoom * Math.exp(-clamp(e.deltaY, -120, 120) / (Math.abs(e.deltaY) < 40 ? 100 : 500)), 0.05, 64), fit: "none" })
         return
       }
@@ -267,7 +275,7 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
     }
     el.addEventListener("wheel", wheel, { passive: false })
     return () => el.removeEventListener("wheel", wheel)
-  }, [capture, patch])
+  }, [capture, within, patch])
   const lastTurn = useRef(0)
 
   // Hand tool, middle button and space-drag all pan.
@@ -286,6 +294,7 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
     }
   }
   const onPointerMove = (e: React.PointerEvent) => {
+    pointer.current = [e.clientX, e.clientY]
     const p = pan.current
     if (p) box.current!.scrollTo({ left: p.left - (e.clientX - p.x), top: p.top - (e.clientY - p.y) })
   }
@@ -356,6 +365,7 @@ function ViewerFor({ tab, focused, side }: { tab: Tab; focused: boolean; side: S
       onScroll={onScroll}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
+      onPointerLeave={() => (pointer.current = null)}
       onPointerUp={() => (pan.current = null)}
       onPointerCancel={() => (pan.current = null)}
     >

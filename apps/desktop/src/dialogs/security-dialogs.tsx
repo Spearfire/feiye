@@ -79,12 +79,12 @@ export function SanitizeDialog({ tab }: { tab: Tab }) {
     setOn(list.map((i) => i.id).filter((id) => !["comments", "form_data", "links", "bookmarks", "signatures", "hidden_text"].includes(id)))
   }), [tab.id])
   return (
-    <Modal title="Hidden Information" width={480} note={found?.length ? "Choose what to remove. Old versions of the content stored in the file go too." : undefined} action="Remove" disabled={!on.length} danger onAction={async () => {
+    <Modal title="Metadata" width={480} note={found?.length ? "Choose what to remove. Old versions of the content stored in the file go too." : undefined} action="Remove" disabled={!on.length} danger onAction={async () => {
       const r = await change<{ removed: number }>("sanitize.apply", { items: on })
       if (r) (close(), toast.success(`${plural(r.removed, "item")} removed`))
     }}>
       {!found && <p className="text-muted-foreground text-xs/relaxed">Looking through the document</p>}
-      {found?.length === 0 && <p className="text-xs/relaxed">Nothing hidden was found.</p>}
+      {found?.length === 0 && <p className="text-xs/relaxed">No metadata was found.</p>}
       {found?.map((i) => (
         <div key={i.id} className="grid gap-1">
           <div className="flex justify-between"><Check label={i.label} checked={on.includes(i.id)} onChange={(v) => setOn(v ? [...on, i.id] : on.filter((x) => x !== i.id))} /><span className="text-muted-foreground text-xs tabular-nums">{i.count}</span></div>

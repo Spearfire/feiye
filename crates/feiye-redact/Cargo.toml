@@ -13,3 +13,6 @@ feiye-render.workspace = true
 serde.workspace = true
 image.workspace = true
 getrandom = "0.4"
+
+[dev-dependencies]
+regex.workspace = true

@@ -70,6 +70,10 @@ pub fn real(v: f64) -> Object {
         Object::Real((v * 1e4).round() / 1e4)
     }
 }
+/// With every digit, for coordinates that are measured.
+pub fn exact(v: f64) -> Object {
+    if v.fract() == 0.0 { real(v) } else { Object::Real(v) }
+}
 pub fn name_object(s: &str) -> Object {
     Object::Name(s.as_bytes().to_vec())
 }
@@ -105,7 +109,8 @@ pub fn geometry(doc: &Document, page: ObjectId) -> PageGeometry {
     let media = page_box(doc, page, "MediaBox").unwrap_or(Rect::new(0.0, 0.0, 612.0, 792.0));
     let crop = page_box(doc, page, "CropBox").and_then(|c| c.intersect(&media)).unwrap_or(media);
     let rotate = inherited(doc, page, "Rotate").and_then(number).unwrap_or(0.0) as i32;
-    PageGeometry::new(crop, rotate)
+    let unit = doc.get_dictionary(page).ok().and_then(|p| num(doc, p, "UserUnit")).filter(|u| u.is_finite() && *u > 0.0);
+    PageGeometry { unit: unit.unwrap_or(1.0), ..PageGeometry::new(crop, rotate) }
 }
 
 /// Walks a name or number tree, calling `f` with each key object and value.

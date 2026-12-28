@@ -20,6 +20,8 @@ interface ViewerHandle {
   zoom(): number
   /** The page and user-space point under a client position. */
   locate(x: number, y: number): { page: number; at: [number, number] } | null
+  /** The same for the pointer, while it is over the pages. */
+  hovered(): { page: number; at: [number, number] } | null
   scrollBy(dx: number, dy: number): void
   /** Nothing more to see in this direction. */
   atEdge(dir: 1 | -1): boolean

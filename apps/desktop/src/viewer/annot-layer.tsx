@@ -8,9 +8,10 @@ import { endEditing } from "./api"
 import { Lifted, useHold } from "./lifted"
 import { useEscape } from "./use-escape"
 import { hitShape } from "./shapes"
+import { snapped } from "./snapping"
 
 const RESIZABLE: Annot["kind"][] = ["textbox", "typewriter", "square", "circle", "stamp", "ink", "cloud", "polygon", "area", "callout"]
-const VERTICES: Annot["kind"][] = ["line", "arrow", "distance", "polyline", "perimeter", "polygon", "area"]
+const VERTICES: Annot["kind"][] = ["line", "arrow", "distance", "polyline", "perimeter", "polygon", "area", "angle"]
 const FIXED: Annot["kind"][] = ["highlight", "underline", "squiggly", "strikeout", "replace", "caret"]
 const TEXT: Annot["kind"][] = ["textbox", "typewriter", "callout"]
 
@@ -118,6 +119,7 @@ export const AnnotLayer = memo(function AnnotLayer({ tab, page, t, interactive, 
     const d = moving(drag, e)
     if (!d.moved) return setDrag(null)
     setDrag({ ...d, dropped: true })
+    if (d.kind === "vertex" && d.items[0].measure) d.to = (await snapped(tab.id, page, t, d.to, e))?.at ?? d.to
     const [a, b] = [t.toUser(d.from), t.toUser(d.to)]
     const ids = d.items.map((i) => i.id)
     const done = await (d.kind === "move" ? change<unknown>("annot.move", { ids, dx: b[0] - a[0], dy: b[1] - a[1] }) : change<unknown>("annot.update", { ids, patch: patchOf(d) }))

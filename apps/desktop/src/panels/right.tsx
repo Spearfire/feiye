@@ -3,7 +3,8 @@ import type { RightPanel as Id, Tab } from "@/lib/store"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { PanelHeader } from "./panel"
 import { CommentTools, MeasureTools, SignTools } from "./markup-tools"
-import { ComparePanel, EditTools, ExportTools, FormTools, PagesTools, ProtectTools, RedactTools } from "./document-tools"
+import { ComparePanel } from "./compare"
+import { EditTools, ExportTools, FormTools, PagesTools, ProtectTools, RedactTools } from "./document-tools"
 
 const PANELS: Record<Id, (p: { tab: Tab }) => React.ReactNode> = {
   comment: CommentTools, sign: SignTools, measure: MeasureTools, edit: EditTools, pages: PagesTools, form: FormTools, redact: RedactTools,

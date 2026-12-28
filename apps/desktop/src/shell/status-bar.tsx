@@ -6,10 +6,12 @@ const HINTS: Partial<Record<string, string>> = {
   polygon: "Click to add corners. Click the first one again, or press Enter, to finish.",
   polyline: "Click to add points. Double-click or press Enter to finish.",
   perimeter: "Click to add points. Double-click or press Enter to finish.",
+  distance: "Drag from one end to the other. Hold Shift for a straight line, Alt to ignore the drawing.",
+  angle: "Click one end, then the corner, then the other end.",
   area: "Click to add corners. Click the first one again, or press Enter, to measure the area.",
-  redact: "Drag over what should go. It is only marked until you apply the redactions.",
-  blackout: "Drag over an area. The content underneath is permanently removed.",
-  whiteout: "Drag over an area. The content underneath is permanently removed.",
+  redact: "Drag over what should go. Nothing is removed until you apply the redactions.",
+  blackout: "Drag over an area. Its content is removed right away and a black box takes its place.",
+  whiteout: "Drag over an area. Its content is removed right away and a white box takes its place.",
   calibrate: "Drag along something whose real length you know. Hold Shift for a straight line.",
   callout: "Drag from what you want to point at to where the text should go.",
   "edit-content": "Double-click text to edit it. Drag to move. Press Delete to remove.",
@@ -34,7 +36,7 @@ export function StatusBar({ tab }: { tab: Tab }) {
             {tab.doc.security.owner ? <Lock className="size-3" /> : <ShieldAlert className="size-3" />}Protected
           </span>
         )}
-        {g && <span className="w-words text-right tabular-nums">{f(g.width)} × {f(g.height)} {units}</span>}
+        {g && <span className="w-words text-right tabular-nums">{f(g.width * g.unit)} × {f(g.height * g.unit)} {units}</span>}
       </div>
     </footer>
   )

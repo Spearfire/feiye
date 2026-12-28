@@ -5,7 +5,7 @@ members = ["crates/*", "apps/devserver", "apps/desktop/src-tauri", "apps/setup"]
 default-members = ["crates/*", "apps/devserver"]
 
 [workspace.package]
-version = "0.6.0"
+version = "0.6.1"
 edition = "2021"
 license = "GPL-3.0-only"
 
@@ -31,6 +31,7 @@ feiye-redact = { path = "crates/feiye-redact" }
 feiye-security = { path = "crates/feiye-security" }
 feiye-convert = { path = "crates/feiye-convert" }
 feiye-print = { path = "crates/feiye-print" }
+feiye-measure = { path = "crates/feiye-measure" }
 feiye-platform = { path = "crates/feiye-platform" }
 feiye-app = { path = "crates/feiye-app" }
 

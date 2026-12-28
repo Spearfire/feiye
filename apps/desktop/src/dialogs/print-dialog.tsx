@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { Check, Choice, IconButton, NumberInput, Row, Section } from "@/components/parts"
 import { Button } from "@/components/ui/button"
-import { FieldDescription } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { attempt, PDF, runJob } from "@/lib/docs"
@@ -21,7 +20,7 @@ const initial = {
   printer: "",
   copies: 1,
   collate: true,
-  color: "color" as "color" | "gray" | "mono",
+  color: "color" as "color" | "gray",
   save_ink: "off" as "off" | "low" | "medium" | "high",
   keep_text_dark: true,
   subset: "all" as "all" | "odd" | "even",
@@ -84,7 +83,7 @@ export function PrintDialog({ tab }: { tab: Tab }) {
       setPrinters(list)
       // What only made sense for the last document is not carried over.
       const { subset, reverse, type, booklet, orientation, own_size, copies, ...lasting } = last
-      setAll({ ...initial, ...lasting, printer: printer?.id ?? "pdf" })
+      setAll({ ...initial, ...lasting, color: lasting.color && lasting.color !== "color" ? "gray" : "color", printer: printer?.id ?? "pdf" })
       setLoaded(true)
     })
   }, [])
@@ -141,7 +140,7 @@ export function PrintDialog({ tab }: { tab: Tab }) {
     close()
     const r = await runJob<{ sides: number; pictures: boolean }>(pdf ? "Saving" : "Printing", "print.run", { doc: tab.id, settings: { ...settings, output } })
     const changed = settings.color === "gray" || settings.save_ink !== "off"
-    if (r && pdf && r.pictures && changed && settings.color !== "mono") toast.warning("Saved as PDF", { description: "Some colors here can only be changed in pictures, so the text cannot be selected." })
+    if (r && pdf && r.pictures && changed) toast.warning("Saved as PDF", { description: "Some colors here can only be changed in pictures, so the text cannot be selected." })
     else if (r) toast.success(pdf ? "Saved as PDF" : `Sent ${plural(r.sides, "page")} to the printer`)
   }
   const blocked = tab.doc.security && !tab.doc.security.print
@@ -181,10 +180,9 @@ export function PrintDialog({ tab }: { tab: Tab }) {
             )}
           </Section>
           <Section title="Ink">
-            <Row label="Color"><Choice label="Color" value={o.color} onChange={(color) => patch({ color })} options={[...(caps?.color === false ? [] : [["color", "Color"] as const]), ["gray", "Grayscale"], ["mono", "Black and White"]]} /></Row>
+            <Row label="Color"><Choice label="Color" value={o.color} onChange={(color) => patch({ color })} options={[...(caps?.color === false ? [] : [["color", "Color"] as const]), ["gray", "Black and White"]]} /></Row>
             <Row label="Save Ink"><Choice label="Save Ink" value={o.save_ink} onChange={(save_ink) => patch({ save_ink })} options={[["off", "Off"], ["low", "A Little"], ["medium", "Medium"], ["high", "As Much as Possible"]]} /></Row>
             {o.save_ink !== "off" && <Row label=""><Check label="Keep Text Dark" checked={o.keep_text_dark} onChange={(keep_text_dark) => patch({ keep_text_dark })} /></Row>}
-            {pdf && o.color === "mono" && <FieldDescription>Black and white is made of dots, so pages are saved as pictures and their text cannot be selected.</FieldDescription>}
           </Section>
           {tab.doc.page_count > 1 && <Section title="Pages">
             {range.ui}

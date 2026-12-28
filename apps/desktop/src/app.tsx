@@ -13,12 +13,14 @@ import { host } from "@/lib/host"
 import { useDark } from "@/lib/theme"
 import { LeftPanel } from "@/panels/left"
 import { RightPanel } from "@/panels/right"
+import { HistoryPane } from "@/shell/history-pane"
 import { LeftRail, RightRail } from "@/shell/rails"
 import { StatusBar } from "@/shell/status-bar"
 import { TabBar } from "@/shell/tab-bar"
 import { TitleBar } from "@/shell/title-bar"
 import { Toolbar } from "@/shell/toolbar"
 import { Welcome } from "@/shell/welcome"
+import { useComparison } from "@/tools/compare"
 import { CompareView } from "@/tools/compare-view"
 import { OrganizeView } from "@/tools/organize-view"
 import { Viewer } from "@/viewer/viewer"
@@ -42,6 +44,9 @@ function Desk() {
   const right = useStore((s) => s.prefs.right)
   const left = useStore((s) => s.prefs.left)
   const status = useStore((s) => s.prefs.status_bar)
+  const history = useStore((s) => s.prefs.history)
+  const pair = useComparison(tab)
+  const comparing = right === "compare" && !!pair
   if (!tab) return null
   return (
     <>
@@ -51,7 +56,8 @@ function Desk() {
         {!reading && left && <LeftPanel tab={tab} panel={left} />}
         <main className="relative min-w-0 flex-1">
           {reading && <LeaveReading />}
-          {right === "pages" && !reading ? <OrganizeView tab={tab} /> : right === "compare" && !reading ? <CompareView tab={tab} /> : <Viewer />}
+          {right === "pages" && !reading ? <OrganizeView tab={tab} /> : comparing && !reading ? <CompareView tab={tab} pair={pair} /> : <Viewer />}
+          {history && !reading && !comparing && <HistoryPane tab={tab} />}
         </main>
         {!reading && right && <RightPanel tab={tab} panel={right} />}
         {!reading && <RightRail />}

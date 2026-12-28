@@ -22,7 +22,7 @@ export function hitShape(a: Annot, t: PageTransform, props: React.SVGProps<any>)
         ))}
       </g>
     )
-  const open = ["line", "arrow", "distance", "polyline", "perimeter"].includes(a.kind)
+  const open = ["line", "arrow", "distance", "polyline", "perimeter", "angle"].includes(a.kind)
   if (a.points?.length && open)
     return (
       <g {...props}>

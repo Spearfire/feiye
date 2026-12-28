@@ -84,9 +84,10 @@ pub fn get(doc: &Document, bytes: &[u8]) -> Info {
     let mut page_sizes: Vec<PageSize> = vec![];
     for p in st::pages(doc) {
         let g = st::geometry(doc, p);
-        match page_sizes.iter_mut().find(|s| (s.width - g.width).abs() < 0.5 && (s.height - g.height).abs() < 0.5) {
+        let (width, height) = (g.width * g.unit, g.height * g.unit);
+        match page_sizes.iter_mut().find(|s| (s.width - width).abs() < 0.5 && (s.height - height).abs() < 0.5) {
             Some(s) => s.count += 1,
-            None => page_sizes.push(PageSize { width: g.width, height: g.height, count: 1 }),
+            None => page_sizes.push(PageSize { width, height, count: 1 }),
         }
     }
     page_sizes.sort_by_key(|s| std::cmp::Reverse(s.count));

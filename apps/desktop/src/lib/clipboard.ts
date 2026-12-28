@@ -1,7 +1,9 @@
 /** Copying, pasting and nudging comments and page items inside a document. */
 import { beforeSettling, change } from "./docs"
 import { activeTab, get, patchTab, set, tabById, type Tab } from "./store"
-import type { Annot, Point } from "./types"
+import type { Annot, Point, Rect } from "./types"
+import { clamp } from "./utils"
+import { viewer } from "@/viewer/api"
 
 const annotIds = (t: Tab) => t.selected.filter((s) => !/^(field|content):/.test(s))
 export const canCopyItems = () => !!activeTab() && annotIds(activeTab()!).length > 0
@@ -9,26 +11,42 @@ export const canPasteItems = () => get().clip?.doc === get().active
 
 export function copyItems() {
   const t = activeTab()
-  if (t) set({ clip: { doc: t.id, ids: annotIds(t), times: 0 } })
+  if (t) set({ clip: { doc: t.id, ids: annotIds(t), at: "", times: 0 } })
 }
+/** The copies lie next to the originals. */
 export async function duplicateItems() {
   copyItems()
-  await pasteItems()
+  await put()
 }
-/** Pastes at a point, in the same place on another page, or a little off the original. */
-export async function pasteItems(page?: number, at?: Point) {
+/** Pastes where the pointer is. Stamps keep their place on that page, unless the settings say otherwise. */
+export async function pasteItems(spot = viewer()?.hovered() ?? undefined) {
+  const items = copied()
+  const stamps = items.length > 0 && items.every((a) => a.kind === "stamp" && a.subject !== "Signature")
+  await put(spot?.page ?? activeTab()?.view.page, stamps && !get().prefs.stamps_at_cursor ? undefined : spot?.at)
+}
+const copied = () => activeTab()?.annots?.filter((a) => get().clip?.ids.includes(a.id)) ?? []
+/** Copies everything to a page, around a point there or in the same place. */
+async function put(page?: number, at?: Point) {
   const { clip } = get()
   const t = activeTab()
   if (!t || clip?.doc !== t.id) return
-  const originals = t.annots?.filter((a) => clip.ids.includes(a.id)) ?? []
+  const originals = copied()
   if (!originals.length) return set({ clip: null })
-  const to = page ?? t.view.page
-  const times = originals[0].page === to ? clip.times + 1 : clip.times
-  let [dx, dy] = originals[0].page === to ? [12 * times, -12 * times] : [0, 0]
-  if (at) [dx, dy] = [at[0] - (originals[0].rect[0] + originals[0].rect[2]) / 2, at[1] - (originals[0].rect[1] + originals[0].rect[3]) / 2]
+  const to = page ?? originals[0].page
+  // Pasting once more in the same place must not hide one copy under the other.
+  const place = `${to} ${at ?? ""}`
+  const times = clip.at === place ? clip.times + 1 : !at && to === originals[0].page ? 1 : 0
+  let [dx, dy] = [12 * times, -12 * times]
+  if (at) {
+    const all = originals.map((a) => a.rect).reduce<Rect>((r, b) => [Math.min(r[0], b[0]), Math.min(r[1], b[1]), Math.max(r[2], b[2]), Math.max(r[3], b[3])], originals[0].rect)
+    const [x0, y0, x1, y1] = t.geometry[to].crop
+    // All of it stays on the page, even when pointing at its edge.
+    dx = clamp(dx + at[0] - (all[0] + all[2]) / 2, x0 - all[0], Math.max(x0 - all[0], x1 - all[2]))
+    dy = clamp(dy + at[1] - (all[1] + all[3]) / 2, y0 - all[1], Math.max(y0 - all[1], y1 - all[3]))
+  }
   const made = await change<Annot[]>("annot.duplicate", { ids: clip.ids, page: to, dx, dy })
   if (!made) return
-  set({ clip: { ...clip, times } })
+  set({ clip: { ...clip, at: place, times } })
   patchTab(t.id, { selected: made.map((a) => a.id) })
 }
 

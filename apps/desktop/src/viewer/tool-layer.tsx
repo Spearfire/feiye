@@ -1,8 +1,8 @@
 import { openDialog } from "@/lib/actions"
-import { memo, useEffect, useRef, useState } from "react"
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { addAnnots, attempt, change, confirm, setPrefs } from "@/lib/docs"
-import { boundsOf, measured, normRect, quadOf, type PageTransform } from "@/lib/geometry"
+import { boundsOf, normRect, quadOf, type PageTransform } from "@/lib/geometry"
 import { host } from "@/lib/host"
 import { drawPicture } from "@/lib/pixels"
 import { get, patchTab, set, styleFor, tabById, useStore, type Style, type Tab, type Tool } from "@/lib/store"
@@ -11,6 +11,7 @@ import { endEditing, markSelection, viewer, zoomStep } from "./api"
 import { clamp } from "@/lib/utils"
 import { SelectionMenu } from "./selection-menu"
 import { cloudPath } from "./shapes"
+import { SnapMark, snapped, useMeasured, type Snapped } from "./snapping"
 import { charAt, lineAt, ordered, wordAt } from "./text"
 
 const MARKUP: Tool[] = ["highlight", "underline", "squiggly", "strikeout", "replace", "redact"]
@@ -20,7 +21,8 @@ const BOXES: Tool[] = [
   "field-list", "field-button", "field-signature",
 ]
 const LINES: Tool[] = ["line", "arrow", "distance", "callout", "calibrate"]
-const POLYS: Tool[] = ["polygon", "polyline", "perimeter", "area"]
+const POLYS: Tool[] = ["polygon", "polyline", "perimeter", "area", "angle"]
+const MEASURES: Tool[] = ["distance", "perimeter", "area", "angle", "calibrate"]
 const CLICKS: Tool[] = ["note", "file", "caret", "typewriter", "add-text", "check", "cross", "dot", "date"]
 
 /** Default size in points when a box tool is clicked rather than dragged. */
@@ -42,6 +44,11 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
   const [sent, setSent] = useState<Sent[]>([])
   useEffect(() => setSent((l) => (l.some((x) => onPage(x, shown)) ? l.filter((x) => !onPage(x, shown)) : l)), [shown])
   const [hover, setHover] = useState<Point | null>(null)
+  /** Where the pointer would snap to. */
+  const [mark, setMark] = useState<Snapped | null>(null)
+  const asked = useRef(0)
+  /** The exact places on the page of the points drawn so far, as far as the drawing has any. */
+  const exact = useRef<Promise<Point | null>[]>([])
   const mode = useRef<"text" | "box" | "line" | "ink" | "erase" | null>(null)
   const origin = useRef<Point>([0, 0])
   const pulling = useRef(0)
@@ -59,13 +66,30 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
     layer.current?.removeAttribute("data-away")
     setDraft([])
     setHover(null)
+    setMark(null)
   }, [tool])
+  // Zooming in on the next corner leaves the ones before where they are on the page.
+  const seen = useRef(t)
+  useLayoutEffect(() => {
+    const old = seen.current
+    seen.current = t
+    if (old.scale === t.scale && old.rot === t.rot) return
+    const keep = (p: Point) => t.toScreen(old.toUser(p))
+    asked.current++
+    origin.current = keep(origin.current)
+    if (drawn.current.length) setDraft(drawn.current.map(keep))
+    setHover(null)
+    setMark(null)
+  }, [t])
   useEffect(() => {
     if (!POLYS.includes(tool) || !draft.length) return
     const key = (e: KeyboardEvent) => {
       if (e.key === "Enter") void finishPoly()
       if (e.key === "Escape") setDraft([])
-      if (e.key === "Backspace") setDraft(drawn.current.slice(0, -1))
+      if (e.key === "Backspace") {
+        setDraft(drawn.current.slice(0, -1))
+        exact.current.splice(drawn.current.length)
+      }
     }
     addEventListener("keydown", key, true)
     return () => removeEventListener("keydown", key, true)
@@ -148,6 +172,42 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
     }
   }
 
+  const measuring = MEASURES.includes(tool)
+  /** Puts the end of what is drawn on the drawing's nearest corner or line as soon as it is known. */
+  const follow = (p: Point, e: React.PointerEvent) => {
+    const turn = ++asked.current
+    if (e.shiftKey) return setMark(null)
+    void snapped(tab.id, page, t, p, e).then((s) => {
+      if (turn !== asked.current) return
+      setMark(s)
+      if (!s) return
+      if (POLYS.includes(tool)) setHover(s.at)
+      else if (mode.current === "line") setDraft([drawn.current[0], s.at])
+    })
+  }
+  /** Moves a point just placed to where it was meant. */
+  const settle = (index: number, e: React.PointerEvent) => {
+    if (!measuring || e.shiftKey) return
+    const list = exact.current
+    const place = snapped(tab.id, page, t, drawn.current[index], e).then((s) => {
+      const at = s && t.toUser(s.at)
+      if (at && exact.current === list && list[index] === place && drawn.current[index]) {
+        // The page may have been zoomed meanwhile.
+        const to = seen.current.toScreen(at)
+        if (!index) origin.current = to
+        setDraft(drawn.current.map((q, i) => (i === index ? to : q)))
+      }
+      return at
+    })
+    list[index] = place
+  }
+  /** Takes what is finished along, so that the next one can begin while its places are still being found. */
+  const taken = (d: Point[]) => {
+    const [points, places] = [d.map((p) => t.toUser(p)), exact.current]
+    exact.current = []
+    return async () => (await Promise.all(places)).reduce((all, at, i) => (at && i < all.length ? all.with(i, at) : all), points)
+  }
+
   /** Pointing at the corner everything began with. */
   const closing = (p: Point) => drawn.current.length > 2 && Math.hypot(p[0] - drawn.current[0][0], p[1] - drawn.current[0][1]) <= CLOSE
 
@@ -176,13 +236,21 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
         return patchTab(tab.id, { selection: pos ? { anchor: pos, focus: pos } : null })
       }
     }
+    if (!drawn.current.length || !POLYS.includes(tool)) exact.current = []
     if (POLYS.includes(tool)) {
       const last = drawn.current.at(-1)
       if (closing(p)) {
-        if (tool === "polyline" || tool === "perimeter") setDraft([...drawn.current, drawn.current[0]])
+        if (tool === "polyline" || tool === "perimeter") {
+          exact.current[drawn.current.length] = exact.current[0]
+          setDraft([...drawn.current, drawn.current[0]])
+        }
         return void finishPoly()
       }
-      return setDraft([...drawn.current, e.shiftKey && last ? snap(last, p) : p])
+      // The second half of a double click.
+      if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) <= 3) return
+      setDraft([...drawn.current, e.shiftKey && last ? snap(last, p) : p])
+      settle(drawn.current.length - 1, e)
+      return void (tool === "angle" && drawn.current.length === 3 && finishPoly())
     }
     if (CLICKS.includes(tool)) return void click(p)
     if (tool === "ink" || tool === "eraser") mode.current = tool === "ink" ? "ink" : "erase"
@@ -190,10 +258,12 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
     else if (BOXES.includes(tool) || tool === "highlight") mode.current = "box"
     origin.current = p
     setDraft([p, p])
+    if (mode.current === "line") settle(0, e)
   }
 
   const move = (e: React.PointerEvent) => {
     const p = at(e)
+    if (measuring) follow(p, e)
     if (POLYS.includes(tool)) return setHover(closing(p) ? draft[0] : e.shiftKey && draft.length ? snap(draft[draft.length - 1], p) : p)
     if (tool === "eraser") setHover(p)
     if (!mode.current) return
@@ -221,6 +291,12 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
     layer.current?.removeAttribute("data-away")
     clearInterval(pulling.current)
     if (!m) return
+    if (m === "line" && measuring && drawn.current[1]) {
+      settle(1, e)
+      // Nothing that is still on its way may move it afterwards.
+      asked.current++
+      setMark(null)
+    }
     const d = drawn.current
     if (m === "text") {
       const sel = get().tabs.find((x) => x.id === tab.id)?.selection
@@ -258,10 +334,13 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
   const textLook = { font: style.font, font_size: style.font_size, text_color: style.text_color, align: style.align }
 
   async function line(a: Point, b: Point) {
-    const points = [t.toUser(a), t.toUser(b)]
+    const places = taken([a, b])
     finished()
+    const points = await places()
+    // Both ends found the same corner.
+    if (String(points[0]) === String(points[1])) return
     if (tool === "calibrate") {
-      return void openDialog({ kind: "calibrate", length: Math.hypot(points[1][0] - points[0][0], points[1][1] - points[0][1]) })
+      return void openDialog({ kind: "calibrate", length: Math.hypot(points[1][0] - points[0][0], points[1][1] - points[0][1]) * t.geo.unit })
     }
     if (tool === "callout") {
       // Dragging goes from the thing pointed at to where the text box should sit.
@@ -278,17 +357,20 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
   }
 
   async function finishPoly() {
-    // The two clicks of a double click both leave a point.
-    const d = drawn.current.filter((p, i, all) => !i || Math.hypot(p[0] - all[i - 1][0], p[1] - all[i - 1][1]) > 3)
+    const d = drawn.current
+    const places = taken(d)
     setDraft([])
     const closed = tool === "polygon" || tool === "area"
-    if (d.length < (closed ? 3 : 2)) return
-    const points = d.map((q) => t.toUser(q))
+    const corners = closed || tool === "angle" ? 3 : 2
+    if (d.length < corners) return
     finished()
-    await send(closed ? [...d, d[0]] : d, () => addAnnots([{
-      page, kind: tool as NewAnnot["kind"], ...look, points, line_ends: style.line_ends, rect: boundsOf(points, style.width * 2),
-      ...(tool !== "polygon" && tool !== "polyline" && { measure: prefs.measure }),
-    }], !get().prefs.sticky))
+    await send(closed ? [...d, d[0]] : d, async () => {
+      const points = await places()
+      await addAnnots([{
+        page, kind: tool as NewAnnot["kind"], ...look, points, line_ends: style.line_ends, rect: boundsOf(points, style.width * 2),
+        ...(tool !== "polygon" && tool !== "polyline" && { measure: prefs.measure }),
+      }], !get().prefs.sticky)
+    })
   }
 
   async function click(p: Point) {
@@ -393,7 +475,11 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={(e) => void up(e)}
-      onPointerLeave={() => setHover(null)}
+      onPointerLeave={() => {
+        asked.current++
+        setHover(null)
+        setMark(null)
+      }}
       onPointerCancel={() => {
         mode.current = null
         layer.current?.removeAttribute("data-away")
@@ -404,6 +490,7 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
     >
       {sent.filter((x) => !onPage(x, shown)).map((x) => <Preview key={x.id} tool={x.tool} draft={x.draft} hover={null} style={x.style} scale={t.scale} />)}
       <Preview tool={tool} draft={draft} hover={hover} style={style} scale={t.scale} />
+      {mark && <SnapMark mark={mark} />}
       {tip && draft.length > 0 && <Tip tool={tool} draft={draft} at={tip} t={t} measure={prefs.measure} />}
       {tool === "select" && focused && <SelectionMenu tab={tab} page={page} t={t} text={text} />}
     </div>
@@ -480,10 +567,10 @@ async function snapshot(doc: number, page: number, t: PageTransform, turns: numb
 /** Beside the pointer: what has been measured so far, and how to finish. */
 function Tip({ tool, draft, at, t, measure }: { tool: Tool; draft: Point[]; at: Point; t: PageTransform; measure: { scale: number; unit: string; precision: number } }) {
   const line = tool === "distance" ? draft : [...draft, at]
-  const kind = tool === "distance" || tool === "perimeter" || tool === "area" ? tool : null
   const closed = tool === "area" || tool === "polygon"
-  const value = kind && line.length > (closed ? 2 : 1) ? measured(kind, line.map((p) => t.toUser(p)), measure) : ""
-  const how = tool === "distance" ? "" : draft.length < (closed ? 3 : 2) ? (closed ? "Click to add corners" : "Click to add points") : closed ? "Click the first corner to finish" : "Double-click to finish"
+  const enough = MEASURES.includes(tool) && line.length > (closed || tool === "angle" ? 2 : 1)
+  const value = useMeasured(enough ? tool : null, line.map((p) => t.toUser(p)), measure, t.geo.unit)
+  const how = tool === "distance" ? "" : tool === "angle" ? (draft.length < 2 ? "Click the corner" : "Click the other end") : draft.length < (closed ? 3 : 2) ? (closed ? "Click to add corners" : "Click to add points") : closed ? "Click the first corner to finish" : "Double-click to finish"
   // On the side with more room.
   const [right, low] = [at[0] > t.width / 2, at[1] > t.height - 56]
   return (

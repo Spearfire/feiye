@@ -36,6 +36,30 @@ fn rotation(bytes: &[u8]) -> i32 {
 }
 
 #[test]
+fn history_goes_to_any_step_and_back() {
+    let mut w = WorkingDoc::open(sample(1, false), None).unwrap();
+    let states: Vec<_> = (0..4)
+        .map(|i| {
+            if i > 0 {
+                w.edit(&format!("Step {i}"), |tx: &mut feiye_doc::Tx| {
+                    let id = st::page(tx, 0)?;
+                    tx.dict_mut(id)?.set("Rotate", 90 * i);
+                    Ok(())
+                })
+                .unwrap();
+            }
+            w.bytes()
+        })
+        .collect();
+    for to in [1, 3, 0, 2, 2, 99, 0] {
+        w.go_to(to).unwrap();
+        let at = to.min(3);
+        assert_eq!(w.history(), (vec!["Step 1", "Step 2", "Step 3"], at));
+        assert!(w.bytes() == states[at] && w.is_dirty() == (at > 0));
+    }
+}
+
+#[test]
 fn edits_append_and_undo_restores_exact_bytes() {
     for modern in [false, true] {
         let base = sample(3, modern);

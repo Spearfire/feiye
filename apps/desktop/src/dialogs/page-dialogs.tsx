@@ -95,7 +95,7 @@ export function ZoomDialog() {
 export function CalibrateDialog({ tab, length }: { tab: Tab; length: number }) {
   const m = get().prefs.measure
   const [unit, setUnit] = useState(UNITS.find((u) => u[0] === m.unit)?.[0] ?? UNITS[0][0])
-  const [real, setReal] = useState(+(length * m.scale).toFixed(m.precision))
+  const [real, setReal] = useState(length * m.scale)
   const old = tab.annots?.filter((a) => a.measure && !a.locked).map((a) => a.id) ?? []
   const [again, setAgain] = useState(true)
   const scale = real / length

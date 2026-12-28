@@ -7,9 +7,21 @@ import { Item } from "@/components/ui/item"
 import { Progress } from "@/components/ui/progress"
 import { clearSearch, leaveSearch, show, startSearch, stepHit } from "@/lib/search"
 import type { Tab } from "@/lib/store"
+import type { SearchOptions } from "@/lib/types"
 import { cn, plural } from "@/lib/utils"
 
 const PAGE = 300
+
+/** How words are looked for, the same wherever they are. */
+export function SearchToggles({ value, onToggle }: { value: SearchOptions; onToggle: (k: keyof SearchOptions) => void }) {
+  return (
+    <div className="flex gap-1">
+      <IconButton icon={CaseSensitive} label="Match Case" pressed={value.match_case} onClick={() => onToggle("match_case")} />
+      <IconButton icon={WholeWord} label="Whole Words" pressed={value.whole_word} onClick={() => onToggle("whole_word")} />
+      <IconButton icon={Regex} label="Regular Expression" pressed={value.regex} onClick={() => onToggle("regex")} />
+    </div>
+  )
+}
 
 export function SearchPanel({ tab }: { tab: Tab }) {
   const s = tab.search
@@ -24,7 +36,6 @@ export function SearchPanel({ tab }: { tab: Tab }) {
     return () => clearTimeout(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text])
-  const toggle = (k: "match_case" | "whole_word" | "regex") => void startSearch({ text, [k]: !s[k] })
   let page = -1
   return (
     <>
@@ -45,11 +56,7 @@ export function SearchPanel({ tab }: { tab: Tab }) {
           {text && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-xs" aria-label="Clear Search" onClick={() => (setText(""), clearSearch())}><X /></InputGroupButton></InputGroupAddon>}
         </InputGroup>
         <div className="grid grid-cols-[1fr_auto_1fr] items-center">
-          <div className="flex gap-1">
-            <IconButton icon={CaseSensitive} label="Match Case" pressed={s.match_case} onClick={() => toggle("match_case")} />
-            <IconButton icon={WholeWord} label="Whole Words" pressed={s.whole_word} onClick={() => toggle("whole_word")} />
-            <IconButton icon={Regex} label="Regular Expression" pressed={s.regex} onClick={() => toggle("regex")} />
-          </div>
+          <SearchToggles value={s} onToggle={(k) => void startSearch({ text, [k]: !s[k] })} />
           <span className="text-muted-foreground text-xs tabular-nums" data-testid="search-count">
             {s.hits.length ? `${s.current + 1} of ${s.hits.length.toLocaleString()}` : s.text && !s.running ? "No results" : ""}
           </span>

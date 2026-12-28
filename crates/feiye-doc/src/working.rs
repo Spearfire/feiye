@@ -250,6 +250,19 @@ impl WorkingDoc {
     pub fn redo_label(&self) -> Option<&str> {
         self.redo.last().map(|s| s.label.as_str())
     }
+    /// Every step that is remembered, oldest first, and how many of them are in the document now.
+    pub fn history(&self) -> (Vec<&str>, usize) {
+        let steps = self.undo.iter().chain(self.redo.iter().rev());
+        (steps.map(|s| s.label.as_str()).collect(), self.undo.len())
+    }
+    /// Undoes or redoes until `steps` of [`WorkingDoc::history`] are in the document.
+    pub fn go_to(&mut self, steps: usize) -> Result<()> {
+        while self.undo.len() > steps {
+            self.undo()?;
+        }
+        while self.undo.len() < steps && self.redo()?.is_some() {}
+        Ok(())
+    }
 
     pub fn doc(&mut self) -> Result<&Document> {
         if self.parsed.is_none() {

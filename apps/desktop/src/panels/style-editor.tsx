@@ -13,9 +13,9 @@ import { KIND } from "./comments"
 
 export const FONTS = [["sans", "Sans Serif"], ["serif", "Serif"], ["mono", "Monospace"]] as const
 const TEXT = ["textbox", "callout", "typewriter", "add-text", "date"]
-const STROKE = ["ink", "line", "arrow", "square", "circle", "polygon", "polyline", "cloud", "distance", "perimeter", "area", "textbox", "callout"]
+const STROKE = ["ink", "line", "arrow", "square", "circle", "polygon", "polyline", "cloud", "distance", "perimeter", "area", "angle", "textbox", "callout"]
 const FILL = ["square", "circle", "polygon", "cloud", "textbox", "callout", "area", "redact"]
-const ENDS = ["line", "arrow", "polyline", "distance", "perimeter"]
+const ENDS = ["line", "arrow", "polyline", "distance", "perimeter", "angle"]
 const NO_COLOR = ["typewriter", "add-text", "date", "select", "hand", "eraser", "stamp", "snapshot", "zoom", "edit-content", "add-image", "crop", "link"]
 const END_NAMES: [LineEnd, string][] = [
   ["none", "None"], ["open_arrow", "Open Arrow"], ["closed_arrow", "Arrow"], ["circle", "Circle"], ["square", "Square"], ["diamond", "Diamond"],

@@ -16,6 +16,7 @@ pub use files::file_name;
 mod interpret;
 mod layout;
 pub mod optimize;
+mod outline;
 mod parallel;
 mod pdfa;
 mod pdf_out;
@@ -26,6 +27,7 @@ pub mod tagging;
 mod encode;
 
 pub use extract::extract_images;
+pub use outline::outline;
 pub use pdf_out::write_version;
 pub use raster::{export_images, ImageColor, ImageExport, ImageFormat};
 

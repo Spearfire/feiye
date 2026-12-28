@@ -3,6 +3,7 @@ use common::*;
 use feiye_doc::lopdf::{dictionary, Dictionary, Object, Stream};
 use feiye_doc::{structure as st, text as pdf_text, WorkingDoc};
 use feiye_redact::{find, patterns, sanitize};
+use feiye_render::SearchQuery;
 
 #[test]
 fn finds_personal_data() {
@@ -22,9 +23,17 @@ fn finds_personal_data() {
     assert_eq!(hits("date"), ["24.12.2025", "3 March 2024"]);
     assert_eq!(hits("ip"), ["192.168.1.20"]);
     assert_eq!(hits("iban"), ["DE89 3704 0044 0532 0130 00"]);
-    let own = find(&v, &[], &[r"[A-Z]{2}-\d{4}".into()], 0..1, 100).unwrap();
-    assert_eq!((own.len(), own[0].text.as_str(), own[0].rects.len()), (1, "AB-7731", 1));
-    assert_eq!(patterns().len(), 7);
+    let own = |text: &str, match_case: bool, whole_word: bool, regex: bool| -> Vec<String> {
+        let q = SearchQuery { text: text.into(), match_case, whole_word, regex };
+        find(&v, &[], &[q], 0..1, 100).unwrap().into_iter().map(|h| h.text).collect()
+    };
+    assert_eq!(own(r"[A-Z]{2}-\d{4}", true, false, true), ["AB-7731"]);
+    assert_eq!(own("CARD", false, false, false), ["card"]);
+    assert!(own("CARD", true, false, false).is_empty());
+    assert_eq!(own("ref", false, true, false), ["ref"]);
+    assert!(own("re", false, true, false).is_empty() && !own("re", false, false, false).is_empty());
+    assert!(own("a.d", false, false, false).is_empty(), "a word is not an expression");
+    assert_eq!(patterns().len(), 9);
     assert!(find(&v, &["nope".into()], &[], 0..1, 1).is_err());
 }
 

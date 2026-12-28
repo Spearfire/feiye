@@ -11,6 +11,7 @@ mod batch;
 mod form;
 mod edit;
 mod lift;
+mod measure;
 mod security;
 mod convert;
 mod print;
@@ -25,6 +26,7 @@ pub(crate) fn register(r: &mut Registry) {
     form::register(r);
     edit::register(r);
     lift::register(r);
+    measure::register(r);
     security::register(r);
     convert::register(r);
     recovery::register(r);

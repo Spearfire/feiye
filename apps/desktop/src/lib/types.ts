@@ -20,6 +20,13 @@ export interface Geometry {
   rotate: number
   width: number
   height: number
+  /** Real points per unit of all of these. Only very large sheets differ from 1. */
+  unit: number
+}
+export interface SearchOptions {
+  match_case: boolean
+  whole_word: boolean
+  regex: boolean
 }
 export interface RecentFile {
   path: string
@@ -51,7 +58,7 @@ export type Align = "left" | "center" | "right"
 export type AnnotKind =
   | "note" | "highlight" | "underline" | "squiggly" | "strikeout" | "caret" | "replace" | "textbox" | "callout"
   | "typewriter" | "ink" | "line" | "arrow" | "square" | "circle" | "polygon" | "polyline" | "cloud" | "stamp"
-  | "file" | "redact" | "distance" | "perimeter" | "area" | "other"
+  | "file" | "redact" | "distance" | "perimeter" | "area" | "angle" | "other"
 export type LineEnd =
   | "none" | "open_arrow" | "closed_arrow" | "open_arrow_reversed" | "closed_arrow_reversed" | "circle" | "square"
   | "diamond" | "butt" | "slash"

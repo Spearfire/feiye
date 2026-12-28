@@ -157,7 +157,7 @@ fn comments_and_forms_choice() {
 
 #[test]
 fn bands_and_preview_come_from_the_same_picture() {
-    for extra in ["", r#","save_ink":"high""#, r#","color":"mono""#, r#","color":"gray","save_ink":"low""#] {
+    for extra in ["", r#","save_ink":"high""#, r#","color":"gray""#, r#","color":"gray","save_ink":"low""#] {
         let j = job(sample(), &format!(r#"{{"layout":{{"type":"multiple","cols":2,"rows":2,"border":true}},"pages":[0,0,0]{extra}}}"#), 14.0);
         let run = Running { job: &j, progress: &|_, _| Ok(()) };
         let (w, h) = run.pixels(0, 100.0);
@@ -208,15 +208,18 @@ fn save_ink_lightens_areas_but_not_text() {
 }
 
 #[test]
-fn gray_and_mono_have_no_colour() {
+fn black_and_white_is_shades_of_gray() {
     let bytes = sample();
-    let g = job(bytes.clone(), r#"{"color":"gray"}"#, 0.0).preview(0, 400).unwrap();
-    assert!(g.data.chunks_exact(4).all(|p| p[0] == p[1] && p[1] == p[2]));
-    let j = job(bytes, r#"{"color":"mono"}"#, 0.0);
-    keep("mono.png", &j.preview(0, 893).unwrap());
-    let run = Running { job: &j, progress: &|_, _| Ok(()) };
-    let b = run.band(0, 150.0, 0, 5000).unwrap();
-    assert!(b.iter().all(|&v| v == 0 || v == 255));
+    let sheet = |color: &str| {
+        let j = job(bytes.clone(), &format!(r#"{{"color":"{color}"}}"#), 0.0);
+        Running { job: &j, progress: &|_, _| Ok(()) }.band(0, 150.0, 0, 5000).unwrap()
+    };
+    let (color, gray) = (sheet("color"), sheet("gray"));
+    // Every pixel is as bright as it was. Dots would be right only on average.
+    for (c, g) in color.chunks_exact(3).zip(gray.chunks_exact(3)) {
+        let luma = c[0] as f64 * 0.299 + c[1] as f64 * 0.587 + c[2] as f64 * 0.114;
+        assert!(g[0] == g[1] && g[1] == g[2] && (g[0] as f64 - luma).abs() <= 1.0, "{c:?} became {g:?}");
+    }
 }
 
 #[test]

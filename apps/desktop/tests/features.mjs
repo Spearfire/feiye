@@ -1,6 +1,7 @@
 // Split view, redaction, batches, measuring, accessibility, settings and long work, by mouse and keyboard.
 // Build first: `npm run build` here and `cargo build -p feiye-devserver` at the root.
 import assert from "node:assert/strict"
+import { copyFileSync, writeFileSync } from "node:fs"
 import { start } from "./harness.mjs"
 
 const t = await start(["report", "form", "rotated"])
@@ -212,6 +213,316 @@ try {
     await settled()
     await shot("measure-panel")
   })
+  /** A plan with a room of 5 x 4 m drawn 1 to 50, with a corner that is no whole number anywhere. */
+  const plan = (name, extra) => {
+    const k = 72 / 25.4
+    const [x, y, w, h] = [40.123456, 60.654321, 100 * k, 80 * k]
+    const line = `0.5 w ${x} ${y} m ${x + w} ${y} l ${x + w} ${y + h} l ${x} ${y + h} l s`
+    const parts = [
+      "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] /Contents 4 0 R ${extra} >>`,
+      `<< /Length ${line.length} >>\nstream\n${line}\nendstream`,
+    ]
+    let pdf = "%PDF-1.7\n"
+    const at = parts.map((p, i) => { const o = pdf.length; pdf += `${i + 1} 0 obj\n${p}\nendobj\n`; return o })
+    const table = pdf.length
+    pdf += `xref\n0 5\n0000000000 65535 f \n${at.map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("")}trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n${table}\n%%EOF\n`
+    writeFileSync(t.at(name), pdf)
+    return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
+  }
+  /** Where a point of the page is on the screen. */
+  const onScreen = async ([x, y]) => {
+    const b = await page.locator('main [data-page="0"]').first().boundingBox()
+    const g = (await state()).geometry[0]
+    const [u, v] = [(x - g.crop[0]) / (g.crop[2] - g.crop[0]), (y - g.crop[1]) / (g.crop[3] - g.crop[1])]
+    const [l, d] = { 0: [u, 1 - v], 90: [v, u], 180: [1 - u, v], 270: [1 - v, 1 - u] }[g.rotate]
+    return [b.x + l * b.width, b.y + d * b.height]
+  }
+  for (const [what, extra, larger] of [["", "", 1], [", turned and cropped", "/Rotate 90 /CropBox [20 30 390 380]", 1], [", on a page that counts in tens", "/UserUnit 10", 10]])
+    await test(`measuring is exact${what}`, async () => {
+      const name = `plan${larger}${extra.length}.pdf`
+      const corners = plan(name, extra)
+      await open(name)
+      await prefs({ left: null, right: "measure", snap: true, measure: { scale: (25.4 / 72 / 1000) * 50, unit: "m", precision: 9 } })
+      await page.keyboard.press("Control+0")
+      await page.evaluate(() => feiye.set({ tool: "area" }))
+      await settled()
+      // A hand is off by some pixels every time.
+      const press = async (i, by) => { const p = await onScreen(corners[i]); await page.mouse.move(p[0] + by[0], p[1] + by[1]); await settled(); return page.mouse.click(p[0] + by[0], p[1] + by[1]) }
+      await press(0, [4, 3])
+      assert.equal(await page.getByTestId("snap").getAttribute("data-kind"), "corner")
+      await press(1, [-5, 2])
+      // Zooming in half way leaves the first corners where they are.
+      await page.keyboard.press("Control+=")
+      await settled()
+      await press(2, [3, -3])
+      await press(3, [2, 5])
+      const p = await onScreen(corners[0])
+      await page.mouse.move(p[0] + 60, p[1] + 60)
+      await page.keyboard.press("Enter")
+      await settled()
+      const made = async (kind) => (await state()).annots.filter((a) => a.kind === kind).at(-1).measure.label
+      assert.equal(await made("area"), `${(20 * larger ** 2).toFixed(9)} m²`)
+      // The label while drawing is the one that stays.
+      await page.evaluate(() => feiye.set({ tool: "distance" }))
+      const [a, b] = [await onScreen(corners[0]), await onScreen(corners[2])]
+      await page.mouse.move(a[0] + 3, a[1] - 4)
+      await page.mouse.down()
+      await page.mouse.move(b[0] - 4, b[1] + 4, { steps: 4 })
+      await settled()
+      const diagonal = `${(Math.hypot(5, 4) * larger).toFixed(9)} m`
+      assert.equal(await page.getByTestId("tip").textContent(), diagonal)
+      await shot(`measure-${name}`)
+      await page.mouse.up()
+      await settled()
+      assert.equal(await made("distance"), diagonal)
+      await page.evaluate(() => feiye.set({ tool: "angle" }))
+      for (const i of [1, 0, 3]) await press(i, [3, 3])
+      await settled()
+      assert.equal(await made("angle"), "90.000000000°")
+      assert.equal((await state()).tool, "select")
+      await shot(`measured-${name}`)
+    })
+  await test("measuring freely, and an outline that crosses itself", async () => {
+    const corners = plan("free.pdf", "")
+    await open("free.pdf")
+    await prefs({ snap: false, measure: { scale: 25.4 / 72, unit: "mm", precision: 3 } })
+    await page.keyboard.press("Control+0")
+    await page.evaluate(() => feiye.set({ tool: "area" }))
+    await settled()
+    for (const i of [0, 2, 1, 3]) { const p = await onScreen(corners[i]); await page.mouse.click(p[0] + 4, p[1] + 4) }
+    assert.equal(await page.getByTestId("snap").count(), 0)
+    await page.keyboard.press("Enter")
+    await settled()
+    const [a] = (await state()).annots
+    assert.equal(a.measure.label, "Outline Crosses Itself", "no number is better than a wrong one")
+    assert.ok(Math.abs(a.points[0][0] - corners[0][0]) > 0.5, "the point is where the click was")
+    await prefs({ snap: true })
+  })
+  await test("history: every edit is listed, and any point can be gone back to", async () => {
+    copyFileSync(t.at("rotated.pdf"), t.at("steps.pdf"))
+    await open("steps.pdf")
+    await prefs({ left: null, right: null })
+    const pane = page.getByTestId("history")
+    const steps = () => pane.getByRole("listitem").allTextContents()
+    const now = () => pane.locator("[aria-current=step]").textContent()
+    assert.deepEqual(await steps(), ["Opened"])
+    const doc = (await state()).active
+    await page.evaluate(async (doc) => {
+      await feiye.call("annot.add", { doc, annots: [{ page: 0, kind: "square", rect: [100, 100, 200, 200] }] })
+      await feiye.call("page.rotate", { doc, pages: [1], degrees: 90 })
+      await feiye.call("annot.add", { doc, annots: [{ page: 0, kind: "circle", rect: [100, 100, 200, 200] }, { page: 0, kind: "note", rect: [10, 10, 30, 30] }] })
+      await feiye.refresh(doc)
+    }, doc)
+    await settled()
+    assert.deepEqual(await steps(), ["Opened", "Add Rectangle", "Rotate Pages", "Add Comments"])
+    const count = async () => (await state()).annots.length
+    const all = await count()
+    await pane.getByRole("button", { name: "Add Rectangle" }).click()
+    await settled()
+    assert.equal(await count(), all - 2)
+    assert.equal(await now(), "Add Rectangle")
+    await shot("history")
+    await page.keyboard.press("Control+z")
+    await settled()
+    assert.equal(await now(), "Opened", "it follows undo")
+    assert.equal((await state()).doc.dirty, false)
+    await pane.getByRole("button", { name: "Add Comments" }).click()
+    await settled()
+    assert.equal(await count(), all)
+    // It floats over the page, in the corner it is dragged to.
+    const main = await page.locator("main").boundingBox()
+    const box = () => pane.boundingBox()
+    let b = await box()
+    near(main.x + main.width - b.x - b.width, 24, "from the right")
+    near(main.y + main.height - b.y - b.height, 24, "from the bottom")
+    await mouse([[b.x + 30, b.y + 16], [main.x + 60, b.y + 40]])
+    b = await box()
+    near(b.x - main.x, 24, "from the left")
+    await pane.getByRole("button", { name: "Hide the List" }).click()
+    assert.equal(await pane.getByRole("listitem").count(), 0)
+    await pane.getByRole("button", { name: "Close History" }).click()
+    assert.equal(await pane.count(), 0)
+    await page.getByRole("menuitem", { name: "View", exact: true }).click()
+    await page.getByRole("menuitemcheckbox", { name: "History", exact: true }).click()
+    await pane.getByRole("button", { name: "Show the List" }).click()
+    b = await box()
+    await mouse([[b.x + 30, b.y + 16], [main.x + main.width - 60, b.y + 40]])
+    near(main.x + main.width - (await box()).x - (await box()).width, 24, "back on the right")
+    await page.keyboard.press("Control+h")
+    assert.equal(await pane.count(), 0, "not in the way of reading")
+    await page.keyboard.press("Escape")
+    await pane.getByRole("button", { name: "Opened" }).click()
+    await settled()
+  })
+  await test("compare: the other version is one click away, and the differences are a list", async () => {
+    await open("report.pdf")
+    const old = (await state()).active
+    await page.evaluate(async ([doc, path]) => {
+      await feiye.call("doc.save", { doc, path, copy: true })
+      await feiye.open(path)
+      await feiye.call("page.delete", { doc: feiye.get().active, pages: [3] })
+      await feiye.refresh(feiye.get().active)
+    }, [old, t.at("newer.pdf")])
+    await settled()
+    const newer = (await state()).active
+    assert.notEqual(newer, old)
+    await prefs({ right: "compare" })
+    await settled()
+    assert.ok(await page.getByTestId("viewer").isVisible(), "the document stays in sight while choosing")
+    const panel = page.locator("[data-panel=right]")
+    await panel.getByRole("button", { name: "report.pdf", exact: true }).click()
+    const view = page.getByTestId("compare")
+    await view.waitFor()
+    await settled()
+    assert.deepEqual(await view.locator("header p.font-medium").allTextContents(), ["report.pdf", "newer.pdf"])
+    const at = () => page.getByTestId("difference").textContent()
+    assert.equal(await at(), "1 of 1")
+    assert.match(await panel.getByRole("list", { name: "Differences" }).textContent(), /Page 4Page Removed/)
+    const gone = await view.locator("[data-pair='3']").boundingBox()
+    const seen = await view.boundingBox()
+    assert.ok(gone.y > seen.y - 5 && gone.y < seen.y + seen.height / 2, "and it is in view")
+    // The toolbar and the keyboard work as everywhere.
+    const wide = async () => (await view.locator("[data-side]").nth(2).boundingBox()).width
+    const before = await wide()
+    await page.keyboard.press("Control+=")
+    await settled()
+    assert.ok((await wide()) > before)
+    await panel.getByLabel("Only Pages with Differences").click()
+    assert.equal(await view.locator("[data-pair]").count(), 1)
+    await panel.getByLabel("Only Pages with Differences").click()
+    await panel.getByRole("button", { name: "Swap" }).click()
+    await settled()
+    assert.deepEqual(await view.locator("header p.font-medium").allTextContents(), ["newer.pdf", "report.pdf"])
+    assert.match(await panel.getByRole("list", { name: "Differences" }).textContent(), /Page Added/)
+    // Both columns fit in a small window.
+    await page.keyboard.press("Control+2")
+    await prefs({ left: "pages" })
+    await page.setViewportSize({ width: 1024, height: 700 })
+    await settled()
+    assert.ok(await view.evaluate((e) => e.scrollWidth <= e.clientWidth), "nothing is cut off")
+    await shot("compare-small")
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await panel.getByRole("button", { name: "Other File" }).click()
+    await page.getByTestId("viewer").waitFor()
+    // A file that is not open yet is opened without leaving this one.
+    await page.evaluate((path) => { feiye.host.pickOpen = async () => [path] }, t.at("form.pdf"))
+    const here = (await state()).active
+    await panel.getByRole("button", { name: "Choose a File" }).click()
+    await view.waitFor()
+    assert.equal((await state()).active, here)
+    await prefs({ right: null })
+    await settled()
+  })
+  await test("pasting where the pointer is, stamps in their old place", async () => {
+    await open("report.pdf")
+    await prefs({ left: null, right: null, stamps_at_cursor: false })
+    await page.keyboard.press("Control+0")
+    await settled()
+    const doc = (await state()).active
+    const add = async (a) => {
+      const id = await page.evaluate(async ([doc, a]) => (await feiye.call("annot.add", { doc, annots: [a] }))[0].id, [doc, a])
+      await page.evaluate(([doc, id]) => feiye.refresh(doc).then(() => feiye.set((s) => ({ tabs: s.tabs.map((t) => (t.id === doc ? { ...t, selected: [id] } : t)) }))), [doc, id])
+      await settled()
+      return (await state()).annots.find((x) => x.id === id)
+    }
+    const middle = (r) => [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]
+    /** Points at a place on the first page given as shares of its size, and pastes there. */
+    const paste = async (u, v) => {
+      const b = await page.locator('main [data-page="0"]').first().boundingBox()
+      await page.mouse.move(b.x + u * b.width, b.y + v * b.height)
+      await page.keyboard.press("Control+v")
+      await settled()
+      const s = await state()
+      const [x0, y0, x1, y1] = s.geometry[0].crop
+      return { made: s.annots.find((a) => a.id === s.selected[0]), at: [x0 + u * (x1 - x0), y1 - v * (y1 - y0)], crop: s.geometry[0].crop }
+    }
+    await add({ page: 0, kind: "square", rect: [100, 600, 160, 640] })
+    await page.keyboard.press("Control+c")
+    const one = await paste(0.6, 0.5)
+    for (const i of [0, 1]) near(middle(one.made.rect)[i], one.at[i], "around the pointer", 2)
+    const again = await paste(0.6, 0.5)
+    assert.ok(Math.abs(again.made.rect[0] - one.made.rect[0]) > 5, "the next one does not hide the first")
+    const edge = await paste(0.995, 0.995)
+    assert.ok(edge.made.rect[2] <= edge.crop[2] + 0.1 && edge.made.rect[1] >= edge.crop[1] - 0.1, "all of it stays on the page")
+    const stamp = await add({ page: 1, kind: "stamp", stamp: "Approved", rect: [300, 300, 450, 348] })
+    await page.keyboard.press("Control+c")
+    const kept = await paste(0.3, 0.3)
+    assert.equal(kept.made.page, 0)
+    for (const i of [0, 1, 2, 3]) near(kept.made.rect[i], stamp.rect[i], "the same place on this page")
+    await prefs({ stamps_at_cursor: true })
+    const moved = await paste(0.3, 0.3)
+    for (const i of [0, 1]) near(middle(moved.made.rect)[i], moved.at[i], "the setting changes that", 2)
+    await prefs({ stamps_at_cursor: false })
+  })
+  await test("zooming with the wheel keeps what is under the pointer there", async () => {
+    await open("report.pdf")
+    await prefs({ left: null, right: null })
+    await page.keyboard.press("Control+1")
+    await settled()
+    const first = () => page.locator('main [data-page="0"]').first().boundingBox()
+    let b = await first()
+    const at = [b.x + b.width * 0.7, b.y + 300]
+    await page.mouse.move(...at)
+    await page.keyboard.down("Control")
+    // Until the page is wider than the window: before that it stays in the middle.
+    for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, -100); await settled() }
+    b = await first()
+    assert.ok(b.width > 1600, `${b.width}`)
+    const share = (b) => [(at[0] - b.x) / b.width, (at[1] - b.y) / b.height]
+    const before = share(b)
+    for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, -100); await settled() }
+    await page.keyboard.up("Control")
+    b = await first()
+    const after = share(b)
+    near(before[0] * b.width, after[0] * b.width, "sideways", 2)
+    near(before[1] * b.height, after[1] * b.height, "up and down", 2)
+    await page.keyboard.press("Control+0")
+    await settled()
+  })
+  await test("match case is there wherever words are looked for", async () => {
+    await open("report.pdf")
+    await prefs({ right: "redact", left: "comments" })
+    await settled()
+    const panel = page.locator("[data-panel=right]")
+    const marks = async () => (await state()).annots.filter((a) => a.kind === "redact").length
+    const find = async (words) => {
+      await panel.getByLabel("Words to Find").fill(words)
+      await panel.getByRole("button", { name: "Mark Matches" }).click()
+      await settled()
+      const n = await marks()
+      while (await marks()) { await page.keyboard.press("Control+z"); await settled() }
+      return n
+    }
+    const any = await find("FEIYE")
+    assert.ok(any > 5, `${any}`)
+    await panel.getByRole("button", { name: "Match Case" }).click()
+    assert.equal(await find("FEIYE"), 0)
+    assert.equal(await find("Feiye"), any)
+    await panel.getByRole("button", { name: "Match Case" }).click()
+    const doc = (await state()).active
+    await page.evaluate(async (doc) => { await feiye.call("annot.add", { doc, annots: [{ page: 0, kind: "note", rect: [10, 10, 30, 30], contents: "Look HERE" }] }); await feiye.refresh(doc) }, doc)
+    const left = page.locator("[data-panel=left]")
+    await left.getByLabel("Filter Comments").fill("here")
+    await left.getByText("Look HERE").waitFor()
+    await left.getByRole("button", { name: "Match Case" }).click()
+    await left.getByText("Look HERE").waitFor({ state: "detached" })
+    await left.getByRole("button", { name: "Match Case" }).click()
+    await left.getByLabel("Filter Comments").fill("")
+    await prefs({ left: null, right: null })
+  })
+  await test("black and white keeps every shade", async () => {
+    await open("report.pdf")
+    await page.keyboard.press("Control+p")
+    const box = page.getByRole("dialog")
+    await box.getByRole("combobox", { name: "Color", exact: true }).click()
+    assert.deepEqual(await page.getByRole("option").allTextContents(), ["Color", "Black and White"])
+    await page.getByRole("option", { name: "Black and White" }).click()
+    await settled()
+    await shot("print-gray")
+    await page.keyboard.press("Escape")
+    await settled()
+  })
   await test("accessibility: tags, then descriptions", async () => {
     await open("report.pdf")
     await command("Accessibility")
@@ -298,6 +609,7 @@ try {
     await page.evaluate(() => feiye.set({ tool: "area" }))
     for (const c of [[100, 150], [350, 150], [350, 300]]) await page.mouse.click(...at(...c))
     await page.mouse.move(...at(100, 300))
+    await settled()
     const shown = (await page.getByTestId("tip").textContent()).match(/[\d.]+ \w+²/)?.[0]
     assert.ok(shown, "the size so far is in sight")
     await page.mouse.click(...at(100, 300))
@@ -355,6 +667,7 @@ try {
     const marks = async () => (await state()).annots.filter((a) => a.kind === "redact").length
     const all = await marks()
     assert.ok(all > 10)
+    assert.equal(await page.getByTestId("history").locator("[aria-current=step]").textContent(), "Add Redaction Marks")
     assert.equal(await list.getByRole("checkbox").count(), all)
     assert.match(await list.locator("button:not([role=checkbox])").first().textContent(), /555-010-4477/)
     await list.locator("button:not([role=checkbox])").nth(all - 1).click()

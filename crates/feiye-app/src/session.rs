@@ -120,22 +120,21 @@ impl Session {
     }
 
     /// Undo or redo one step. History only holds edits that were allowed when made.
-    pub fn history(&self, redo: bool) -> Result<Option<String>> {
+    pub fn step(&self, redo: bool) -> Result<Option<String>> {
         let step = |redo| move |w: &mut WorkingDoc| if redo { w.redo() } else { w.undo() };
         self.tracked(step(redo), |w| step(!redo)(w).map(drop))
     }
 
-    /// Undoes everything there is to undo.
-    pub fn revert(&self) -> Result<()> {
-        let steps = std::cell::Cell::new(0);
-        let undo_all = |w: &mut WorkingDoc| {
-            while w.undo_label().is_some() {
-                w.undo()?;
-                steps.set(steps.get() + 1);
-            }
-            Ok(())
-        };
-        self.tracked(undo_all, |w| (0..steps.get()).try_for_each(|_| w.redo().map(drop)))
+    /// Shows the document as it was after so many steps of its history.
+    pub fn go_to(&self, steps: usize) -> Result<()> {
+        let from = std::cell::Cell::new(0);
+        self.tracked(
+            |w| {
+                from.set(w.history().1);
+                w.go_to(steps)
+            },
+            |w| w.go_to(from.get()),
+        )
     }
 
     /// Shows what `f` changed. `back` takes it apart again if it cannot be drawn.

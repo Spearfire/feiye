@@ -18,6 +18,9 @@ Conventions
 
 Their arguments are the structs in `commands/document.rs` and `commands/view.rs` of feiye-app.
 ```
+doc.history {doc} -> {steps:string[],at}   (every step oldest first; `at` of them are in the document now)
+doc.go {doc,to} -> State   (undoes or redoes until `to` steps are in the document)
+doc.revert {doc} -> State   (back to how it was opened)
 doc.facts {doc} -> {signed,pictures,hidden:bool}   (whether there is anything to work on; what has nothing to do is greyed out)
 page.lift {doc,page,scale,turns?=0,ids? | content?,only?:bool=false,patch?} -> f32 scale, i32 left, i32 top, u32 width, u32 height, RGBA rows
   What is dragged: the page without it, or with `only` the thing alone on nothing. `ids` are comments or fields, `content` is text or a picture of the page.
@@ -31,9 +34,9 @@ Annot = { id, page, kind, rect, quads?:Quad[], points?:Point[], strokes?:Point[]
   contents, author, subject, created, modified (ISO), reply_to?:id, status?:string,
   locked, hidden, printable, icon?:string, stamp?:string, file_name?, measure?:Measure, editable:boolean }
 kind = note highlight underline squiggly strikeout caret replace textbox callout typewriter ink line arrow
-  square circle polygon polyline cloud stamp file redact distance perimeter area other
+  square circle polygon polyline cloud stamp file redact distance perimeter area angle other
 LineEnd = none open_arrow closed_arrow open_arrow_reversed closed_arrow_reversed circle square diamond butt slash
-Measure = { scale: number (real units per point), unit: string, precision: integer, label?: string (computed, e.g. "12.50 cm") }
+Measure = { scale: number (real units per point of 1/72 inch, also on pages that count in another unit), unit: string, precision: integer, label?: string (computed, e.g. "12.50 cm") }
 NewAnnot = Annot without id/created/modified/status/editable; everything but page and kind is optional.
   Extra: image_path? | image_data? (base64 PNG/JPEG, alpha kept) for stamp; file_path? for file; overlay_text? for redact.
 annot.list    {doc, page?}                         -> Annot[]   (links, widgets and popups are not listed)
@@ -51,6 +54,13 @@ annot.import  {doc, path}                          -> count (xfdf or fdf, by con
 annot.summary {doc, path, format:"pdf"|"html"|"txt"|"csv", sort:"page"|"author"|"date"|"kind"}
 annot.stamps  {}                                   -> { id, label, category:"standard"|"sign"|"dynamic", color, svg }[]
 annot.save_attachment {doc, id, path}
+```
+
+## measure (crate feiye-measure)
+Every value comes from here, shown while drawing or written on the page.
+```
+measure.label {kind:"distance"|"perimeter"|"area"|"angle", points:Point[], measure:Measure, unit} -> "12.50 m²"   (`unit` from page.geometry; an angle is end, corner, end)
+measure.snap  {doc, page, at:Point, reach}  -> {at:Point, kind:"corner"|"crossing"|"middle"|"line"} | null   (the best place of the drawing within `reach`)
 ```
 
 ## form (crate feiye-forms)
@@ -123,13 +133,13 @@ sign.list {doc} -> Signature[]
 sign.clear {doc, field}
 redact.apply {doc, color?="#000000"} -> {regions,pages}          (applies all `redact` annotations; purges old revisions)
 redact.effect {doc,page,rect,effect:"blur"|"pixelate"|"blackout"|"whiteout",strength?:1..100=50}   (real destruction of the content below)
-redact.patterns {} -> {id,label}[] ; redact.find {doc,patterns:string[],custom?:string[],from?,to?} -> SearchHit[]
+redact.patterns {} -> {id,label}[] ; redact.find {doc,patterns:string[],custom?:string[] (words),match_case?,whole_word?,regex?:bool (for the words),from?,to?} -> SearchHit[]
 sanitize.inspect {doc} -> {id,label,count,detail}[] ; sanitize.apply {doc,items:string[]} -> {removed}
 ```
 
 ## convert (crate feiye-convert)
 ```
-export.images {doc,dir,name (pattern with {name} {page}),format:"png"|"jpg"|"tiff"|"webp"|"bmp",pages?,dpi?=150,color?:"rgb"|"gray"|"mono",
+export.images {doc,dir,name (pattern with {name} {page}),format:"png"|"jpg"|"tiff"|"webp"|"bmp",pages?,dpi?=150,color?:"rgb"|"gray"|"mono" (one bit, shades become dots),
    quality?=85,multipage?:bool (tiff),transparent?:bool (png/webp),annotations?=true,job?} -> string[]
 export.file {doc,path,format:"txt"|"html"|"docx"|"rtf"|"md"|"csv"|"svg"|"pdf_image"|"pdf_17"|"pdfa2b",pages?,options?:{dpi?,layout?:bool,page_breaks?:bool},job?} -> string[]
 export.pdf {doc,path,pages?,version?:"1.4"|"1.5"|"1.6"|"1.7"|"2.0" (default: as is),flatten?,sanitize?,reduce?:bool,protect?:the fields of security.set,job?} -> string[]   (a new file; the open document stays as it is)
@@ -160,7 +170,7 @@ batch.run {files:{path?, doc?, password?}[], steps:{command, args}[], dir, name,
 ```
 print.printers {} -> {id,name,default,status,location}[]     (the last entry is always {id:"pdf"}: "Save as PDF")
 print.capabilities {printer} -> {papers:{id,name,width,height,margins:[t,r,b,l]}[] (points),bins:{id,name}[],duplex,color,collate,max_copies,dpis:number[],default_paper,default_dpi}
-PrintSettings = {printer,copies=1,collate=true,color:"color"|"gray"|"mono"="color",save_ink:"off"|"low"|"medium"|"high"="off",keep_text_dark=true,
+PrintSettings = {printer,copies=1,collate=true,color:"color"|"gray"="color",save_ink:"off"|"low"|"medium"|"high"="off",keep_text_dark=true,
   pages?:number[],subset:"all"|"odd"|"even"="all",reverse=false,
   layout:{type:"size",mode:"fit"|"fill"|"actual"|"shrink"|"custom",scale?=100,paper_from_pdf?=false}
        | {type:"poster",scale=100,overlap=0.36 (pt->points: 0.005in),cut_marks=false,labels=false,only_large=false}

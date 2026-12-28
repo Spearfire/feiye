@@ -455,6 +455,14 @@ pub fn duplicate(tx: &mut Tx, ids: &[String], page: usize, dx: f64, dy: f64) -> 
     let mut all = vec![];
     for t in locate(tx, ids)? {
         let id = copy(tx, t.id, page_id, None)?;
+        // The new page may count in another unit.
+        let (from, to) = (st::geometry(tx, t.page_id).unit, st::geometry(tx, page_id).unit);
+        if from != to {
+            if let Some(mut m) = tx.get_dictionary(id).ok().and_then(|d| x::measure(tx, d)) {
+                m.scale *= to / from;
+                tx.dict_mut(id)?.set("Measure", x::measure_object(&m));
+            }
+        }
         all.push(id);
         // The struck-out words of a "replace text" comment belong to it.
         if let Some(strike) = context(tx, t).ok().and_then(|c| c.strike) {

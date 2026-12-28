@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 feiye-core.workspace = true
 feiye-doc.workspace = true
+feiye-measure.workspace = true
 feiye-content.workspace = true
 serde.workspace = true
 image.workspace = true

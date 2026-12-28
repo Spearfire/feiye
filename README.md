@@ -17,11 +17,11 @@ Your documents never leave your computer. The app goes online only to get update
 | Edit | Page text and images, links, headers, footers, watermarks, backgrounds, Bates numbers in one or many files, crop |
 | Pages | Reorder, rotate, insert, delete, extract, split, merge, page labels |
 | Forms | Create and change fields, import and export form data, flatten |
-| Protect | AES-256 passwords and permissions, protected copies, true redaction, blur and pixelate, removal of hidden information |
+| Protect | AES-256 passwords and permissions, protected copies, true redaction, blur and pixelate, removal of metadata |
 | Convert | PDF 1.4 to 2.0, PDF/A, PNG, JPEG, TIFF, WebP, BMP, SVG, Word, RTF, HTML, Markdown, text, CSV, smaller files |
 | Accessibility | Tags for headings, lists, tables, pictures, links and fields, with language, title and descriptions |
 | Print | Live preview, save ink, grayscale, fit, fill, actual size or any scale, paper as large as the page, several pages per sheet, booklets, posters, both sides |
-| Also | Get unsaved work back after a crash, compare two versions, the same steps for many files at once, measure distances and areas to scale, text recognition using what Windows provides |
+| Also | Get unsaved work back after a crash, compare two versions, the same steps for many files at once, measure distances, areas and angles to scale, exactly from the drawing's own corners, text recognition using what Windows provides |
 
 ## Build it on Windows
 
@@ -84,8 +84,9 @@ crates/
   feiye-forms      form fields
   feiye-edit       pages, content, links, bookmarks, watermarks
   feiye-security   passwords, certificates, signatures
-  feiye-redact     redaction, blur, hidden information
+  feiye-redact     redaction, blur, metadata
   feiye-convert    export, import, file size, comparison
+  feiye-measure    lengths, areas and angles, the only place where anything is measured
   feiye-print      print layout and preview, independent of the printer
   feiye-platform   Windows printing, text recognition, shell
   feiye-app        every command the interface can call

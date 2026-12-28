@@ -43,7 +43,7 @@ export interface Search {
 interface Facts {
   signed: boolean
   pictures: boolean
-  /** Hidden information of any kind. */
+  /** Metadata of any kind. */
   hidden: boolean
 }
 export interface Tab {
@@ -96,9 +96,13 @@ export interface Prefs {
   units: "mm" | "in" | "pt"
   styles: Partial<Record<string, Partial<Style>>>
   measure: { scale: number; unit: string; precision: number }
+  /** Measurements start and end on the lines and corners of the drawing. */
+  snap: boolean
   hide_annots: boolean
   /** Keep the tool after one use. */
   sticky: boolean
+  /** Stamps are pasted where the pointer is, like everything else, instead of in their old place. */
+  stamps_at_cursor: boolean
   /** Dragging a thumbnail moves its page. */
   drag_pages: boolean
   colors: Colors
@@ -107,6 +111,10 @@ export interface Prefs {
   theme_button: boolean
   status_bar: boolean
   selection_bar: boolean
+  /** The floating list of edits, and the bottom corner it sits in. */
+  history: boolean
+  history_side: "left" | "right"
+  history_folded: boolean
   hidden_tools: RightPanel[]
   /** Confirms the time of signatures. Empty for none. */
   timestamp_server: string
@@ -140,15 +148,20 @@ export const defaultPrefs: Prefs = {
   single_keys: true,
   units: "mm",
   styles: {},
-  measure: { scale: 0.352778, unit: "mm", precision: 1 },
+  measure: { scale: 25.4 / 72, unit: "mm", precision: 1 },
+  snap: true,
   hide_annots: false,
   sticky: false,
+  stamps_at_cursor: false,
   drag_pages: true,
   colors: defaultColors,
   palette: true,
   theme_button: true,
   status_bar: true,
   selection_bar: true,
+  history: true,
+  history_side: "right",
+  history_folded: false,
   hidden_tools: [],
   timestamp_server: "http://timestamp.digicert.com",
   comments: "written",
@@ -183,6 +196,7 @@ const toolDefaults: Partial<Record<string, Partial<Style>>> = {
   distance: { color: "#2563eb", width: 1, line_ends: ["butt", "butt"] },
   perimeter: { color: "#2563eb", width: 1 },
   area: { color: "#2563eb", width: 1, fill: "#dbeafe", opacity: 0.6 },
+  angle: { color: "#2563eb", width: 1 },
   redact: { color: "#dc2626", fill: "#000000" },
   check: { color: "#111827" },
   cross: { color: "#111827" },
@@ -239,7 +253,7 @@ interface State {
   /** Text is being typed on the page and not stored yet. */
   typing: boolean
   /** Copied comments. */
-  clip: { doc: number; ids: string[]; times: number } | null
+  clip: { doc: number; ids: string[]; /** Where it was pasted last, and how often. */ at: string; times: number } | null
   jobs: JobInfo[]
   reading: boolean
   fullscreen: boolean

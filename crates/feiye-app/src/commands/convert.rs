@@ -215,7 +215,7 @@ fn file(app: &Arc<App>, a: File) -> Result<Vec<PathBuf>> {
     } else if a.format != Format::PdfImage && doc.catalog().is_ok_and(|c| c.has(b"AcroForm")) {
         // Answers live in the fields, not on the page the text is read from.
         let mut scratch = WorkingDoc::open(s.work(|w| Ok(w.bytes()))?.to_vec(), None)?;
-        scratch.edit("Flatten form", |tx| feiye_forms::flatten(tx, None).map(|_| ()))?;
+        scratch.edit("Flatten Form", |tx| feiye_forms::flatten(tx, None).map(|_| ()))?;
         doc = scratch.doc()?.clone();
         view = Arc::new(app.engine.open(scratch.bytes(), None)?);
     }
@@ -304,7 +304,7 @@ fn run_optimizer(app: &Arc<App>, a: Optimize) -> Result<Sizes> {
     if a.flatten_forms {
         // On a scratch copy, so that everything stays one undo step.
         let mut scratch = WorkingDoc::open(bytes.to_vec(), None)?;
-        scratch.edit("Flatten form", |tx| feiye_forms::flatten(tx, None).map(|_| ()))?;
+        scratch.edit("Flatten Form", |tx| feiye_forms::flatten(tx, None).map(|_| ()))?;
         doc = scratch.doc()?.clone();
     }
     let mut settings = optimize::Settings::from(a.preset.unwrap_or_default());
@@ -324,7 +324,7 @@ fn run_optimizer(app: &Arc<App>, a: Optimize) -> Result<Sizes> {
         if w.revision() != revision {
             return Err(Error::Invalid("The document was changed in the meantime. Please try again.".into()));
         }
-        w.replace_bytes("Reduce file size", result, false);
+        w.replace_bytes("Reduce File Size", result, false);
         Ok(())
     })?;
     Ok(Sizes { before, after })

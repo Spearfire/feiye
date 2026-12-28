@@ -4,6 +4,7 @@ use crate::{write_atomic, App, Permission, Registry, Session};
 use serde::Deserialize;
 use feiye_annot::{self as annot, Annot, ExchangeFormat, Kind, Props, Sort, Status, SummaryFormat, SummaryOptions};
 use feiye_core::{Point, Rect, Result};
+use feiye_doc::Tx;
 use feiye_render::RenderDoc;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -104,39 +105,44 @@ struct SaveAttachment {
     path: PathBuf,
 }
 
+/// One undoable change of these comments, named after what they are.
+fn edit<T>(app: &App, doc: u32, verb: &str, ids: &[String], f: impl FnOnce(&mut Tx) -> Result<T>) -> Result<T> {
+    let s = app.session(doc)?;
+    let label = format!("{verb} {}", s.read(|d| Ok(annot::what(d, ids)))?);
+    s.edit(Permission::Annotate, &label, f)
+}
+
 pub fn register(r: &mut Registry) {
     r.json("annot.list", |app, a: List| app.session(a.doc)?.read(|d| annot::list(d, a.page)));
     r.json("annot.add", |app, a: Add| {
-        let label = if a.annots.len() == 1 { "Add comment" } else { "Add comments" };
-        app.session(a.doc)?.edit(Permission::Annotate, label, |tx| annot::add(tx, a.annots))
+        let label = format!("Add {}", annot::name(&a.annots.iter().map(|p| p.kind).collect::<Vec<_>>()));
+        app.session(a.doc)?.edit(Permission::Annotate, &label, |tx| annot::add(tx, a.annots))
     });
     r.json("annot.update", |app, a: Update| {
-        app.session(a.doc)?.edit(Permission::Annotate, "Change comment", |tx| {
-            let ids: Vec<String> = a.ids.into_iter().chain(a.id).collect();
-            annot::update(tx, &ids, &a.patch)
-        })
+        let ids: Vec<String> = a.ids.into_iter().chain(a.id).collect();
+        edit(app, a.doc, "Change", &ids, |tx| annot::update(tx, &ids, &a.patch))
     });
     r.json("annot.move", |app, a: Move| {
-        app.session(a.doc)?.edit(Permission::Annotate, "Move comment", |tx| annot::shift(tx, &a.ids, a.dx, a.dy))
+        edit(app, a.doc, "Move", &a.ids, |tx| annot::shift(tx, &a.ids, a.dx, a.dy))
     });
     r.json("annot.duplicate", |app, a: Duplicate| {
-        app.session(a.doc)?.edit(Permission::Annotate, "Paste comment", |tx| annot::duplicate(tx, &a.ids, a.page, a.dx, a.dy))
+        edit(app, a.doc, "Paste", &a.ids, |tx| annot::duplicate(tx, &a.ids, a.page, a.dx, a.dy))
     });
     r.json("annot.delete", |app, a: Ids| {
-        app.session(a.doc)?.edit(Permission::Annotate, "Delete comment", |tx| annot::delete(tx, &a.ids))
+        edit(app, a.doc, "Delete", &a.ids, |tx| annot::delete(tx, &a.ids))
     });
     r.json("annot.reply", |app, a: Reply| {
         app.session(a.doc)?.edit(Permission::Annotate, "Reply", |tx| annot::reply(tx, &a.id, &a.contents, &a.author))
     });
     r.json("annot.status", |app, a: SetStatus| {
-        app.session(a.doc)?.edit(Permission::Annotate, "Set status", |tx| annot::set_status(tx, &a.id, a.state, &a.author))
+        app.session(a.doc)?.edit(Permission::Annotate, "Set Status", |tx| annot::set_status(tx, &a.id, a.state, &a.author))
     });
     r.json("annot.erase", |app, a: Erase| {
         app.session(a.doc)?.edit(Permission::Annotate, "Erase", |tx| annot::erase(tx, a.page, &a.points, a.radius))
     });
     r.json("annot.flatten", |app, a: Flatten| {
         let pages = a.pages.as_deref();
-        app.session(a.doc)?.edit(Permission::Modify, "Flatten comments", |tx| {
+        app.session(a.doc)?.edit(Permission::Modify, "Flatten Comments", |tx| {
             // The form crate first: it can also draw fields that came without an appearance.
             let fields = if a.forms { feiye_forms::flatten(tx, pages)? } else { 0 };
             Ok(fields + annot::flatten(tx, pages, a.forms)?)
@@ -151,7 +157,7 @@ pub fn register(r: &mut Registry) {
     });
     r.json("annot.import", |app, a: Import| {
         let bytes = std::fs::read(&a.path)?;
-        app.session(a.doc)?.edit(Permission::Annotate, "Import comments", |tx| annot::import(tx, &bytes))
+        app.session(a.doc)?.edit(Permission::Annotate, "Import Comments", |tx| annot::import(tx, &bytes))
     });
     r.json("annot.summary", summary);
     r.json("annot.stamps", |_, _: serde_json::Value| Ok(annot::stamps().iter().map(|s| {

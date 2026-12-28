@@ -106,6 +106,8 @@ export function ExportDialog({ tab, format: first, protect: locked }: { tab: Tab
   const range = usePageRange(tab)
   const image = IMAGE.includes(format)
   const pdf = format === "pdf"
+  // Only faxes want pure black dots; everything else gets shades of gray.
+  const tone = color === "mono" && format !== "tiff" ? "gray" : color
   const geo = tab.geometry[range.pages?.[0] ?? tab.view.page]
   const marks = tab.annots?.filter((a) => a.kind === "redact").length ?? 0
   const go = async () => {
@@ -115,7 +117,7 @@ export function ExportDialog({ tab, format: first, protect: locked }: { tab: Tab
       const dir = await host.pickFolder("Save Images To")
       if (!dir) return
       close()
-      files = await runJob("Exporting", "export.images", { doc: tab.id, dir, name: "{name} {page}", format, pages: range.pages, dpi, color, quality, multipage, transparent, annotations })
+      files = await runJob("Exporting", "export.images", { doc: tab.id, dir, name: "{name} {page}", format, pages: range.pages, dpi, color: tone, quality, multipage, transparent, annotations })
     } else {
       const ext = format.startsWith("pdf") ? "pdf" : format
       const path = await host.pickSave({ title: "Export", name: `${stem(tab.doc.name)}${ext === "pdf" ? (pdf && protect ? " (protected)" : " (export)") : ""}.${ext}`, filters: [{ name: FORMATS.find((f) => f[0] === format)![1], extensions: [ext] }] })
@@ -136,10 +138,10 @@ export function ExportDialog({ tab, format: first, protect: locked }: { tab: Tab
         <>
           <Check label="Reduce File Size" checked={reduce} onChange={setReduce} />
           <Check label="Make Comments and Form Fields Permanent" checked={flatten} onChange={setFlatten} />
-          <Check label="Remove Hidden Information" checked={sanitize} onChange={setSanitize} />
+          <Check label="Remove Metadata" checked={sanitize} onChange={setSanitize} />
           <Check label="Protect with a Password" checked={protect} onChange={setProtect} />
           {protect && <FieldSet className="rounded-md border p-3">{protection.ui}</FieldSet>}
-          {sanitize && <FieldDescription>Comments, bookmarks and the searchable text behind scans stay. Choose these one by one under Remove hidden information in the Document menu.</FieldDescription>}
+          {sanitize && <FieldDescription>Comments, bookmarks and the searchable text behind scans stay. Choose these one by one under Remove Metadata in the Document menu.</FieldDescription>}
         </>
       )}
       {tab.doc.security && !(pdf && protect) && <FieldDescription>The exported file is not protected, although this document is.</FieldDescription>}
@@ -151,7 +153,7 @@ export function ExportDialog({ tab, format: first, protect: locked }: { tab: Tab
       )}
       {image && (
         <>
-          <Row label="Color"><Choice label="Color" value={color} onChange={setColor} options={[["rgb", "Color"], ["gray", "Grayscale"], ["mono", "Black and White"]]} /></Row>
+          <Row label="Color"><Choice label="Color" value={tone} onChange={setColor} options={[["rgb", "Color"], ["gray", "Black and White"], ...(format === "tiff" ? [["mono", "Black Dots, for Fax"] as const] : [])]} /></Row>
           {format === "jpg" && <Row label="Quality"><NumberInput label="Quality" unit="%" min={1} max={100} value={quality} onChange={setQuality} /></Row>}
           {format === "tiff" && <Check label="All Pages in One File" checked={multipage} onChange={setMultipage} />}
           {(format === "png" || format === "webp") && <Check label="Transparent Background" checked={transparent} onChange={setTransparent} />}
@@ -191,7 +193,7 @@ export function OptimizeDialog({ tab }: { tab: Tab }) {
         </div>
       )}
       <Radios label="Strength" value={preset} onChange={setPreset} options={[["light", "Light: nothing visible changes"], ["balanced", "Balanced: images at 150 dpi, good on screen and paper"], ["strong", "Strong: images at 96 dpi, for email"]]} />
-      <Check label="Convert Images to Grayscale" checked={gray} onChange={setGray} />
+      <Check label="Make Images Black and White" checked={gray} onChange={setGray} />
       <Check label="Flatten Form Fields" checked={flat} onChange={setFlat} />
     </Modal>
   )

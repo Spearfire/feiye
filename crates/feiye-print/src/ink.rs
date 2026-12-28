@@ -1,4 +1,4 @@
-//! Colour effects on finished pixels: save ink, grayscale, pure black and white.
+//! Colour effects on finished pixels: save ink and shades of gray.
 //!
 //! All of them give the same result whether a sheet is processed in one piece or in bands,
 //! as long as the bands carry [`Effects::halo`] extra rows.
@@ -210,18 +210,6 @@ fn stroke(dpi: f64) -> usize {
     ((STROKE * dpi / 72.0).round() as usize).max(2)
 }
 
-/// Threshold matrix for black-and-white output: turns shades into regular dots.
-const BAYER: [[u8; 8]; 8] = [
-    [0, 32, 8, 40, 2, 34, 10, 42],
-    [48, 16, 56, 24, 50, 18, 58, 26],
-    [12, 44, 4, 36, 14, 46, 6, 38],
-    [60, 28, 52, 20, 62, 30, 54, 22],
-    [3, 35, 11, 43, 1, 33, 9, 41],
-    [51, 19, 59, 27, 49, 17, 57, 25],
-    [15, 47, 7, 39, 13, 45, 5, 37],
-    [63, 31, 55, 23, 61, 29, 53, 21],
-];
-
 impl Effects {
     pub fn new(s: &PrintSettings) -> Effects {
         Effects { color: s.color, ink: InkSaver::new(s.save_ink, s.keep_text_dark) }
@@ -231,7 +219,7 @@ impl Effects {
     }
     /// Whether the result depends on fine detail, so previews need more pixels than they show.
     pub fn needs_detail(&self) -> bool {
-        self.color == ColorMode::Mono || self.ink.is_some_and(|i| i.keep_text_dark)
+        self.ink.is_some_and(|i| i.keep_text_dark)
     }
     /// Rows of context needed above and below a band.
     pub fn halo(&self, dpi: f64) -> u32 {
@@ -242,8 +230,7 @@ impl Effects {
         ((g.follow + g.reach + 3) * g.cell + 2 * stroke(dpi)) as u32
     }
     /// One colour of a drawing. `detail` marks text and thin lines, which may have to stay dark.
-    /// `None` for black and white, which needs dots instead of colours.
-    pub fn color(&self, rgb: [u8; 3], detail: bool) -> Option<[u8; 3]> {
+    pub fn color(&self, rgb: [u8; 3], detail: bool) -> [u8; 3] {
         let mut out = rgb;
         if let Some(i) = self.ink {
             let curve = i.curve();
@@ -254,9 +241,8 @@ impl Effects {
             });
         }
         match self.color {
-            ColorMode::Color => Some(out),
-            ColorMode::Gray => Some([luma(&out); 3]),
-            ColorMode::Mono => None,
+            ColorMode::Color => out,
+            ColorMode::Gray => [luma(&out); 3],
         }
     }
     /// `top` is the sheet row of the first pixel row.
@@ -267,18 +253,8 @@ impl Effects {
         if let Some(i) = self.ink {
             i.apply(rgb, width, top, dpi);
         }
-        match self.color {
-            ColorMode::Color => {}
-            ColorMode::Gray => rgb.chunks_exact_mut(3).for_each(|p| p.fill(luma(p))),
-            ColorMode::Mono => {
-                for (y, row) in rgb.chunks_exact_mut(width * 3).enumerate() {
-                    let line = &BAYER[(y + top as usize) % 8];
-                    for (x, p) in row.chunks_exact_mut(3).enumerate() {
-                        let limit = line[x % 8] as u32 * 4 + 2;
-                        p.fill(if luma(p) as u32 > limit { 255 } else { 0 });
-                    }
-                }
-            }
+        if self.color == ColorMode::Gray {
+            rgb.chunks_exact_mut(3).for_each(|p| p.fill(luma(p)));
         }
     }
 }
@@ -327,7 +303,7 @@ mod tests {
     #[test]
     fn bands_equal_the_whole() {
         let (v, w) = picture();
-        for color in [ColorMode::Color, ColorMode::Gray, ColorMode::Mono] {
+        for color in [ColorMode::Color, ColorMode::Gray] {
             let fx = Effects { color, ink: InkSaver::new(SaveInk::Medium, true) };
             let mut whole = v.clone();
             fx.apply(&mut whole, w, 0, 100.0);

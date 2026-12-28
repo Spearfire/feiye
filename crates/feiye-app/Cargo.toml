@@ -10,6 +10,7 @@ feiye-core.workspace = true
 feiye-doc.workspace = true
 feiye-render.workspace = true
 feiye-content.workspace = true
+feiye-measure.workspace = true
 feiye-platform.workspace = true
 feiye-print.workspace = true
 feiye-convert.workspace = true

@@ -182,21 +182,21 @@ struct SetLabels {
 fn register_pages(r: &mut Registry) {
     use Permission::{Assemble, Modify};
     r.json("page.rotate", |app, a: Rotate| {
-        on_pages(app, a.doc, Assemble, "Rotate pages", &a.pages, |tx, p| pages::rotate(tx, p, a.degrees))
+        on_pages(app, a.doc, Assemble, "Rotate Pages", &a.pages, |tx, p| pages::rotate(tx, p, a.degrees))
     });
     r.json("page.delete", |app, a: PageList| {
-        on_pages(app, a.doc, Assemble, "Delete pages", &Some(a.pages), pages::delete)
+        on_pages(app, a.doc, Assemble, "Delete Pages", &Some(a.pages), pages::delete)
     });
     r.json("page.move", |app, a: Move| {
-        on_pages(app, a.doc, Assemble, "Move pages", &Some(a.pages), |tx, p| pages::relocate(tx, p, a.to))
+        on_pages(app, a.doc, Assemble, "Move Pages", &Some(a.pages), |tx, p| pages::relocate(tx, p, a.to))
     });
     r.json("page.duplicate", |app, a: PageList| {
-        on_pages(app, a.doc, Assemble, "Duplicate pages", &Some(a.pages), pages::duplicate)
+        on_pages(app, a.doc, Assemble, "Duplicate Pages", &Some(a.pages), pages::duplicate)
     });
     r.json("page.insert_blank", |app, a: Blank| {
         let count = a.count.unwrap_or(1);
         app.session(a.doc)?
-            .edit(Assemble, "Insert blank page", |tx| pages::insert_blank(tx, a.at, a.width, a.height, count))
+            .edit(Assemble, "Insert Blank Page", |tx| pages::insert_blank(tx, a.at, a.width, a.height, count))
     });
     r.json("page.insert_file", insert_file);
     r.json("page.replace", |app, a: Replace| {
@@ -204,7 +204,7 @@ fn register_pages(r: &mut Registry) {
         let other = open_source(app, &a.path, a.password.as_deref())?;
         other.read(|d| {
             let source = Source::new(d);
-            on_pages(app, a.doc, Modify, "Replace pages", &Some(a.pages), |tx, p| pages::replace(tx, p, &source, a.from))
+            on_pages(app, a.doc, Modify, "Replace Pages", &Some(a.pages), |tx, p| pages::replace(tx, p, &source, a.from))
         })
     });
     r.json("page.crop", |app, a: CropArg| {
@@ -213,17 +213,17 @@ fn register_pages(r: &mut Registry) {
             (None, Some(m)) => pages::Crop::Margins(m),
             (None, None) => pages::Crop::Reset,
         };
-        on_pages(app, a.doc, Modify, "Crop pages", &a.pages, |tx, p| pages::crop(tx, p, &crop))
+        on_pages(app, a.doc, Modify, "Crop Pages", &a.pages, |tx, p| pages::crop(tx, p, &crop))
     });
     r.json("page.resize", |app, a: Resize| {
-        on_pages(app, a.doc, Modify, "Resize pages", &a.pages, |tx, p| {
+        on_pages(app, a.doc, Modify, "Resize Pages", &a.pages, |tx, p| {
             pages::resize(tx, p, a.width, a.height, a.scale_content)
         })
     });
     r.json("page.labels", |app, a: Doc| app.session(a.doc)?.read(|d| Ok(labels::list(d))));
     r.json("page.label_ranges", |app, a: Doc| app.session(a.doc)?.read(|d| Ok(labels::ranges(d))));
     r.json("page.set_labels", |app, a: SetLabels| {
-        app.session(a.doc)?.edit(Assemble, "Change page numbering", |tx| labels::set(tx, &a.ranges))
+        app.session(a.doc)?.edit(Assemble, "Change Page Numbering", |tx| labels::set(tx, &a.ranges))
     });
 }
 
@@ -232,14 +232,14 @@ fn insert_file(app: &Arc<App>, a: InsertFile) -> Result<usize> {
     s.require(Permission::Assemble)?;
     let bytes = read_file(&a.path)?;
     if feiye_edit::is_image(&bytes) {
-        s.edit(Permission::Assemble, "Insert image", |tx| pages::insert_image(tx, a.at, &bytes))?;
+        s.edit(Permission::Assemble, "Insert Image", |tx| pages::insert_image(tx, a.at, &bytes))?;
         return Ok(1);
     }
     let other = open_bytes(app, &a.path, bytes, a.password.as_deref())?;
     other.read(|d| {
         let source = Source::new(d);
         let which = selection(a.pages.as_deref(), source.pages.len())?;
-        s.edit(Permission::Assemble, "Insert pages", |tx| pages::insert(tx, a.at, &source, &which))
+        s.edit(Permission::Assemble, "Insert Pages", |tx| pages::insert(tx, a.at, &source, &which))
     })
 }
 
@@ -338,7 +338,7 @@ fn extract(app: &Arc<App>, a: Extract) -> Result<Vec<PathBuf>> {
         out.push(a.path.clone());
     }
     if a.delete_after {
-        s.edit(Permission::Assemble, "Extract pages", |tx| pages::delete(tx, &which))?;
+        s.edit(Permission::Assemble, "Extract Pages", |tx| pages::delete(tx, &which))?;
     }
     Ok(out)
 }
@@ -434,29 +434,29 @@ fn register_decor(r: &mut Registry) {
     use Permission::Modify;
     r.json("decor.header_footer", |app, a: Decorate<decor::HeaderFooter>| {
         let file = app.session(a.doc)?.origin.read().name.clone();
-        on_pages(app, a.doc, Modify, "Add header and footer", &a.pages, |tx, p| {
+        on_pages(app, a.doc, Modify, "Add Header and Footer", &a.pages, |tx, p| {
             let names = decor::Names { title: info::title(tx).unwrap_or_else(|| stem(&file)), file };
             decor::header_footer(tx, p, &a.options, &names)
         })
     });
     r.json("decor.watermark", |app, a: WatermarkArg| {
         let image = read_optional(&a.image_path)?;
-        on_pages(app, a.doc, Modify, "Add watermark", &a.pages, |tx, p| {
+        on_pages(app, a.doc, Modify, "Add Watermark", &a.pages, |tx, p| {
             decor::watermark(tx, p, &a.options, image.as_deref())
         })
     });
     r.json("decor.background", |app, a: Background| {
         let image = read_optional(&a.image_path)?;
-        on_pages(app, a.doc, Modify, "Add background", &a.pages, |tx, p| {
+        on_pages(app, a.doc, Modify, "Add Background", &a.pages, |tx, p| {
             decor::background(tx, p, a.color, image.as_deref(), a.opacity)
         })
     });
     r.json("decor.bates", |app, a: Decorate<decor::Bates>| {
-        on_pages(app, a.doc, Modify, "Add Bates numbers", &a.pages, |tx, p| decor::bates(tx, p, &a.options).map(|_| ()))
+        on_pages(app, a.doc, Modify, "Add Bates Numbers", &a.pages, |tx, p| decor::bates(tx, p, &a.options).map(|_| ()))
     });
     r.json("decor.list", |app, a: Doc| app.session(a.doc)?.read(|d| Ok(decor::list(d))));
     r.json("decor.remove", |app, a: RemoveDecor| {
-        app.session(a.doc)?.edit(Modify, "Remove page decoration", |tx| decor::remove(tx, a.kind).map(|_| ()))
+        app.session(a.doc)?.edit(Modify, "Remove Page Decoration", |tx| decor::remove(tx, a.kind).map(|_| ()))
     });
 }
 
@@ -525,7 +525,7 @@ fn register_structure(r: &mut Registry) {
     use Permission::{Assemble, Copy, FillForms, Modify};
     r.json("outline.get", |app, a: Doc| app.session(a.doc)?.read(|d| Ok(outline::get(d))));
     r.json("outline.set", |app, a: SetOutline| {
-        app.session(a.doc)?.edit(Assemble, "Edit bookmarks", |tx| outline::set(tx, &a.items))
+        app.session(a.doc)?.edit(Assemble, "Edit Bookmarks", |tx| outline::set(tx, &a.items))
     });
 
     r.json("attach.list", |app, a: Doc| app.session(a.doc)?.read(|d| Ok(attach::list(d))));
@@ -536,7 +536,7 @@ fn register_structure(r: &mut Registry) {
             .ok()
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|d| d.as_secs() as i64);
-        app.session(a.doc)?.edit(Modify, "Attach file", |tx| {
+        app.session(a.doc)?.edit(Modify, "Attach File", |tx| {
             attach::add(tx, &file_name(&a.path), a.description.as_deref(), data, modified).map(|_| ())
         })
     });
@@ -546,25 +546,25 @@ fn register_structure(r: &mut Registry) {
         write_atomic(&a.path, &s.read(|d| attach::data(d, &a.id))?)
     });
     r.json("attach.delete", |app, a: ById| {
-        app.session(a.doc)?.edit(Modify, "Delete attachment", |tx| attach::delete(tx, &a.id))
+        app.session(a.doc)?.edit(Modify, "Delete Attachment", |tx| attach::delete(tx, &a.id))
     });
 
     r.json("layer.list", |app, a: Doc| app.session(a.doc)?.read(|d| Ok(layers::list(d))));
     r.json("layer.set", |app, a: LayerSet| {
         // Showing and hiding layers is viewing, so ask for the least any protected file grants.
-        let label = if a.visible { "Show layer" } else { "Hide layer" };
+        let label = if a.visible { "Show Layer" } else { "Hide Layer" };
         app.session(a.doc)?.edit(FillForms, label, |tx| layers::set(tx, &a.id, a.visible))
     });
 
     r.json("link.list", |app, a: PageArg| app.session(a.doc)?.read(|d| links::list(d, a.page)));
     r.json("link.add", |app, a: LinkAdd| {
-        app.session(a.doc)?.edit(Modify, "Add link", |tx| links::add(tx, a.page, a.rect, &a.target))
+        app.session(a.doc)?.edit(Modify, "Add Link", |tx| links::add(tx, a.page, a.rect, &a.target))
     });
     r.json("link.update", |app, a: LinkUpdate| {
-        app.session(a.doc)?.edit(Modify, "Edit link", |tx| links::update(tx, &a.id, a.rect, a.target.as_ref()))
+        app.session(a.doc)?.edit(Modify, "Edit Link", |tx| links::update(tx, &a.id, a.rect, a.target.as_ref()))
     });
     r.json("link.delete", |app, a: ByIds| {
-        app.session(a.doc)?.edit(Modify, "Delete links", |tx| links::delete(tx, &a.ids))
+        app.session(a.doc)?.edit(Modify, "Delete Links", |tx| links::delete(tx, &a.ids))
     });
 
     r.json("info.get", |app, a: Doc| {
@@ -574,7 +574,7 @@ fn register_structure(r: &mut Registry) {
         })
     });
     r.json("info.set", |app, a: SetInfo| {
-        app.session(a.doc)?.edit(Modify, "Change document properties", |tx| info::set(tx, &a.change))
+        app.session(a.doc)?.edit(Modify, "Change Document Properties", |tx| info::set(tx, &a.change))
     });
 }
 
@@ -635,29 +635,29 @@ fn register_content(r: &mut Registry) {
     use Permission::Modify;
     r.json("content.objects", |app, a: PageArg| app.session(a.doc)?.read(|d| content::list(d, a.page)));
     r.json("content.add_text", |app, a: AddText| {
-        app.session(a.doc)?.edit(Modify, "Add text", |tx| {
+        app.session(a.doc)?.edit(Modify, "Add Text", |tx| {
             let (size, color) = (a.size.unwrap_or(12.0), a.color.unwrap_or_default());
             content::add_text(tx, a.page, a.rect, &a.text, a.font, size, color, a.align)
         })
     });
     r.json("content.add_image", |app, a: AddImage| {
         let image = read_file(&a.path)?;
-        app.session(a.doc)?.edit(Modify, "Add image", |tx| content::add_image(tx, a.page, a.rect, &image))
+        app.session(a.doc)?.edit(Modify, "Add Image", |tx| content::add_image(tx, a.page, a.rect, &image))
     });
     r.json("content.edit_text", |app, a: EditText| {
-        app.session(a.doc)?.edit(Modify, "Edit text", |tx| {
+        app.session(a.doc)?.edit(Modify, "Edit Text", |tx| {
             content::edit_text(tx, a.page, &a.id, &a.text, a.font, a.size, a.color)
         })
     });
     r.json("content.move", |app, a: MoveObject| {
-        app.session(a.doc)?.edit(Modify, "Move object", |tx| content::relocate(tx, a.page, &a.id, a.rect))
+        app.session(a.doc)?.edit(Modify, "Move Object", |tx| content::relocate(tx, a.page, &a.id, a.rect))
     });
     r.json("content.delete", |app, a: DeleteObjects| {
-        app.session(a.doc)?.edit(Modify, "Delete object", |tx| content::delete(tx, a.page, &a.ids))
+        app.session(a.doc)?.edit(Modify, "Delete Object", |tx| content::delete(tx, a.page, &a.ids))
     });
     r.json("content.replace_image", |app, a: ReplaceImage| {
         let image = read_file(&a.path)?;
-        app.session(a.doc)?.edit(Modify, "Replace image", |tx| content::replace_image(tx, a.page, &a.id, &image))
+        app.session(a.doc)?.edit(Modify, "Replace Image", |tx| content::replace_image(tx, a.page, &a.id, &image))
     });
 }
 

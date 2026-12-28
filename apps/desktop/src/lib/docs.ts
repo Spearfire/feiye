@@ -73,6 +73,8 @@ export async function loadPrefs() {
   const saved = await call<Partial<Prefs>>("settings.get")
   // These panels replace the page, which is not how a document should greet anyone.
   if (saved.right === "pages" || saved.right === "compare") saved.right = null
+  // Older versions rounded the size of a point.
+  if (saved.measure?.scale === 0.352778) saved.measure.scale = defaultPrefs.measure.scale
   // Older versions kept an address only once one had been used.
   const { timestamp_url } = saved as { timestamp_url?: string }
   set({ prefs: { ...defaultPrefs, ...(timestamp_url && { timestamp_server: timestamp_url }), ...saved, colors: { ...defaultPrefs.colors, ...saved.colors } } })
@@ -106,9 +108,13 @@ export async function openFiles(paths?: string[]) {
   for (const p of list) if (!images.includes(p)) await openOne(p)
   if (images.length) await adopt(attempt(() => work<DocState>("create.from_images", { paths: images })))
 }
-async function openOne(path: string) {
+/** Opens a file in a tab of its own without going there. Gives the tab's number. */
+export const openBehind = (path: string) => openOne(path, false)
+async function openOne(path: string, front = true) {
   try {
-    await show(await withPassword(path, (password) => work<DocState>("doc.open", { path, password })))
+    const doc = await withPassword(path, (password) => work<DocState>("doc.open", { path, password }))
+    await show(doc, front)
+    return doc.id
   } catch (e) {
     const code = e instanceof CommandError ? e.code : ""
     if (code === "cancelled") return
@@ -124,15 +130,17 @@ export async function adopt(state: Promise<DocState | undefined>) {
   if (s) await show(s)
   return s
 }
-async function show(doc: DocState) {
-  if (tabById(doc.id)) return set({ active: doc.id })
+async function show(doc: DocState, front = true) {
+  const known = () => !!tabById(doc.id)
+  const go = () => void (front && set({ active: doc.id }))
+  if (known()) return go()
   const sizes = await call<[number, number][]>("page.sizes", { doc: doc.id })
   const { prefs } = get()
   await refreshRecent()
   const page = prefs.restore ? (get().recent.find((r) => r.path === doc.path)?.page ?? 0) : 0
   // Another request for the same file may have finished first.
-  if (tabById(doc.id)) return set({ active: doc.id })
-  set((s) => ({ tabs: [...s.tabs, makeTab(doc, sizes, prefs, page)], active: doc.id, tool: "select" }))
+  if (known()) return go()
+  set((s) => ({ tabs: [...s.tabs, makeTab(doc, sizes, prefs, page)], ...(front && { active: doc.id, tool: "select" }) }))
   void loadDetails(doc.id)
   loadFacts(doc.id)
 }
@@ -234,6 +242,13 @@ export async function undo(redo = false) {
   const t = activeTab()
   if (!t || !(redo ? t.doc.redo : t.doc.undo)) return
   await attempt(async () => refresh(t.id, await call<DocState>(redo ? "doc.redo" : "doc.undo", { doc: t.id })))
+}
+
+/** Shows the document as it was after so many steps of its history. */
+export async function goToStep(to: number) {
+  await settle()
+  const t = activeTab()
+  if (t) await attempt(async () => refresh(t.id, await call<DocState>("doc.go", { doc: t.id, to })))
 }
 
 /** Documents whose marks may stay marks when saving over the same file. */
@@ -387,7 +402,7 @@ const NAMES: Record<string, string> = {
   "page.split": "Splitting the Document",
   "redact.apply": "Applying Redactions",
   "redact.find": "Looking for Matches",
-  "sanitize.apply": "Removing Hidden Information",
+  "sanitize.apply": "Removing Metadata",
   "sign.apply": "Signing",
   "sign.list": "Checking Signatures",
   "sign.timestamp": "Adding a Timestamp",

@@ -1,12 +1,13 @@
 //! Freehand strokes, lines with endings, polygons, clouds and measurements.
 
 use super::{Drawing, Pen};
-use crate::dict::{self as x, distance};
+use crate::dict as x;
 use crate::model::{Kind, LineEnd};
 use feiye_content::{Blend, Canvas, Font, Paint};
 use feiye_core::{Color, Matrix, PageGeometry, Point, Rect};
 use feiye_doc::lopdf::{Dictionary, Document};
 use feiye_doc::structure as st;
+use feiye_measure::{distance, signed_area};
 
 fn add(a: Point, d: Point, s: f64) -> Point {
     [a[0] + d[0] * s, a[1] + d[1] * s]
@@ -200,6 +201,15 @@ pub fn path(doc: &Document, d: &Dictionary, kind: Kind, pen: &Pen, geo: &PageGeo
             let mid = centroid(&p);
             let turn = Matrix::rotate(geo.rotate as f64);
             bounds = bounds.union(&label(&mut c, doc, d, pen, &turn.then(&Matrix::translate(mid[0], mid[1])), 0.0, &text));
+        } else if let (Kind::Angle, &[a, o, b]) = (kind, &p[..]) {
+            bounds = bounds.union(&arc(&mut c, pen, a, o, b));
+            // Inside the arms, far enough out that their opening has room for it.
+            let (u, v) = (unit(o, a), unit(o, b));
+            let half = ((u[0] * v[0] + u[1] * v[1]).clamp(-1.0, 1.0).acos() / 2.0).max(0.1);
+            let middle = if half > 1.57 { [-u[1], u[0]] } else { unit([0.0, 0.0], add(u, v, 1.0)) };
+            let at = add(o, middle, arc_radius(a, o, b) + 6.0 + (14.0 / half.sin()).min(48.0));
+            let turn = Matrix::rotate(geo.rotate as f64);
+            bounds = bounds.union(&label(&mut c, doc, d, pen, &turn.then(&Matrix::translate(at[0], at[1])), 0.0, &text));
         } else {
             let longest = p.windows(2).max_by(|a, b| distance(a[0], a[1]).total_cmp(&distance(b[0], b[1])))?;
             bounds = bounds.union(&label_along(&mut c, doc, d, pen, geo, longest[0], longest[1], &text));
@@ -256,7 +266,7 @@ fn cloud_chord(intensity: f64, width: f64) -> f64 {
 /// Scalloped outline: outward half circles along every edge. Returns how far they reach out.
 fn cloud(c: &mut Canvas, pts: &[Point], chord: f64) -> f64 {
     let mut p = pts.to_vec();
-    if x::polygon_area(&p) < 0.0 {
+    if signed_area(&p) < 0.0 {
         p.reverse();
     }
     p.dedup_by(|a, b| distance(*a, *b) < 0.01);
@@ -290,8 +300,30 @@ fn cloud(c: &mut Canvas, pts: &[Point], chord: f64) -> f64 {
     reach
 }
 
+fn arc_radius(a: Point, o: Point, b: Point) -> f64 {
+    (distance(a, o).min(distance(b, o)) / 2.0).min(24.0)
+}
+/// The bow between the arms of an angle.
+fn arc(c: &mut Canvas, pen: &Pen, a: Point, o: Point, b: Point) -> Rect {
+    let r = arc_radius(a, o, b);
+    let from = (a[1] - o[1]).atan2(a[0] - o[0]);
+    let mut sweep = (b[1] - o[1]).atan2(b[0] - o[0]) - from;
+    sweep -= (sweep / std::f64::consts::TAU).round() * std::f64::consts::TAU;
+    let steps = (sweep.abs().to_degrees() / 5.0).ceil().max(1.0);
+    let bow: Vec<Point> = (0..=steps as usize)
+        .map(|i| {
+            let (s, k) = (from + sweep * i as f64 / steps).sin_cos();
+            [o[0] + r * k, o[1] + r * s]
+        })
+        .collect();
+    c.save();
+    pen.start(c);
+    c.dash(&[]).polyline(&bow).paint(Paint::Stroke).restore();
+    Rect::bounding(bow).unwrap_or_default().inflate(pen.width / 2.0)
+}
+
 fn centroid(p: &[Point]) -> Point {
-    let area = x::polygon_area(p);
+    let area = signed_area(p);
     if area.abs() < 1e-6 {
         let r = Rect::bounding(p.iter().copied()).unwrap_or_default();
         return [(r.x0 + r.x1) / 2.0, (r.y0 + r.y1) / 2.0];

@@ -85,6 +85,8 @@ try {
   await test("stamps keep their own colour", async () => {
     await page.locator("[data-rail=right] button").first().click()
     await page.locator("[data-panel=right] [aria-label=approved i]").first().click()
+    // It lies over the corner of the page that is clicked here.
+    await page.getByTestId("history").getByRole("button", { name: "Hide the List" }).click()
     const p = await sheet()
     await page.mouse.click(p.x + p.width - 40, p.y + 500)
     await settled()

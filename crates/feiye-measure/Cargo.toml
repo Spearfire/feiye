@@ -1,0 +1,10 @@
+[package]
+name = "feiye-measure"
+description = "Lengths, areas and angles on a drawing. The only place where anything is measured."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+feiye-core.workspace = true
+serde.workspace = true

@@ -47,10 +47,10 @@ pub fn effect(w: &mut WorkingDoc, engine: &Arc<Engine>, page: usize, rect: Rect,
     }
     let before = w.display_bytes();
     let label = match effect {
-        Effect::Blur => "Blur area",
-        Effect::Pixelate => "Pixelate area",
-        Effect::Blackout => "Black out area",
-        Effect::Whiteout => "White out area",
+        Effect::Blur => "Blur Area",
+        Effect::Pixelate => "Pixelate Area",
+        Effect::Blackout => "Black Out Area",
+        Effect::Whiteout => "White Out Area",
     };
     destroy(w, engine, label, &Regions::from([(page, vec![rect])]), effect != Effect::Blackout, false, |tx, gone| {
         let mut c = Canvas::new();

@@ -104,6 +104,23 @@ pub fn sortable(date: &str) -> String {
     chrono::DateTime::parse_from_rfc3339(&iso).map_or(iso, |t| t.to_utc().format("%Y-%m-%dT%H:%M:%SZ").to_string())
 }
 
+/// What these comments are called, to name a change of them.
+pub fn what(doc: &Document, ids: &[String]) -> &'static str {
+    let kind = |id: &String| {
+        let Ok(Handle::Object(id)) = Handle::parse(id) else { return None };
+        doc.get_dictionary(id).ok().and_then(|d| x::kind(doc, d))
+    };
+    name(&ids.iter().map(kind).collect::<Vec<_>>())
+}
+/// What comments of these kinds are called together.
+pub fn name(kinds: &[Option<Kind>]) -> &'static str {
+    match kinds {
+        [one] => one.map_or("Comment", Kind::label),
+        [_, ..] if kinds.iter().all(|k| *k == Some(Kind::Redact)) => "Redaction Marks",
+        _ => "Comments",
+    }
+}
+
 fn read(doc: &Document, page: usize, e: &Entry, rel: &Relations, geo: &PageGeometry) -> Option<Annot> {
     let d = e.dict;
     let kind = rel.kind(doc, e)?;
@@ -126,6 +143,7 @@ fn read(doc: &Document, page: usize, e: &Entry, rel: &Relations, geo: &PageGeome
     let points = (kind.is_two_point() || kind.has_vertices() || kind == Kind::Callout).then(|| x::points(doc, d, kind));
     let measure = kind.is_measurement().then(|| x::measure(doc, d)).flatten().map(|mut m| {
         m.label = Some(x::measure_label(&m, kind, points.as_deref().unwrap_or_default()));
+        m.scale /= geo.unit;
         m
     });
     let angle = match kind {

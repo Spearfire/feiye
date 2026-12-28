@@ -67,13 +67,6 @@ export function boundsOf(points: Point[], pad = 0): Rect {
   const ys = points.map((p) => p[1])
   return [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) + pad, Math.max(...ys) + pad]
 }
-/** What a line or an outline measures, worded like the label the engine draws. */
-export function measured(kind: "distance" | "perimeter" | "area", p: Point[], m: { scale: number; unit: string; precision: number }) {
-  const next = (i: number) => p[(i + 1) % p.length]
-  const sum = (f: (a: Point, b: Point) => number, n = p.length) => p.slice(0, n).reduce((s, a, i) => s + f(a, next(i)), 0)
-  if (kind === "area") return `${(Math.abs(sum((a, b) => a[0] * b[1] - b[0] * a[1]) / 2) * m.scale ** 2).toFixed(m.precision)} ${m.unit}²`
-  return `${(sum((a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]), p.length - 1) * m.scale).toFixed(m.precision)} ${m.unit}`
-}
 /** Corners in the order the reader sees them, whatever the page rotation. */
 export function quadOf(r: Rect, rot: number): Quad {
   const [x0, y0, x1, y1] = r
@@ -84,4 +77,4 @@ export function quadOf(r: Rect, rot: number): Quad {
   return c
 }
 /** Stand-in until exact page boxes have been read. */
-export const roughGeometry = ([w, h]: [number, number]): Geometry => ({ crop: [0, 0, w, h], rotate: 0, width: w, height: h })
+export const roughGeometry = ([w, h]: [number, number]): Geometry => ({ crop: [0, 0, w, h], rotate: 0, width: w, height: h, unit: 1 })

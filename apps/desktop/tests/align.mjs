@@ -242,7 +242,9 @@ async function measureWindow({ page, scale, sizes, size, set, prefs, view }) {
   await view({ mode: "continuous", fit: "width" })
   // Two versions side by side.
   await prefs({ left: null, right: "compare" })
-  await page.getByRole("button", { name: "Compare", exact: true }).click()
+  for (const s of [[1440, 900], [1093, 615]]) { await size(s); await look(page, `choosing what to compare ${s} @${scale}`) }
+  await size([1440, 900])
+  await page.locator("[data-panel=right]").getByRole("button", { name: "form.pdf" }).click()
   await page.locator("main [data-side]").first().waitFor()
   for (const s of [[1440, 900], [1367, 768], [1093, 615]]) { await size(s); await look(page, `compare ${s} @${scale}`) }
   await prefs({ right: "pages" })

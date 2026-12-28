@@ -168,18 +168,17 @@ fn side_image(tx: &mut Tx, job: &Job, side: usize, step: &dyn Fn() -> Result<()>
 /// Text pages stay lossless; photographs become JPEG when that is much smaller.
 fn image(tx: &mut Tx, w: u32, h: u32, rgb: Vec<u8>, color: ColorMode) -> Result<ObjectId> {
     let gray = |rgb: Vec<u8>| rgb.chunks_exact(3).map(|p| p[0]).collect::<Vec<u8>>();
-    let (space, bits, raw) = match color {
-        ColorMode::Color => ("DeviceRGB", 8, rgb),
-        ColorMode::Gray => ("DeviceGray", 8, gray(rgb)),
-        ColorMode::Mono => ("DeviceGray", 1, pack(&gray(rgb), w as usize)),
+    let (space, raw) = match color {
+        ColorMode::Color => ("DeviceRGB", rgb),
+        ColorMode::Gray => ("DeviceGray", gray(rgb)),
     };
     let head = || {
         dictionary! {
             "Type" => "XObject", "Subtype" => "Image", "Width" => w as i64, "Height" => h as i64,
-            "ColorSpace" => space, "BitsPerComponent" => bits,
+            "ColorSpace" => space, "BitsPerComponent" => 8,
         }
     };
-    let jpeg = if color == ColorMode::Mono || w > 65_535 || h > 65_535 { None } else { jpeg(&raw, w, h, color) };
+    let jpeg = if w > 65_535 || h > 65_535 { None } else { jpeg(&raw, w, h, color) };
     let mut lossless = Stream::new(head(), raw);
     lossless.compress().map_err(Error::pdf)?;
     if let Some(j) = jpeg.filter(|j| j.len() * 3 < lossless.content.len() * 2) {
@@ -195,13 +194,6 @@ fn jpeg(raw: &[u8], w: u32, h: u32, color: ColorMode) -> Option<Vec<u8>> {
     let mut out = vec![];
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY).encode(raw, w, h, kind).ok()?;
     Some(out)
-}
-
-/// One bit per pixel, rows padded to bytes.
-fn pack(gray: &[u8], w: usize) -> Vec<u8> {
-    gray.chunks_exact(w)
-        .flat_map(|row| row.chunks(8).map(|c| c.iter().enumerate().fold(0u8, |b, (i, v)| b | u8::from(*v > 127) << (7 - i))))
-        .collect()
 }
 
 /// A page with its comments and fields as one form in displayed coordinates.

@@ -160,7 +160,7 @@ export function PageMenu({ tab, children }: { tab: Tab; children: React.ReactNod
     const { page, at } = under
     return (
       <>
-        <Item keys="Ctrl+V" disabled={clip?.doc !== tab.id} run={() => pasteItems(page, at)}>Paste</Item>
+        <Item keys="Ctrl+V" disabled={clip?.doc !== tab.id} run={() => pasteItems({ page, at })}>Paste</Item>
         <Item run={() => addAnnots([{ page, kind: "note", rect: normRect(at, [at[0] + 20, at[1] - 20]), color: styleFor(get().prefs, "note").color, icon: "Comment", contents: "" }], true).then(() => setPrefs({ left: "comments" }))}>Add a Note Here</Item>
         <Item run={() => set({ tool: "typewriter", editing: { page, at } })}>Type Here</Item>
         <ContextMenuSeparator />

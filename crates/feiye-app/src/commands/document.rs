@@ -37,6 +37,12 @@ struct Save {
     force: bool,
 }
 #[derive(Deserialize)]
+struct Go {
+    doc: u32,
+    /// How many steps of the history should be in the document.
+    to: usize,
+}
+#[derive(Deserialize)]
 struct RecentPatch {
     path: PathBuf,
     page: Option<usize>,
@@ -62,6 +68,17 @@ pub fn register(r: &mut Registry) {
     r.json("doc.revert", revert);
     r.json("doc.undo", |app, a: Doc| step(app, a, false));
     r.json("doc.redo", |app, a: Doc| step(app, a, true));
+    r.json("doc.history", |app, a: Doc| {
+        app.session(a.doc)?.work(|w| {
+            let (steps, at) = w.history();
+            Ok(serde_json::json!({ "steps": steps, "at": at }))
+        })
+    });
+    r.json("doc.go", |app, a: Go| {
+        let s = app.session(a.doc)?;
+        s.go_to(a.to)?;
+        Ok(s.state())
+    });
     r.json("doc.facts", facts);
     r.json("image.size", |_, a: ImagePath| {
         let (width, height) = image::ImageReader::open(&a.path)?
@@ -175,13 +192,13 @@ fn save(app: &Arc<App>, a: Save) -> Result<State> {
 
 fn revert(app: &Arc<App>, a: Doc) -> Result<State> {
     let s = app.session(a.doc)?;
-    s.revert()?;
+    s.go_to(0)?;
 
     Ok(s.state())
 }
 
 fn step(app: &Arc<App>, a: Doc, redo: bool) -> Result<State> {
     let s = app.session(a.doc)?;
-    s.history(redo)?;
+    s.step(redo)?;
     Ok(s.state())
 }

@@ -20,6 +20,22 @@ fn layout(page: PageSize) -> ImagePages {
     ImagePages { page, orientation: Default::default(), margin: 0.0, fit: Default::default() }
 }
 
+/// What is drawn is found at its exact place, and what is not drawn is not found at all.
+#[test]
+fn outlines_have_the_drawings_own_numbers() {
+    let mut d = Document::load_mem(&page_saying("", "")).unwrap();
+    let page = d.page_iter().next().unwrap();
+    let content = b"q 0.24 0 0 0.24 10 20 cm 100.5 200.25 m 1100.5 200.25 l S 0 0 500 500 re W n Q 300 300 50 40 re f 5 5 m 6 6 7 7 400 400 c S".to_vec();
+    let id = d.get_dictionary(page).unwrap().get(b"Contents").unwrap().as_reference().unwrap();
+    d.set_object(id, lopdf::Stream::new(Default::default(), content));
+    let o = feiye_convert::outline(&d, page).unwrap();
+    let near = |x: f64, y: f64| o.near([x, y], 2.0).map(|s| s.at);
+    assert_eq!(near(35.0, 67.0), Some([0.24 * 100.5 + 10.0, 0.24 * 200.25 + 20.0]));
+    assert_eq!(near(350.4, 341.0), Some([350.0, 340.0]));
+    assert_eq!(near(399.0, 400.0), Some([400.0, 400.0]));
+    assert_eq!(near(130.0, 140.0), None, "a clipping path is not a line");
+}
+
 fn page_saying(first: &str, second: &str) -> Vec<u8> {
     use lopdf::{dictionary, Object, Stream};
     let mut d = Document::with_version("1.7");

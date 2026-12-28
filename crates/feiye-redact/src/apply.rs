@@ -59,7 +59,7 @@ pub fn apply(w: &mut WorkingDoc, engine: &Arc<Engine>, color: Color) -> Result<A
     }
     let regions: Regions = marks.iter().map(|(p, m)| (*p, m.iter().map(|m| m.area).collect())).collect();
     let done = Applied { regions: regions.values().map(Vec::len).sum(), pages: regions.len() };
-    destroy(w, engine, "Apply redactions", &regions, false, true, |tx, _| {
+    destroy(w, engine, "Apply Redactions", &regions, false, true, |tx, _| {
         for (page, marks) in &marks {
             let mut c = Canvas::new();
             for m in marks {

@@ -11,6 +11,7 @@ crates/feiye-app        sessions, settings, command table (docs/COMMANDS.md)
         |
   feiye-content (drawing, fonts)   feiye-render (PDFium)   feiye-doc (editing, undo)
         |
+  feiye-measure (lengths, areas, angles, snapping)
   feiye-core  (geometry, colour, errors)
 
   feiye-platform   every call into the operating system, behind traits

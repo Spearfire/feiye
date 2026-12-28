@@ -286,14 +286,14 @@ impl Desk {
     /// `None` when that is not possible and the pages have to become pictures.
     fn in_vectors(&self, app: &App, s: &Session, job: &Job) -> Result<Option<Job>> {
         let effects = Effects::new(&job.settings);
-        if job.settings.as_image || effects.is_none() || effects.color([0; 3], true).is_none() {
+        if job.settings.as_image || effects.is_none() {
             return Ok(None);
         }
         let source = self.document(app, s, &job.settings)?.1;
         let mut doc = WorkingDoc::open(source.bytes.to_vec(), None)?.doc()?.clone();
         let r = Recolor {
             color: &|c, used| {
-                let [r, g, b] = effects.color([c.r, c.g, c.b], used == Use::Detail).unwrap_or([c.r, c.g, c.b]);
+                let [r, g, b] = effects.color([c.r, c.g, c.b], used == Use::Detail);
                 Color { r, g, b }
             },
             pixels: &|rgb, width, dpi| effects.apply(rgb, width, 0, dpi),
@@ -419,7 +419,7 @@ fn recognise(app: &Arc<App>, a: OcrArg) -> Result<Value> {
         if w.revision() != revision {
             return Err(Error::Invalid("The document was changed while its text was being recognised. Please try again.".into()));
         }
-        w.edit("Recognise text", |tx| {
+        w.edit("Recognize Text", |tx| {
             let mut added = 0;
             for (page, words, size) in &found {
                 let id = st::page(tx, *page)?;

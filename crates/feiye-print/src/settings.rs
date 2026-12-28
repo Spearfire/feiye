@@ -9,8 +9,8 @@ use std::path::PathBuf;
 pub enum ColorMode {
     #[default]
     Color,
+    /// Black and white, in shades of gray.
     Gray,
-    Mono,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

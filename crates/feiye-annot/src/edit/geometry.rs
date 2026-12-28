@@ -73,9 +73,9 @@ pub fn place(kind: Kind, p: &mut Props, geo: &PageGeometry) {
         k if k.is_two_point() && !good(&p.points, 2) => {
             p.points = Some(vec![[fallback.x0, fallback.y0], [fallback.x1, fallback.y1]]);
         }
-        k if k.has_vertices() && !good(&p.points, if k.is_closed() { 3 } else { 2 }) => {
+        k if k.has_vertices() && !good(&p.points, if k.is_closed() || k == Kind::Angle { 3 } else { 2 }) => {
             let [tl, tr, bl, br] = fallback.quad();
-            p.points = Some(vec![tl, tr, br, bl]);
+            p.points = Some(if kind == Kind::Angle { vec![tl, bl, br] } else { vec![tl, tr, br, bl] });
         }
         Kind::Textbox | Kind::Typewriter | Kind::Callout => {
             if given.is_none_or(|r| r.is_empty()) {
@@ -132,7 +132,7 @@ fn caret_after(q: &Quad) -> Rect {
 pub fn transform(doc: &feiye_doc::lopdf::Document, d: &mut Dictionary, m: &Matrix) {
     let map = |o: &Object| {
         let n = st::numbers(doc, o);
-        Object::Array(n.chunks_exact(2).flat_map(|p| m.apply([p[0], p[1]])).map(st::real).collect())
+        Object::Array(n.chunks_exact(2).flat_map(|p| m.apply([p[0], p[1]])).map(st::exact).collect())
     };
     for key in ["L", "Vertices", "QuadPoints", "CL"] {
         if let Ok(o) = d.get(key.as_bytes()) {

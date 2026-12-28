@@ -44,6 +44,7 @@ function General() {
       <Switch of="drag_pages" label="Drag Page Thumbnails to Reorder Pages" />
       <Switch of="sticky" label="Keep the Tool Selected After Use" />
       <Switch of="single_keys" label="Pick Tools with Single Letters" />
+      <Switch of="stamps_at_cursor" label="Paste Stamps at the Cursor" />
       <Separator />
       <Row label="Default PDF App"><Button type="button" variant="outline" className="w-full" disabled={isDefault !== false} onClick={() => void attempt(() => call("platform.set_default_app"))}>{isDefault ? "Feiye Is the Default" : "Make Default"}</Button></Row>
     </>
@@ -82,6 +83,7 @@ function Features() {
       <Switch of="palette" label="Search Commands" />
       <Switch of="theme_button" label="Light and Dark Button" />
       <Switch of="status_bar" label="Status Bar" />
+      <Switch of="history" label="Floating History" />
       <Switch of="selection_bar" label="Toolbar Beside Selected Text" />
       <Switch of="highlight_fields" label="Highlight Form Fields" />
       <Separator />

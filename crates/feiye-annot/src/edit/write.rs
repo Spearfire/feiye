@@ -34,6 +34,7 @@ pub fn subtype(kind: Kind) -> Option<(&'static str, Option<&'static str>)> {
         Kind::Distance => ("Line", Some("LineDimension")),
         Kind::Perimeter => ("PolyLine", Some("PolyLineDimension")),
         Kind::Area => ("Polygon", Some("PolygonDimension")),
+        Kind::Angle => ("PolyLine", Some("PolyLineAngle")),
         Kind::Other => return None,
     })
 }
@@ -222,7 +223,7 @@ pub fn apply(doc: &Document, d: &mut Dictionary, kind: Kind, p: &Props, geo: &Pa
     if let Some(m) = &p.measure {
         if m.scale.is_finite() && m.scale > 0.0 {
             forget_label(doc, d, kind);
-            d.set("Measure", x::measure_object(m));
+            d.set("Measure", x::measure_object(&Measure { scale: m.scale * geo.unit, ..m.clone() }));
         }
     }
     shape(d, kind, p);
@@ -298,7 +299,7 @@ pub fn forget_label(doc: &Document, d: &mut Dictionary, kind: Kind) {
 }
 
 fn numbers(pts: impl IntoIterator<Item = [f64; 2]>) -> Object {
-    Object::Array(pts.into_iter().flatten().map(st::real).collect())
+    Object::Array(pts.into_iter().flatten().map(st::exact).collect())
 }
 
 fn shape(d: &mut Dictionary, kind: Kind, p: &Props) {

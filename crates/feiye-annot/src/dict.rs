@@ -5,6 +5,8 @@ use feiye_content::{Align, Family, Font};
 use feiye_core::{Color, Error, Point, Quad, Rect, Result};
 use feiye_doc::lopdf::{Dictionary, Document, Object, ObjectId};
 use feiye_doc::structure as st;
+pub use feiye_measure::distance;
+use feiye_measure::{Scale, MAX_DECIMALS};
 
 pub const F_HIDDEN: i64 = 1 << 1;
 pub const F_PRINT: i64 = 1 << 2;
@@ -118,6 +120,7 @@ pub fn kind(doc: &Document, d: &Dictionary) -> Option<Kind> {
             _ => Kind::Polygon,
         },
         "PolyLine" if intent == "polylinedimension" => Kind::Perimeter,
+        "PolyLine" if intent == "polylineangle" && point_list(doc, d, "Vertices").len() == 3 => Kind::Angle,
         "PolyLine" => Kind::Polyline,
         "Stamp" => Kind::Stamp,
         "FileAttachment" => Kind::File,
@@ -378,6 +381,7 @@ pub fn set_text_style(d: &mut Dictionary, s: &TextStyle) {
 
 // ---- measuring ------------------------------------------------------------
 
+/// The scale is per unit of the page here, and per point in everything that leaves this crate.
 pub fn measure(doc: &Document, d: &Dictionary) -> Option<Measure> {
     let m = st::dict(doc, d, "Measure")?;
     let first = |key| st::array(doc, m, key)?.first().and_then(|o| st::as_dict(st::resolve(doc, o)));
@@ -390,8 +394,13 @@ pub fn measure(doc: &Document, d: &Dictionary) -> Option<Measure> {
         None | Some("D") => st::num(doc, main, "D").unwrap_or(100.0).max(1.0).log10().round() as u32,
         _ => 2,
     };
-    let scale = factor(Some(x)) * factor(dist);
-    (scale.is_finite() && scale > 0.0).then_some(Measure { scale, unit, precision: precision.min(8), label: None })
+    let across = factor(Some(x));
+    // A drawing stretched in one direction has no single scale. Its own label stands.
+    if first("Y").is_some_and(|y| (factor(Some(y)) - across).abs() > across * 1e-9) {
+        return None;
+    }
+    let scale = across * factor(dist);
+    (scale.is_finite() && scale > 0.0).then_some(Measure { scale, unit, precision: precision.min(MAX_DECIMALS), label: None })
 }
 
 pub fn measure_object(m: &Measure) -> Object {
@@ -401,7 +410,7 @@ pub fn measure_object(m: &Measure) -> Object {
         f.set("U", feiye_doc::text::string(unit));
         f.set("C", Object::Real(factor));
         f.set("F", "D");
-        f.set("D", 10i64.pow(m.precision.min(8)));
+        f.set("D", 10i64.pow(m.precision.min(MAX_DECIMALS)));
         // Neither grouping nor a trailing-zero cut, to match the label we draw.
         f.set("RT", Object::string_literal(""));
         f.set("FD", true);
@@ -414,28 +423,17 @@ pub fn measure_object(m: &Measure) -> Object {
     d.set("X", format(&m.unit, m.scale));
     d.set("D", format(&m.unit, 1.0));
     d.set("A", format(&format!("{}²", m.unit), 1.0));
+    d.set("T", format("°", 1.0));
     Object::Dictionary(d)
 }
 fn trimmed(v: f64) -> String {
-    let s = format!("{v:.4}");
+    let s = format!("{v:.9}");
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
 pub fn measure_label(m: &Measure, kind: Kind, pts: &[Point]) -> String {
-    let length: f64 = pts.windows(2).map(|w| distance(w[0], w[1])).sum();
-    let p = m.precision.min(8) as usize;
-    match kind {
-        Kind::Area => format!("{:.p$} {}²", polygon_area(pts).abs() * m.scale * m.scale, m.unit),
-        _ => format!("{:.p$} {}", length * m.scale, m.unit),
-    }
-}
-pub fn distance(a: Point, b: Point) -> f64 {
-    (a[0] - b[0]).hypot(a[1] - b[1])
-}
-/// Positive when counter-clockwise.
-pub fn polygon_area(p: &[Point]) -> f64 {
-    let n = p.len();
-    (0..n).map(|i| p[i][0] * p[(i + 1) % n][1] - p[(i + 1) % n][0] * p[i][1]).sum::<f64>() / 2.0
+    let scale = Scale { factor: m.scale, unit: &m.unit, decimals: m.precision };
+    kind.quantity().map(|q| feiye_measure::label(q, pts, scale)).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -452,13 +450,6 @@ mod tests {
         // Text running up the page keeps its direction.
         let up: Quad = [[0., 0.], [0., 50.], [10., 0.], [10., 50.]];
         assert_eq!(normalise_quad(up), up);
-    }
-
-    #[test]
-    fn labels() {
-        let m = Measure { scale: 0.5, unit: "m".into(), precision: 1, label: None };
-        assert_eq!(measure_label(&m, Kind::Distance, &[[0., 0.], [30., 40.]]), "25.0 m");
-        assert_eq!(measure_label(&m, Kind::Area, &[[0., 0.], [0., 10.], [10., 10.], [10., 0.]]), "25.0 m²");
     }
 
     #[test]

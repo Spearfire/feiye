@@ -5,7 +5,7 @@ import {
 } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import { Check, Choice, EmptyNote, Row, Section, TextInput } from "@/components/parts"
+import { Check, Row, Section, TextInput } from "@/components/parts"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { FieldDescription } from "@/components/ui/field"
@@ -14,15 +14,15 @@ import { byId, isEnabled, openDialog, runAction } from "@/lib/actions"
 import { attempt, change, confirm, IMAGES, runJob, setPrefs, work } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import { patchTab, set, useStore, type Tab } from "@/lib/store"
-import type { SearchHit } from "@/lib/types"
+import type { SearchHit, SearchOptions } from "@/lib/types"
 import { plural, stem } from "@/lib/utils"
 import { imageAspect } from "@/tools/signatures"
-import { runCompare, useCompare } from "@/tools/compare"
 import { reveal } from "@/viewer/api"
 import { removeProtection } from "@/dialogs/security-dialogs"
 import { useDocData } from "./document-parts"
 import { ToolGrid } from "./markup-tools"
 import { markMatches, Matches, type Match } from "./matches"
+import { SearchToggles } from "./search"
 import { Opacity, StyleEditor } from "./style-editor"
 
 /** Full-width command, icon in a fixed column. */
@@ -154,12 +154,15 @@ export function RedactTools({ tab }: { tab: Tab }) {
   const [patterns, setPatterns] = useState<{ id: string; label: string }[]>([])
   const [on, setOn] = useState<string[]>([])
   const [custom, setCustom] = useState("")
+  const [how, setHow] = useState<SearchOptions>({ match_case: false, whole_word: false, regex: false })
   const [found, setFound] = useState<Match[] | null>(null)
   const strength = useStore((s) => s.prefs.styles.blur?.opacity ?? 0.5)
   useEffect(() => void attempt(async () => setPatterns(await call("redact.patterns"))), [])
   const marks = tab.annots?.filter((a) => a.kind === "redact").length ?? 0
   const search = async () => {
-    const hits = await attempt(() => work<SearchHit[]>("redact.find", { doc: tab.id, patterns: on, custom: custom.split(",").map((s) => s.trim()).filter(Boolean) }))
+    // An expression may have commas of its own.
+    const words = (how.regex ? [custom] : custom.split(",")).map((s) => s.trim()).filter(Boolean)
+    const hits = await attempt(() => work<SearchHit[]>("redact.find", { doc: tab.id, patterns: on, custom: words, ...how }))
     if (hits) setFound(await markMatches(tab, hits))
   }
   const apply = async () => {
@@ -168,19 +171,22 @@ export function RedactTools({ tab }: { tab: Tab }) {
     if (!r) return
     // What was found is gone.
     setFound(null)
-    toast.success("Redactions applied", { description: "Hidden information such as metadata may remain.", action: { label: "Check Now", onClick: () => openDialog({ kind: "sanitize" }) } })
+    toast.success("Redactions applied", { description: "Metadata such as the author and dates may remain.", action: { label: "Check Now", onClick: () => openDialog({ kind: "sanitize" }) } })
   }
   return (
     <>
       <Section title="Redact">
         <ToolGrid items={[["redact", "Mark", SquareDashed], ["blackout", "Black Out", PaintBucket], ["whiteout", "White Out", Eraser]]} />
         <Button disabled={!marks} onClick={() => void apply()}>{marks ? `Apply ${plural(marks, "Redaction")}` : "Apply Redactions"}</Button>
-        <FieldDescription>Mark only outlines an area, so you can look it over before you apply. Black Out and White Out remove what is underneath right away.</FieldDescription>
+        <FieldDescription>Mark draws a red outline and removes nothing until you apply it. Black Out and White Out remove the content right away and leave a black or a white box.</FieldDescription>
       </Section>
       <Section title="Find and Mark">
         <div className="grid gap-2">{patterns.map((p) => <Check key={p.id} label={p.label} checked={on.includes(p.id)} onChange={(v) => setOn(v ? [...on, p.id] : on.filter((x) => x !== p.id))} />)}</div>
-        <TextInput placeholder="Words, separated by commas" aria-label="Words to Find" value={custom} onChange={(e) => setCustom(e.target.value)} />
-        <Button variant="outline" disabled={!on.length && !custom.trim()} onClick={() => void search()}><FileSearch />Mark Matches</Button>
+        <TextInput placeholder={how.regex ? "Regular expression" : "Words, separated by commas"} aria-label="Words to Find" value={custom} onChange={(e) => setCustom(e.target.value)} />
+        <div className="flex gap-2">
+          <SearchToggles value={how} onToggle={(k) => setHow({ ...how, [k]: !how[k] })} />
+          <Button variant="outline" className="flex-1" disabled={!on.length && !custom.trim()} onClick={() => void search()}><FileSearch />Mark Matches</Button>
+        </div>
         {found && <Matches tab={tab} list={found} onChange={setFound} />}
       </Section>
       <Section title="Blur and Pixelate">
@@ -188,7 +194,7 @@ export function RedactTools({ tab }: { tab: Tab }) {
         <Opacity label="Strength" value={strength} onChange={(opacity) => setPrefs({ styles: { ...useStore.getState().prefs.styles, blur: { opacity } } })} />
         <FieldDescription>The original content is removed, but blurred text can sometimes be guessed. Use redaction for secrets.</FieldDescription>
       </Section>
-      <Section title="Hidden Information"><Command icon={EyeOff} id="doc.sanitize">Find and Remove</Command></Section>
+      <Section title="Metadata"><Command icon={EyeOff} id="doc.sanitize">Find and Remove</Command></Section>
     </>
   )
 }
@@ -225,7 +231,7 @@ export function ProtectTools({ tab }: { tab: Tab }) {
       <Section title="Privacy">
         <div className="grid">
           <Command icon={SquareDashed} onClick={() => setPrefs({ right: "redact" })}>Redact Content</Command>
-          <Command icon={EyeOff} id="doc.sanitize">Remove Hidden Information</Command>
+          <Command icon={EyeOff} id="doc.sanitize">Remove Metadata</Command>
           <Command icon={FileDown} id="doc.flatten">Flatten Comments and Fields</Command>
         </div>
       </Section>
@@ -261,34 +267,6 @@ export function ExportTools({ tab }: { tab: Tab }) {
           if (files) toast.success(files.length ? `${plural(files.length, "picture")} saved` : "There are no pictures in this document.")
         }}>Pictures Inside the Document</Command>
       </div></Section>
-    </>
-  )
-}
-
-export function ComparePanel({ tab }: { tab: Tab }) {
-  const tabs = useStore((s) => s.tabs)
-  const others = tabs.filter((t) => t.id !== tab.id)
-  const [other, setOther] = useState<number>(others[0]?.id ?? 0)
-  const [mode, setMode] = useState<"text" | "visual">("text")
-  const result = useCompare()
-  if (!others.length) return <EmptyNote>Open the other version in a second tab, then come back here.</EmptyNote>
-  const target = others.some((o) => o.id === other) ? other : others[0].id
-  // The last result may belong to another document.
-  const s = result?.b === tab.id && result.a === target ? result.data.summary : undefined
-  return (
-    <>
-      <Section title="Compare This Document">
-        <Row label="With Older"><Choice label="Older Version" value={target} onChange={setOther} options={others.map((o) => [o.id, o.doc.name] as const)} /></Row>
-        <Row label="Look At"><Choice label="Compare By" value={mode} onChange={setMode} options={[["text", "Text"], ["visual", "Appearance"]]} /></Row>
-        <Button onClick={() => void runCompare(target, tab.id, mode)}>Compare</Button>
-      </Section>
-      {s && (
-        <Section title="Result">
-          {([["Added", s.added], ["Removed", s.removed], ["Changed", s.changed], ["Pages Added", s.pages_added], ["Pages Removed", s.pages_removed]] as const).map(([l, n]) => (
-            <div key={l} className="flex justify-between text-xs/relaxed"><span className="text-muted-foreground">{l}</span><span className="tabular-nums">{n}</span></div>
-          ))}
-        </Section>
-      )}
     </>
   )
 }

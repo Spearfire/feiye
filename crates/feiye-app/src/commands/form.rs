@@ -55,10 +55,10 @@ pub fn register(r: &mut Registry) {
     r.json("form.info", |app, a: Doc| app.session(a.doc)?.read(feiye_forms::info));
     r.json("form.list", |app, a: Doc| app.session(a.doc)?.read(feiye_forms::list));
     r.json("form.set", |app, a: Set| {
-        app.session(a.doc)?.edit(Permission::FillForms, "Fill in field", |tx| feiye_forms::set(tx, &a.name, &a.value))
+        app.session(a.doc)?.edit(Permission::FillForms, "Fill in Field", |tx| feiye_forms::set(tx, &a.name, &a.value))
     });
     r.json("form.reset", |app, a: Reset| {
-        app.session(a.doc)?.edit(Permission::FillForms, "Reset form", |tx| feiye_forms::reset(tx, a.names.as_deref()))
+        app.session(a.doc)?.edit(Permission::FillForms, "Reset Form", |tx| feiye_forms::reset(tx, a.names.as_deref()))
     });
     r.json("form.export", |app, a: Export| {
         let s = app.session(a.doc)?;
@@ -68,18 +68,18 @@ pub fn register(r: &mut Registry) {
     });
     r.json("form.import", |app, a: Import| {
         let data = std::fs::read(&a.path)?;
-        app.session(a.doc)?.edit(Permission::FillForms, "Import form data", |tx| feiye_forms::import(tx, &data))
+        app.session(a.doc)?.edit(Permission::FillForms, "Import Form Data", |tx| feiye_forms::import(tx, &data))
     });
     r.json("form.create", |app, a: Create| {
-        app.session(a.doc)?.edit(Permission::Modify, "Add form field", |tx| feiye_forms::create(tx, &a.fields))
+        app.session(a.doc)?.edit(Permission::Modify, "Add Form Field", |tx| feiye_forms::create(tx, &a.fields))
     });
     r.json("form.update", |app, a: Update| {
-        app.session(a.doc)?.edit(Permission::Modify, "Edit form field", |tx| feiye_forms::update(tx, &a.id, &a.patch))
+        app.session(a.doc)?.edit(Permission::Modify, "Edit Form Field", |tx| feiye_forms::update(tx, &a.id, &a.patch))
     });
     r.json("form.delete", |app, a: Delete| {
-        app.session(a.doc)?.edit(Permission::Modify, "Delete form field", |tx| feiye_forms::delete(tx, &a.ids))
+        app.session(a.doc)?.edit(Permission::Modify, "Delete Form Field", |tx| feiye_forms::delete(tx, &a.ids))
     });
     r.json("form.flatten", |app, a: Flatten| {
-        app.session(a.doc)?.edit(Permission::Modify, "Flatten form", |tx| feiye_forms::flatten(tx, a.pages.as_deref()))
+        app.session(a.doc)?.edit(Permission::Modify, "Flatten Form", |tx| feiye_forms::flatten(tx, a.pages.as_deref()))
     });
 }

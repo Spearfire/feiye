@@ -39,6 +39,7 @@ fn gallery(page: usize) -> Vec<serde_json::Value> {
         json!({"page": page, "kind": "distance", "points": [[60, 230], [200, 200]], "measure": m}),
         json!({"page": page, "kind": "perimeter", "points": [[220, 200], [260, 240], [360, 210]], "measure": m}),
         json!({"page": page, "kind": "area", "points": [[400, 160], [400, 215], [500, 215], [520, 160]], "measure": m, "fill": "#fee2e2"}),
+        json!({"page": page, "kind": "angle", "points": [[330, 270], [330, 200], [390, 200]], "measure": m}),
     ]
 }
 
@@ -63,14 +64,14 @@ fn every_kind_survives_a_round_trip_and_draws() {
             }
         }
         let again = reread(&w);
-        assert_eq!(again.len(), 26 * pages.len());
+        assert_eq!(again.len(), 27 * pages.len());
         for (p, before) in pages.iter().zip(&before) {
             assert!(difference(before, &render(&w.bytes(), *p, true)) > 0.03);
         }
         keep(&format!("gallery-{file}"), &w.bytes());
         keep_picture(&format!("pdfium-{file}.png"), &render(&w.bytes(), 1, true));
         w.undo().unwrap();
-        assert_eq!(list(w.doc().unwrap(), None).unwrap().len(), 26 * (pages.len() - 1), "adding is one undo step");
+        assert_eq!(list(w.doc().unwrap(), None).unwrap().len(), 27 * (pages.len() - 1), "adding is one undo step");
     }
 }
 fn flat(v: &serde_json::Value) -> Vec<f64> {
@@ -98,6 +99,61 @@ fn listing_matches_the_contract() {
     assert_eq!((a.contents.as_str(), a.measure.unwrap().label.unwrap().as_str()), ("gap", "144 pt"));
 }
 
+/// Whatever is done to a measurement and wherever it is, its points and value lose nothing.
+#[test]
+fn measurements_keep_every_digit() {
+    let mm = 25.4 / 72.0;
+    let line = |page: usize, m: f64| json!({"page": page, "kind": "distance", "points": [[100.123456789, 200.0], [100.123456789 + 1000.0 / 100.0 * m / mm, 200.0]],
+        "measure": {"scale": mm / 1000.0 * 100.0, "unit": "m", "precision": 9}});
+    for file in ["report.pdf", "rotated.pdf"] {
+        let mut w = fixture(file);
+        // 12.345678901 m, drawn 1 to 100.
+        let a = add_one(&mut w, line(0, 12.345678901));
+        let label = |a: &Annot| a.measure.clone().unwrap().label.unwrap();
+        assert_eq!(label(&a), "12.345678901 m");
+        let a = w.edit("Move", |tx| shift(tx, &[a.id.clone()], 33.333333333, -7.77)).unwrap().pop().unwrap();
+        let a = w.edit("Paste", |tx| duplicate(tx, &[a.id.clone()], 0, 0.1, 0.2)).unwrap().pop().unwrap();
+        assert_eq!(label(&a), "12.345678901 m");
+        assert_eq!(reread(&w).iter().map(label).collect::<Vec<_>>(), ["12.345678901 m"; 2], "in the file too");
+    }
+    // A page that counts in tens of points shows the same real length for a tenth of the units.
+    let mut w = fixture("report.pdf");
+    let large = w.edit("Unit", |tx| {
+        let id = st::page(tx, 1)?;
+        tx.dict_mut(id)?.set("UserUnit", 10);
+        Ok(st::geometry(tx, id).unit)
+    });
+    assert_eq!(large.unwrap(), 10.0);
+    let a = add_one(&mut w, line(1, 1.5));
+    let m = a.measure.clone().unwrap();
+    assert_eq!(m.label.unwrap(), "15.000000000 m");
+    assert!((m.scale / (mm / 10.0) - 1.0).abs() < 1e-12, "the scale is per point everywhere");
+    let b = w.edit("Paste", |tx| duplicate(tx, &[a.id.clone()], 0, 0.0, 0.0)).unwrap().pop().unwrap();
+    assert_eq!(b.measure.unwrap().label.unwrap(), "1.500000000 m");
+    // Drawings by others may be stretched. No single scale fits, so their own words stand.
+    let a = add_one(&mut w, line(0, 1.0));
+    let id = a.id.split(' ').next().unwrap().parse().unwrap();
+    w.edit("Stretch", |tx| {
+        let mut m = st::dict(tx, tx.get_dictionary((id, 0)).unwrap(), "Measure").unwrap().clone();
+        m.set("Y", vec![Object::Dictionary(dictionary! { "Type" => "NumberFormat", "U" => Object::string_literal("m"), "C" => 7 })]);
+        tx.dict_mut((id, 0))?.set("Measure", m);
+        Ok(())
+    })
+    .unwrap();
+    assert!(reread(&w).iter().find(|x| x.id == a.id).unwrap().measure.is_none());
+}
+
+#[test]
+fn an_angle_is_drawn_and_read_back() {
+    let mut w = fixture("report.pdf");
+    let m = json!({"scale": 1.0, "unit": "mm", "precision": 1});
+    let a = add_one(&mut w, json!({"page": 0, "kind": "angle", "points": [[200, 100], [100, 100], [150, 186.60254037844386]], "measure": m}));
+    assert_eq!((a.kind, a.contents.as_str()), (Kind::Angle, "60.0°"));
+    let a = change(&mut w, &a.id, json!({"points": [[200, 100], [100, 100], [100, 5]]}));
+    assert_eq!(a.contents, "90.0°");
+    assert_eq!(reread(&w)[0].kind, Kind::Angle);
+}
+
 #[test]
 fn moving_and_resizing() {
     let mut w = fixture("report.pdf");
@@ -113,7 +169,7 @@ fn moving_and_resizing() {
         let want = [r.x0, r.y0, r.x1 + 40.0, r.y1 + 20.0];
         let big = change(&mut w, &a.id, json!({"rect": want}));
         // Marker overhang and labels follow the text height, not the box.
-        if !matches!(a.kind, Kind::Distance | Kind::Perimeter) && !a.kind.has_quads() {
+        if !matches!(a.kind, Kind::Distance | Kind::Perimeter | Kind::Angle) && !a.kind.has_quads() {
             assert!(near(big.rect, want), "{:?}: {:?} instead of {want:?}", a.kind, big.rect);
         }
     }
@@ -281,7 +337,7 @@ fn flattening_looks_the_same_and_leaves_nothing_behind() {
         let first = list(w.doc().unwrap(), Some(page)).unwrap()[0].id.clone();
         w.edit("Reply", |tx| reply(tx, &first, "r", "a")).unwrap();
         let before = render(&w.bytes(), page, true);
-        assert_eq!(w.edit("Flatten", |tx| flatten(tx, Some(&[page]), false)).unwrap(), 25);
+        assert_eq!(w.edit("Flatten", |tx| flatten(tx, Some(&[page]), false)).unwrap(), 26);
         let left = reread(&w);
         assert_eq!(left.len(), 2, "{:?}", left.iter().map(|a| a.kind).collect::<Vec<_>>());
         assert!(left.iter().any(|a| a.id == hidden.id) && left.iter().any(|a| a.kind == Kind::Redact));

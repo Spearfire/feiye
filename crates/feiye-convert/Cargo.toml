@@ -9,6 +9,7 @@ license.workspace = true
 feiye-core.workspace = true
 feiye-doc.workspace = true
 feiye-content.workspace = true
+feiye-measure.workspace = true
 feiye-render.workspace = true
 lopdf.workspace = true
 serde.workspace = true

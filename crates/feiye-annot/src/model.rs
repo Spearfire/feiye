@@ -3,6 +3,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use feiye_content::{Align, Font};
 use feiye_core::{Color, Point, Quad, Rect};
+use feiye_measure::Quantity;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -32,6 +33,7 @@ pub enum Kind {
     Distance,
     Perimeter,
     Area,
+    Angle,
     Other,
 }
 
@@ -63,6 +65,7 @@ impl Kind {
             Kind::Distance => "Distance Measurement",
             Kind::Perimeter => "Perimeter Measurement",
             Kind::Area => "Area Measurement",
+            Kind::Angle => "Angle Measurement",
             Kind::Other => "Comment",
         }
     }
@@ -76,8 +79,17 @@ impl Kind {
     pub fn is_free_text(self) -> bool {
         matches!(self, Kind::Textbox | Kind::Callout | Kind::Typewriter)
     }
+    pub fn quantity(self) -> Option<Quantity> {
+        Some(match self {
+            Kind::Distance => Quantity::Distance,
+            Kind::Perimeter => Quantity::Perimeter,
+            Kind::Area => Quantity::Area,
+            Kind::Angle => Quantity::Angle,
+            _ => return None,
+        })
+    }
     pub fn is_measurement(self) -> bool {
-        matches!(self, Kind::Distance | Kind::Perimeter | Kind::Area)
+        self.quantity().is_some()
     }
     pub fn is_two_point(self) -> bool {
         matches!(self, Kind::Line | Kind::Arrow | Kind::Distance)
@@ -86,7 +98,7 @@ impl Kind {
         matches!(self, Kind::Polygon | Kind::Cloud | Kind::Area)
     }
     pub fn has_vertices(self) -> bool {
-        self.is_closed() || matches!(self, Kind::Polyline | Kind::Perimeter)
+        self.is_closed() || matches!(self, Kind::Polyline | Kind::Perimeter | Kind::Angle)
     }
 }
 
@@ -138,7 +150,7 @@ impl LineEnd {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Measure {
-    /// Real-world units per point.
+    /// Real-world units per point (1/72 inch), whatever unit the page itself uses.
     pub scale: f64,
     pub unit: String,
     #[serde(default = "two")]
