@@ -329,6 +329,7 @@ try {
     const bottom = (b) => b.y + b.height
     const docked = async (panel, at = "right") => {
       const inside = page.locator(`[data-panel=${at}]`)
+      await inside.getByTestId("history").waitFor()
       const [box, side, above] = await Promise.all([inside.getByTestId("history"), inside, inside.locator(":scope > :nth-last-child(2)")].map((l) => l.boundingBox()))
       near(bottom(box), bottom(side), `${panel}: at the very bottom`)
       near(bottom(above), box.y, `${panel}: the rest ends where it starts`)
