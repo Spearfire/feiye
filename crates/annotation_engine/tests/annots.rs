@@ -381,3 +381,26 @@ fn a_copied_text_replacement_keeps_its_struck_out_words() {
     let copy = reread(&w).into_iter().find(|x| x.id == made.id).unwrap();
     assert_eq!((copy.kind, copy.quads.unwrap()[0][0]), (Kind::Replace, [60.0, 540.0]));
 }
+
+#[test]
+fn typed_text_keeps_its_lines() {
+    content_engine::set_bundled_fonts(root().join("apps/desktop/src-tauri/fonts"));
+    let lines = |a: &Annot| ((a.rect.y1 - a.rect.y0 - 2.0) / (a.font_size.unwrap() * 1.2)).round() as usize;
+    for family in ["sans", "serif", "mono", "Inter", "Caveat"] {
+        for size in [8, 11, 16, 24] {
+            for words in ["jeffrey", "Wave Toffee AVATAR", "y"] {
+                let mut w = fixture("report.pdf");
+                let a = add_one(&mut w, json!({ "page": 0, "kind": "typewriter", "rect": [80, 700, 80, 700], "contents": words, "font": { "family": family }, "font_size": size }));
+                assert_eq!(lines(&a), 1, "{family} {size}: {words}");
+                assert_eq!((a.rect.x0, a.rect.y1), (80.0, 700.0));
+                let longer = change(&mut w, &a.id, json!({ "contents": format!("{words} and more") }));
+                assert_eq!((lines(&longer), longer.rect.x0), (1, 80.0), "{family} {size}: longer");
+                let larger = change(&mut w, &a.id, json!({ "font_size": size + 4 }));
+                assert_eq!(lines(&larger), 1, "{family} {size}: larger");
+            }
+        }
+    }
+    let mut w = fixture("report.pdf");
+    let a = add_one(&mut w, json!({ "page": 0, "kind": "typewriter", "rect": [80, 600, 140, 640], "contents": "words in a narrow box that breaks", "font_size": 12 }));
+    assert!((change(&mut w, &a.id, json!({ "contents": "words in a narrow box that breaks again" })).rect.x1 - 140.0).abs() < 0.01, "a box somebody drew keeps its width");
+}

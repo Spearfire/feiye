@@ -8,6 +8,7 @@ import {
   Menubar, MenubarCheckboxItem, MenubarContent, MenubarItem, MenubarMenu, MenubarSeparator, MenubarShortcut, MenubarTrigger,
 } from "@/components/ui/menubar"
 import { actions, isEnabled, runAction, type Action } from "@/lib/actions"
+import { useKey } from "@/lib/shortcuts"
 import { setPrefs } from "@/lib/docs"
 import { host } from "@/lib/host"
 import { useStore } from "@/lib/store"
@@ -43,7 +44,7 @@ export const TitleBar = memo(function TitleBar() {
       <div {...drag} className="flex h-full items-center justify-end gap-1">
         <Lockdown />
         {themes && <ThemeToggle />}
-        <IconButton icon={Settings} label="Settings" keys="Ctrl+," onClick={() => runAction("settings.open")} />
+        <IconButton icon={Settings} label="Settings" keys={useKey("settings.open")} onClick={() => runAction("settings.open")} />
         <WindowButtons />
       </div>
     </header>
@@ -51,10 +52,11 @@ export const TitleBar = memo(function TitleBar() {
 })
 
 function Entry({ a }: { a: Action }) {
+  const keys = useKey(a.id)
   const body = (
     <>
       {a.label}
-      {(a.keys ?? a.letter) && <MenubarShortcut>{a.keys?.[0] ?? a.letter!.toUpperCase()}</MenubarShortcut>}
+      {keys && <MenubarShortcut>{keys}</MenubarShortcut>}
     </>
   )
   const run = () => setTimeout(() => runAction(a.id))

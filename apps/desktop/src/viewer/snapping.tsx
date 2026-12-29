@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react"
 import type { PageTransform } from "@/lib/geometry"
 import { call } from "@/lib/host"
-import { get } from "@/lib/store"
 import type { Measure, Point } from "@/lib/types"
 
 const REACH = 10
@@ -10,8 +9,8 @@ export interface Snapped {
   at: Point
   kind: "corner" | "crossing" | "middle" | "line"
 }
-export async function snapped(doc: number, page: number, t: PageTransform, p: Point, e: { altKey: boolean }): Promise<Snapped | null> {
-  if (!get().prefs.snap || e.altKey) return null
+export async function snapped(on: boolean, doc: number, page: number, t: PageTransform, p: Point, e: { altKey: boolean }): Promise<Snapped | null> {
+  if (!on || e.altKey) return null
   const s = await call<Snapped | null>("measure.snap", { doc, page, at: t.toUser(p), reach: REACH / t.scale }).catch(() => null)
   return s && { ...s, at: t.toScreen(s.at) }
 }

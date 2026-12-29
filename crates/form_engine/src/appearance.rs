@@ -135,8 +135,8 @@ fn square(r: &Rect) -> Rect {
 }
 
 fn leading(f: Font) -> f64 {
-    match f.family {
-        Family::Sans => 1.156,
+    match f.family.generic() {
+        Family::Sans | Family::Named(_) => 1.156,
         Family::Serif => 1.116,
         Family::Mono => 1.055,
     }

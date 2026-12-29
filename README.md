@@ -11,17 +11,17 @@ Your documents never leave your computer. The app goes online only to get update
 | Area | Features |
 |---|---|
 | Read | Tabs, split view, thumbnails, bookmarks, layers, attachments, search with regular expressions, one and two page views, dark and warm paper |
-| Comment | Highlight, underline, strike, notes, text boxes, callouts, pencil, eraser, shapes, clouds, stamps, attachments, replies and status |
-| Fill and sign | Form filling with calculations and formats, check marks, dates, drawn, typed or pictured signatures |
+| Comment | Highlight, underline, strike, notes, text boxes, callouts, 22 typefaces that come with the app and those of the PC, pencil, eraser, shapes, clouds, stamps, attachments, replies and status |
+| Fill and sign | Form filling with calculations and formats, check marks, dates in any common format, drawn, typed or pictured signatures, all lined up exactly with the boxes and lines printed on the page |
 | Certificates | Signature fields, signing and certifying with a certificate, document timestamps, signature checks that show later changes |
 | Edit | Page text and images, links, headers, footers, watermarks, backgrounds, Bates numbers in one or many files, crop |
 | Pages | Reorder, rotate, insert, delete, extract, split, merge, page labels |
 | Forms | Create and change fields, import and export form data, flatten |
-| Protect | AES-256 passwords and permissions, protected copies, true redaction, blur and pixelate, removal of metadata |
+| Protect | AES-256 passwords and permissions, a password generator, protected copies, true redaction, blur and pixelate, removal of metadata |
 | Convert | PDF 1.4 to 2.0, PDF/A, PNG, JPEG, TIFF, WebP, BMP, SVG, Word, RTF, HTML, Markdown, text, CSV, smaller files |
 | Accessibility | Tags for headings, lists, tables, pictures, links and fields, with language, title and descriptions |
 | Print | Live preview, save ink, grayscale, fit, fill, actual size or any scale, paper as large as the page, several pages per sheet, booklets, posters, both sides |
-| Also | Get unsaved work back after a crash, compare two versions, the same steps for many files at once, measure distances, areas and angles to scale, exactly from the drawing's own corners, text recognition using what Windows provides |
+| Also | Shortcuts for every command that can be changed and warn when two are the same, Get unsaved work back after a crash, compare two versions, the same steps for many files at once, measure distances, areas and angles to scale, exactly from the drawing's own corners, text recognition using what Windows provides |
 
 ## Build it on Windows
 

@@ -1,18 +1,54 @@
+use crate::catalogue;
 use crate::metrics as m;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use document_engine::lopdf::{dictionary, Object, ObjectId, Stream};
 use document_engine::Tx;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, PartialOrd, Ord)]
-#[serde(rename_all = "lowercase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, PartialOrd, Ord)]
 pub enum Family {
     #[default]
     Sans,
     Serif,
     Mono,
+    /// A font of the catalogue, which is always embedded.
+    Named(&'static str),
+}
+
+impl Family {
+    /// The standard family that stands in for this one.
+    pub fn generic(self) -> Family {
+        match self {
+            Family::Named(n) => catalogue::find(n).map_or(Family::Sans, |t| t.generic()),
+            standard => standard,
+        }
+    }
+    pub fn find(name: &str) -> Option<Family> {
+        catalogue::find(name).map(|t| Family::Named(t.name))
+    }
+}
+impl Serialize for Family {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(match self {
+            Family::Sans => "sans",
+            Family::Serif => "serif",
+            Family::Mono => "mono",
+            Family::Named(n) => n,
+        })
+    }
+}
+impl<'de> Deserialize<'de> for Family {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(d)?;
+        Ok(match name.as_str() {
+            "sans" => Family::Sans,
+            "serif" => Family::Serif,
+            "mono" => Family::Mono,
+            other => Family::find(other).unwrap_or_else(|| Font::from_name(other).family),
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -22,6 +58,24 @@ pub enum Align {
     Left,
     Center,
     Right,
+}
+impl Align {
+    /// The part of a line that lies before the spot it is aligned to.
+    pub fn before(self) -> f64 {
+        match self {
+            Align::Left => 0.0,
+            Align::Center => 0.5,
+            Align::Right => 1.0,
+        }
+    }
+    /// How long a line at this spot can be when it may go from 0 to `end`.
+    pub fn room(self, at: f64, end: f64) -> f64 {
+        match self {
+            Align::Left => end - at,
+            Align::Center => 2.0 * at.min(end - at),
+            Align::Right => at,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, PartialOrd, Ord)]
@@ -67,12 +121,32 @@ impl Font {
         }
     }
 
+    /// The font a PDF names, when it is one of the catalogue's; otherwise the standard one closest to it.
+    pub fn named(name: &str) -> Font {
+        const STANDARD: [&str; 4] = ["Arial", "TimesNewRoman", "CourierNew", "Helvetica"];
+        let plain = Font::from_name(name);
+        let bare = name.split_once('+').filter(|t| t.0.len() == 6).map_or(name, |t| t.1);
+        let (family, style) = bare.split_once(['-', ',']).unwrap_or((bare, ""));
+        let ours = matches!(style, "Regular" | "Bold" | "Italic" | "BoldItalic") && !bare.contains(',');
+        if !ours && STANDARD.iter().any(|s| family.replace(' ', "").starts_with(s)) {
+            return plain;
+        }
+        Family::find(family).or_else(|| Family::find(bare)).map_or(plain, |family| Font { family, ..plain })
+    }
+    pub(crate) fn plain(self) -> Font {
+        Font { family: self.family.generic(), ..self }
+    }
+    fn face(self) -> Option<Arc<Face>> {
+        let Family::Named(n) = self.family else { return None };
+        catalogue::find(n)?.face(self)
+    }
+
     pub fn base_name(self) -> &'static str {
-        match (self.family, self.bold, self.italic) {
-            (Family::Sans, false, false) => "Helvetica",
-            (Family::Sans, true, false) => "Helvetica-Bold",
-            (Family::Sans, false, true) => "Helvetica-Oblique",
-            (Family::Sans, true, true) => "Helvetica-BoldOblique",
+        match (self.family.generic(), self.bold, self.italic) {
+            (Family::Sans | Family::Named(_), false, false) => "Helvetica",
+            (Family::Sans | Family::Named(_), true, false) => "Helvetica-Bold",
+            (Family::Sans | Family::Named(_), false, true) => "Helvetica-Oblique",
+            (Family::Sans | Family::Named(_), true, true) => "Helvetica-BoldOblique",
             (Family::Serif, false, false) => "Times-Roman",
             (Family::Serif, true, false) => "Times-Bold",
             (Family::Serif, false, true) => "Times-Italic",
@@ -84,11 +158,11 @@ impl Font {
         }
     }
     fn widths(self) -> &'static [u16; 224] {
-        match (self.family, self.bold, self.italic) {
-            (Family::Sans, false, false) => &m::HELVETICA,
-            (Family::Sans, true, false) => &m::HELVETICA_BOLD,
-            (Family::Sans, false, true) => &m::HELVETICA_OBLIQUE,
-            (Family::Sans, true, true) => &m::HELVETICA_BOLDOBLIQUE,
+        match (self.family.generic(), self.bold, self.italic) {
+            (Family::Sans | Family::Named(_), false, false) => &m::HELVETICA,
+            (Family::Sans | Family::Named(_), true, false) => &m::HELVETICA_BOLD,
+            (Family::Sans | Family::Named(_), false, true) => &m::HELVETICA_OBLIQUE,
+            (Family::Sans | Family::Named(_), true, true) => &m::HELVETICA_BOLDOBLIQUE,
             (Family::Serif, false, false) => &m::TIMES_ROMAN,
             (Family::Serif, true, false) => &m::TIMES_BOLD,
             (Family::Serif, false, true) => &m::TIMES_ITALIC,
@@ -97,15 +171,23 @@ impl Font {
         }
     }
     pub fn ascent(self) -> f64 {
-        if self.family == Family::Mono { 0.63 } else { 0.72 }
+        match self.family {
+            Family::Mono => 0.63,
+            Family::Named(_) => self.face().map_or(0.72, |f| f.capitals),
+            _ => 0.72,
+        }
     }
     pub fn descent(self) -> f64 {
         0.21
     }
 
     pub fn width(self, size: f64, text: &str) -> f64 {
-        segments(text).iter().map(|s| s.advance(self)).sum::<f64>() * size / 1000.0
-
+        segments(self, text).iter().map(|s| s.advance(self)).sum::<f64>() * size / 1000.0
+    }
+    /// How wide a box must be so that no line of the text breaks, up to `max`.
+    pub fn block_width(self, size: f64, text: &str, max: f64) -> f64 {
+        const SPARE: f64 = 0.5;
+        (text.lines().map(|l| self.width(size, l)).fold(size, f64::max) + SPARE).min(max)
     }
 
     pub fn wrap(self, size: f64, text: &str, max: f64) -> Vec<String> {
@@ -154,14 +236,14 @@ fn win_ansi(c: char) -> Option<u8> {
 
 pub(crate) enum Segment {
     Standard(Vec<u8>),
-    Fallback(Arc<Face>, Vec<Glyph>),
+    Embedded(Arc<Face>, Vec<Glyph>),
 }
 
 impl Segment {
     pub(crate) fn advance(&self, font: Font) -> f64 {
         match self {
             Segment::Standard(b) => b.iter().map(|&c| font.widths()[c.max(32) as usize - 32] as f64).sum(),
-            Segment::Fallback(_, glyphs) => glyphs.iter().map(|g| g.advance).sum(),
+            Segment::Embedded(_, glyphs) => glyphs.iter().map(|g| g.advance).sum(),
         }
     }
 }
@@ -181,43 +263,53 @@ fn is_control(c: char) -> bool {
     matches!(c, '\n' | '\r' | '\u{200B}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FE0F}')
 }
 
-pub(crate) fn segments(text: &str) -> Vec<Segment> {
+pub(crate) fn segments(font: Font, text: &str) -> Vec<Segment> {
+    let own = font.face();
     if text.chars().all(|c| c < '\u{0590}') {
-        return run(text, false);
+        return run(own.as_ref(), text, false);
     }
     let bidi = unicode_bidi::BidiInfo::new(text, None);
     let mut out = vec![];
     for p in &bidi.paragraphs {
         let (levels, runs) = bidi.visual_runs(p, p.range.clone());
         for r in runs {
-            out.extend(run(&text[r.clone()], levels[r.start].is_rtl()));
+            out.extend(run(own.as_ref(), &text[r.clone()], levels[r.start].is_rtl()));
         }
     }
     out
 }
 
-fn run(text: &str, rtl: bool) -> Vec<Segment> {
+fn run(own: Option<&Arc<Face>>, text: &str, rtl: bool) -> Vec<Segment> {
     enum Part {
         Standard(Vec<u8>),
-        Fallback(Arc<Face>, String),
+        Embedded(Arc<Face>, String),
     }
     let mut parts: Vec<Part> = vec![];
     for c in text.chars().filter(|c| !is_control(*c)) {
         let c = if rtl { mirrored(c) } else { c };
-        if let Some(Part::Fallback(f, s)) = parts.last_mut() {
-            if is_joiner(c) || (win_ansi(c).is_none() && f.parse().glyph_index(c).is_some_and(|g| g.0 != 0)) {
-                s.push(c);
+        let chosen = own.map(|f| (f, if c == '\t' { ' ' } else { c })).filter(|(f, c)| f.has(*c));
+        if let Some(Part::Embedded(f, s)) = parts.last_mut() {
+            let goes_on = match chosen {
+                Some((own, _)) => Arc::ptr_eq(own, f),
+                None => win_ansi(c).is_none() && f.has(c),
+            };
+            if is_joiner(c) || goes_on {
+                s.push(chosen.map_or(c, |x| x.1));
                 continue;
             }
         }
         if is_joiner(c) {
             continue;
         }
+        if let Some((f, c)) = chosen {
+            parts.push(Part::Embedded(f.clone(), c.into()));
+            continue;
+        }
         let byte = match win_ansi(c) {
             Some(b) => b,
             None => match fallback_for(c) {
                 Some(face) => {
-                    parts.push(Part::Fallback(face, c.into()));
+                    parts.push(Part::Embedded(face, c.into()));
                     continue;
                 }
                 None => b'?',
@@ -240,9 +332,9 @@ fn run(text: &str, rtl: bool) -> Vec<Segment> {
                 }
                 Segment::Standard(v)
             }
-            Part::Fallback(f, s) => {
+            Part::Embedded(f, s) => {
                 let glyphs = f.shape(&s, rtl);
-                Segment::Fallback(f, glyphs)
+                Segment::Embedded(f, glyphs)
             }
         })
         .collect()
@@ -270,13 +362,39 @@ pub(crate) struct Face {
     data: Vec<u8>,
     index: u32,
     pub(crate) key: String,
+    weight: Option<f32>,
+    name: Option<String>,
+    capitals: f64,
+    covers: OnceLock<Vec<(u32, u32)>>,
 }
 
+const WEIGHT: ttf_parser::Tag = ttf_parser::Tag::from_bytes(b"wght");
+
 impl Face {
-    fn parse(&self) -> ttf_parser::Face<'_> {
-        ttf_parser::Face::parse(&self.data, self.index).expect("validated on load")
+    /// `weight` picks one weight of a variable font, `name` is what the font is called in the PDF.
+    pub(crate) fn load(path: &std::path::Path, index: u32, weight: Option<f32>, name: Option<String>) -> Option<Face> {
+        let data = std::fs::read(path).ok()?;
+        let capitals = {
+            let f = ttf_parser::Face::parse(&data, index).ok()?;
+            if f.tables().glyf.is_none() || f.permissions() == Some(ttf_parser::Permissions::Restricted) {
+                return None;
+            }
+            f.capital_height().map_or(0.72, |h| h as f64 / f.units_per_em() as f64).clamp(0.4, 1.0)
+        };
+        let key = name.clone().unwrap_or_else(|| path.to_string_lossy().into_owned());
+        Some(Face { data, index, key, weight, name, capitals, covers: OnceLock::new() })
     }
-    fn covers(&self) -> Vec<(u32, u32)> {
+    fn parse(&self) -> ttf_parser::Face<'_> {
+        let mut f = ttf_parser::Face::parse(&self.data, self.index).expect("validated on load");
+        if let Some(w) = self.weight {
+            f.set_variation(WEIGHT, w);
+        }
+        f
+    }
+    fn has(&self, c: char) -> bool {
+        within(self.covers.get_or_init(|| self.ranges()), c)
+    }
+    fn ranges(&self) -> Vec<(u32, u32)> {
         let face = self.parse();
         let mut all = vec![];
         for table in face.tables().cmap.iter().flat_map(|m| m.subtables).filter(|t| t.is_unicode()) {
@@ -310,7 +428,10 @@ impl Face {
             let v: Vec<Glyph> = text.chars().filter_map(glyph).collect();
             if rtl { v.into_iter().rev().collect() } else { v }
         };
-        let Some(face) = rustybuzz::Face::from_slice(&self.data, self.index) else { return one_by_one() };
+        let Some(mut face) = rustybuzz::Face::from_slice(&self.data, self.index) else { return one_by_one() };
+        if let Some(value) = self.weight {
+            face.set_variations(&[rustybuzz::Variation { tag: WEIGHT, value }]);
+        }
         let k = 1000.0 / face.units_per_em() as f64;
         let mut b = rustybuzz::UnicodeBuffer::new();
         b.push_str(text);
@@ -342,10 +463,9 @@ impl Face {
     }
 }
 
-static FONT_DIRS: OnceLock<Vec<PathBuf>> = OnceLock::new();
-
-pub fn set_font_dirs(dirs: Vec<PathBuf>) {
-    let _ = FONT_DIRS.set(dirs);
+fn within(ranges: &[(u32, u32)], c: char) -> bool {
+    let c = c as u32;
+    ranges.get(ranges.partition_point(|r| r.1 < c)).is_some_and(|r| r.0 <= c)
 }
 
 const PREFERRED: [&str; 14] = [
@@ -361,12 +481,11 @@ struct Opened {
 
 impl Opened {
     fn with(&mut self, c: char) -> Option<Arc<Face>> {
-        let c = c as u32;
-        if !self.covers.get(self.covers.partition_point(|r| r.1 < c)).is_some_and(|r| r.0 <= c) {
+        if !within(&self.covers, c) {
             return None;
         }
         if self.face.is_none() {
-            self.face = load_face(&self.path).map(Arc::new);
+            self.face = Face::load(&self.path, 0, None, None).map(Arc::new);
         }
         self.face.clone()
     }
@@ -391,9 +510,9 @@ fn fallback_for(c: char) -> Option<Arc<Face>> {
     }
     while found.is_none() {
         let Some(path) = s.pending.as_mut().unwrap().pop_front() else { break };
-        let Some(face) = load_face(&path) else { continue };
-        let mut next = Opened { covers: face.covers(), path, face: None };
-        if next.covers.iter().any(|r| (r.0..=r.1).contains(&(c as u32))) {
+        let Some(face) = Face::load(&path, 0, None, None) else { continue };
+        let mut next = Opened { covers: face.ranges(), path, face: None };
+        if within(&next.covers, c) {
             next.face = Some(Arc::new(face));
         }
         found = next.with(c);
@@ -403,18 +522,7 @@ fn fallback_for(c: char) -> Option<Arc<Face>> {
     found
 }
 fn candidate_files() -> std::collections::VecDeque<PathBuf> {
-    let mut stack: Vec<PathBuf> = FONT_DIRS.get().cloned().unwrap_or_default();
-    let mut files = vec![];
-    while let Some(d) = stack.pop() {
-        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                stack.push(p);
-            } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("ttf") || x.eq_ignore_ascii_case("ttc")) {
-                files.push(p);
-            }
-        }
-    }
+    let mut files = catalogue::installed_files();
     files.sort_by_cached_key(|p| {
         let n = p.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
         (PREFERRED.iter().position(|x| *x == n).unwrap_or(PREFERRED.len()), n)
@@ -422,27 +530,15 @@ fn candidate_files() -> std::collections::VecDeque<PathBuf> {
     files.into()
 }
 
-fn load_face(path: &std::path::Path) -> Option<Face> {
-    let data = std::fs::read(path).ok()?;
-    let ok = {
-        let f = ttf_parser::Face::parse(&data, 0).ok()?;
-        f.tables().glyf.is_some() && f.permissions() != Some(ttf_parser::Permissions::Restricted)
-    };
-    ok.then(|| Face { data, index: 0, key: path.to_string_lossy().into_owned() })
-}
-
 pub(crate) fn embed(tx: &mut Tx, face: &Face, glyphs: &BTreeMap<u16, String>) -> Option<(ObjectId, subsetter::GlyphRemapper)> {
     let mut map = subsetter::GlyphRemapper::new();
     let ids: Vec<(u16, u16, &str)> = glyphs.iter().map(|(&g, t)| (map.remap(g), g, t.as_str())).collect();
-    let data = subsetter::subset(&face.data, face.index, &map).ok()?;
+    let at: Vec<_> = face.weight.map(|w| (subsetter::Tag::new(b"wght"), w)).into_iter().collect();
+    let data = if at.is_empty() { subsetter::subset(&face.data, face.index, &map) } else { subsetter::subset_with_variations(&face.data, face.index, &at, &map) }.ok()?;
     let f = face.parse();
     let k = 1000.0 / f.units_per_em() as f64;
-    let name = f
-        .names()
-        .into_iter()
-        .find(|n| n.name_id == ttf_parser::name_id::POST_SCRIPT_NAME && n.is_unicode())
-        .and_then(|n| n.to_string())
-        .unwrap_or_else(|| "Fallback".into());
+    let own_name = || f.names().into_iter().find(|n| n.name_id == ttf_parser::name_id::POST_SCRIPT_NAME && n.is_unicode())?.to_string();
+    let name = face.name.clone().or_else(own_name).unwrap_or_else(|| "Fallback".into());
     let mut h = ids.iter().fold(0xcbf29ce484222325u64, |h, i| (h ^ i.1 as u64).wrapping_mul(0x100000001b3));
     let tag: String = (0..6)
         .map(|_| {

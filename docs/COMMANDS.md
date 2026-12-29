@@ -7,7 +7,7 @@ Conventions
 - Pages are 0-based. `pages` is an array of page indexes; omitted or null means all pages.
 - Coordinates are raw PDF user space (points, origin bottom-left, page `/Rotate` **not** applied).
   `Rect = [x0,y0,x1,y1]`, `Point = [x,y]`, `Quad = [TL,TR,BL,BR]` points. Colours are `"#rrggbb"`; null means none.
-- `Font = { family: "sans"|"serif"|"mono", bold, italic }` (`content_engine::Font`).
+- `Font = { family, bold, italic }` (`content_engine::Font`). `family` is a name from `font.list`, or `sans`, `serif` or `mono`.
 - Object ids travel as strings: `"12 0"`.
 - Optional args may be omitted. Every arg below marked `?` is optional and has a sensible default.
 - Commands that change the document return after the display is refreshed. The UI re-reads `doc.state`
@@ -42,6 +42,7 @@ NewAnnot = Annot without id/created/modified/status/editable; everything but pag
 annot.list    {doc, page?}                         -> Annot[]   (links, widgets and popups are not listed)
 annot.add     {doc, annots:NewAnnot[]}             -> Annot[]   (one undo step)
 annot.update  {doc, id? | ids?, patch:Partial<Annot>} -> Annot[]     (moving `rect` moves/scales points, quads and strokes)
+  A `typewriter` whose rect is empty starts at that point, on the side it is aligned to, and gets as wide as its lines.
 annot.move    {doc, ids, dx, dy}                   -> Annot[]
 annot.duplicate {doc, ids, page, dx, dy}          -> Annot[]   (copies with their looks, moved by dx, dy)
 annot.delete  {doc, ids}                           (also replies, popups and grouped partners)
@@ -61,6 +62,14 @@ Every value comes from here, shown while drawing or written on the page.
 ```
 measure.label {kind:"distance"|"perimeter"|"area"|"angle", points:Point[], measure:Measure, unit} -> "12.50 m²"   (`unit` from page.geometry; an angle is end, corner, end)
 measure.snap  {doc, page, at:Point, reach}  -> {at:Point, kind:"corner"|"crossing"|"middle"|"line"} | null   (the best place of the drawing within `reach`)
+```
+
+## fill, font (crates accuracy_engine and content_engine)
+```
+fill.place {doc, page, at:Point, reach, font?:Font} -> {inside:Rect|null, line:Rect|null, capitals}
+  What is printed around a point: the inside of the box, or the upper edge of the line to write on, at most `reach` below. `capitals` is the height of capital letters at size 1.
+font.list  {} -> {name, bundled, bold, italic}[]   (the fonts that come with the app, then the TrueType fonts of the PC that may be embedded for editing)
+font.file  {name, bold, italic} -> bytes   (only fonts that come with the app)
 ```
 
 ## form (crate form_engine)

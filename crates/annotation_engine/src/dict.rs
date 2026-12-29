@@ -322,10 +322,9 @@ fn css(s: &mut TextStyle, ds: &str) {
             "font-size" => s.size = size(value).unwrap_or(s.size),
             "font-weight" => s.font.bold = value.starts_with("bold") || value.parse::<u32>().is_ok_and(|n| n >= 600),
             "font-style" => s.font.italic = matches!(value, "italic" | "oblique"),
-            "font-family" => s.font.family = Font::from_name(value).family,
+            "font-family" => s.font.family = family(value),
             "font" => {
-                let f = Font::from_name(value);
-                s.font = f;
+                s.font = Font { family: family(value.split_once("pt ").map_or(value, |v| v.1)), ..Font::from_name(value) };
                 s.size = value.split([' ', ',']).find_map(size).unwrap_or(s.size);
             }
             _ => {}
@@ -333,16 +332,23 @@ fn css(s: &mut TextStyle, ds: &str) {
     }
 }
 
+/// A list with alternatives names a standard font, one name alone the font that was chosen.
+fn family(value: &str) -> Family {
+    let alone = Some(value).filter(|v| !v.contains(',')).and_then(|v| Family::find(v.trim_matches(['\'', '"', ' '])));
+    alone.unwrap_or_else(|| Font::from_name(value).family)
+}
+
 pub fn set_text_style(d: &mut Dictionary, s: &TextStyle) {
     let f = s.font;
-    let name = SHORT.iter().find(|x| (x.1, x.2, x.3) == (f.family, f.bold, f.italic)).map_or("Helv", |x| x.0);
+    let name = SHORT.iter().find(|x| (x.1, x.2, x.3) == (f.family.generic(), f.bold, f.italic)).map_or("Helv", |x| x.0);
     let rgb = |c: Color| c.rgb().map(|v| format!("{:.4}", v).trim_end_matches('0').trim_end_matches('.').to_string()).join(" ");
     let outline = s.outline.map(|c| format!("{} RG ", rgb(c))).unwrap_or_default();
     d.set("DA", Object::string_literal(format!("{outline}{} rg /{name} {} Tf", rgb(s.color), s.size)));
     let family = match f.family {
-        Family::Sans => "Helvetica,sans-serif",
-        Family::Serif => "'Times New Roman',serif",
-        Family::Mono => "'Courier New',monospace",
+        Family::Sans => "Helvetica,sans-serif".to_string(),
+        Family::Serif => "'Times New Roman',serif".into(),
+        Family::Mono => "'Courier New',monospace".into(),
+        Family::Named(n) => format!("'{n}'"),
     };
     let (q, align) = match s.align {
         Align::Left => (0, "left"),

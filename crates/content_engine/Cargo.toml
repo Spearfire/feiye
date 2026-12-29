@@ -13,3 +13,6 @@ ttf-parser = "0.25"
 subsetter = "0.2"
 rustybuzz = "0.20"
 unicode-bidi = "0.3"
+
+[dev-dependencies]
+serde_json.workspace = true

@@ -58,8 +58,8 @@ impl<'a> PdfFont<'a> {
         if !has_unicode && (base.contains("Symbol") || base.contains("Dingbats")) {
             problem = Some("Text in a symbol font cannot be edited.");
         }
-        let mut style = Font::from_name(&base);
-        if let Some(d) = descriptor {
+        let mut style = Font::named(&base);
+        if let Some(d) = descriptor.filter(|_| !matches!(style.family, Family::Named(_))) {
             let flags = st::int(doc, d, "Flags").unwrap_or(0);
             if flags & 1 != 0 {
                 style.family = Family::Mono;

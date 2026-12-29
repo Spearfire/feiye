@@ -1,6 +1,7 @@
 import { create } from "zustand"
 import { roughGeometry } from "./geometry"
 import type { Update } from "./host"
+import type { PasswordStyle } from "./passwords"
 import type {
   Align, Annot, AnnotKind, Color, DocState, Field, Font, Geometry, LineEnd, Point, RecentFile, SearchHit,
 } from "./types"
@@ -84,10 +85,17 @@ export interface Prefs {
   lockdown: boolean
   highlight_fields: boolean
   single_keys: boolean
+  shortcuts: Record<string, string[]>
   units: "mm" | "in" | "pt"
   styles: Partial<Record<string, Partial<Style>>>
   measure: { scale: number; unit: string; precision: number }
   snap: boolean
+  snap_fill: boolean
+  fill_across: Align
+  fill_down: "center" | "line"
+  date_format: string
+  center_signature: boolean
+  password: PasswordStyle
   hide_annots: boolean
   sticky: boolean
   stamps_at_cursor: boolean
@@ -125,10 +133,17 @@ export const defaultPrefs: Prefs = {
   lockdown: false,
   highlight_fields: true,
   single_keys: true,
+  shortcuts: {},
   units: "mm",
   styles: {},
   measure: { scale: 25.4 / 72, unit: "mm", precision: 1 },
   snap: true,
+  snap_fill: true,
+  fill_across: "left",
+  fill_down: "center",
+  date_format: "system",
+  center_signature: true,
+  password: { length: 20, upper: true, lower: true, numbers: true, symbols: true, clear: true },
   hide_annots: false,
   sticky: false,
   stamps_at_cursor: false,
@@ -153,7 +168,7 @@ const base: Style = {
   width: 2,
   dash: "solid",
   line_ends: ["none", "none"],
-  font: { family: "sans", bold: false, italic: false },
+  font: { family: "Inter", bold: false, italic: false },
   font_size: 12,
   text_color: "#111827",
   align: "left",
@@ -182,7 +197,9 @@ const toolDefaults: Partial<Record<string, Partial<Style>>> = {
   dot: { color: "#111827" },
   signature: { color: "#1e3a8a" },
 }
-export const styleFor = (prefs: Prefs, tool: string): Style => ({ ...base, ...toolDefaults[tool], ...prefs.styles[tool] })
+/** Text that is typed or filled in anywhere lines up the same way. */
+export const FILLS_IN = ["typewriter", "add-text", "date"]
+export const styleFor = (prefs: Prefs, tool: string): Style => ({ ...base, ...toolDefaults[tool], ...prefs.styles[tool], ...(FILLS_IN.includes(tool) && { align: prefs.fill_across }) })
 
 interface JobInfo {
   id: string
@@ -223,6 +240,7 @@ interface State {
   dialog: DialogState
   ask: AskState | null
   typing: boolean
+  date: Date | null
   clip: { doc: number; ids: string[]; at: string; times: number } | null
   jobs: JobInfo[]
   reading: boolean
@@ -240,6 +258,7 @@ export const useStore = create<State>(() => ({
   dialog: null,
   ask: null,
   typing: false,
+  date: null,
   clip: null,
   jobs: [],
   reading: false,

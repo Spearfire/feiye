@@ -1,6 +1,7 @@
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useState } from "react"
-import { Check, Choice, ColorPicker, NumberInput, Row, TextInput } from "@/components/parts"
+import { ColorPicker } from "@/components/color-picker"
+import { Check, Choice, NumberInput, Row, TextInput } from "@/components/parts"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"

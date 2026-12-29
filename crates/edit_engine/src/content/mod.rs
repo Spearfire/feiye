@@ -547,9 +547,16 @@ pub fn add_text(tx: &mut Tx, page: usize, rect: Rect, text: &str, font: Font, si
     }
     let id = st::page(tx, page)?;
     let g = st::geometry(tx, id);
+    let mut area = g.to_display().apply_rect(&rect);
+    if rect.is_empty() {
+        // Only a starting point was given, so the text sets its own width.
+        let width = font.block_width(size, text, align.room(area.x0, g.width - 6.0).max(72.0));
+        area.x0 -= width * align.before();
+        area.x1 = area.x0 + width;
+    }
     let mut c = Canvas::new();
     c.save().transform(&g.from_display()).fill_color(color);
-    c.paragraph(font, size, size * 1.2, &g.to_display().apply_rect(&rect), align, text);
+    c.paragraph(font, size, size * 1.2, &area, align, text);
     c.restore();
     let (ops, res) = c.finish(tx);
     append(tx, id, ops, &res)

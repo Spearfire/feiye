@@ -1,7 +1,7 @@
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
-  ArrowUpRight, CaseSensitive, Check as CheckIcon, Circle, Download, Highlighter, MessageSquare, MoreHorizontal, Paperclip, PenLine, Ruler, Square, Stamp, Strikethrough, Trash2,
-  Type, Underline, Upload, type LucideIcon,
+  ArrowUpRight, CalendarDays, CaseSensitive, Check as CheckIcon, Circle, CircleDot, Download, Highlighter, MessageSquare, MoreHorizontal, Paperclip, PenLine, Ruler, Signature, Square, Stamp, Strikethrough, Trash2,
+  Type, Underline, Upload, X, type LucideIcon,
 } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
@@ -20,7 +20,7 @@ import { cn, formatDate, plural, stem } from "@/lib/utils"
 import { reveal } from "@/viewer/api"
 import { PanelFooter } from "./panel"
 
-export const KIND: Record<AnnotKind, [string, LucideIcon]> = {
+const KIND: Record<AnnotKind, [string, LucideIcon]> = {
   note: ["Note", MessageSquare], highlight: ["Highlight", Highlighter], underline: ["Underline", Underline], squiggly: ["Squiggly", Underline],
   strikeout: ["Strikethrough", Strikethrough], caret: ["Insertion", Type], replace: ["Replacement", Type], textbox: ["Text Box", Type],
   callout: ["Callout", Type], typewriter: ["Text", Type], ink: ["Drawing", PenLine], line: ["Line", ArrowUpRight], arrow: ["Arrow", ArrowUpRight],
@@ -28,6 +28,10 @@ export const KIND: Record<AnnotKind, [string, LucideIcon]> = {
   cloud: ["Cloud", Square], stamp: ["Stamp", Stamp], file: ["Attached File", Paperclip], redact: ["Redaction Mark", Square],
   distance: ["Distance", Ruler], perimeter: ["Perimeter", Ruler], area: ["Area", Ruler], angle: ["Angle", Ruler], other: ["Comment", MessageSquare],
 }
+const FILLED: Record<string, [string, LucideIcon]> = {
+  "Check Mark": ["Check Mark", CheckIcon], "Cross Mark": ["Cross Mark", X], Dot: ["Dot", CircleDot], Date: ["Date", CalendarDays], Signature: ["Signature", Signature], Initials: ["Initials", Signature],
+}
+export const kindOf = (a: Annot) => FILLED[a.subject] ?? KIND[a.kind]
 const PAGE_TEXT: AnnotKind[] = ["textbox", "typewriter", "stamp"]
 const REMARKS: AnnotKind[] = ["note", "caret", "replace", "callout"]
 const written = (a: Annot, replies: Annot[]) =>
@@ -44,7 +48,7 @@ export function CommentsPanel({ tab }: { tab: Tab }) {
     const fold = (s: string) => (exact ? s : s.toLowerCase())
     const q = fold(filter)
     const roots = all.filter((a) => !a.reply_to)
-    const match = (a: Annot) => !q || [a.contents, a.author, a.subject, KIND[a.kind][0], a.status].some((s) => s && fold(s).includes(q))
+    const match = (a: Annot) => !q || [a.contents, a.author, a.subject, kindOf(a)[0], a.status].some((s) => s && fold(s).includes(q))
     const by: Record<typeof sort, (a: Annot, b: Annot) => number> = {
       page: (a, b) => a.page - b.page || b.rect[3] - a.rect[3],
       date: (a, b) => (b.modified ?? "").localeCompare(a.modified ?? ""),
@@ -99,7 +103,7 @@ export function CommentsPanel({ tab }: { tab: Tab }) {
 }
 
 function Thread({ tab, root, replies, open }: { tab: Tab; root: Annot; replies: Annot[]; open: boolean }) {
-  const [label, Icon] = KIND[root.kind]
+  const [label, Icon] = kindOf(root)
   const [reply, setReply] = useState("")
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {

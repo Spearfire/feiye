@@ -263,7 +263,7 @@ mod tests {
             let _ = std::fs::remove_dir_all(&dir);
             let sub = if cfg!(windows) { "win-x64/bin" } else { "linux-x64/lib" };
             let library = root.join("vendor/pdfium").join(sub).join(render_engine::library_name());
-            let app = App::new(Paths { library, copies: std::env::current_exe().unwrap().with_file_name("engine"), folder: dir.clone() }, Box::new(|_, _| {})).unwrap();
+            let app = App::new(Paths { library, copies: std::env::current_exe().unwrap().with_file_name("engine"), folder: dir.clone(), fonts: root.join("apps/desktop/src-tauri/fonts") }, Box::new(|_, _| {})).unwrap();
             for f in ["form.pdf", "secret.pdf"] {
                 std::fs::copy(root.join("tests/fixtures").join(f), dir.join(f)).unwrap();
             }

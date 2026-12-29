@@ -32,7 +32,7 @@ impl Home {
         let vendor = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vendor/pdfium");
         let library = vendor.join(sub).join(render_engine::library_name());
         let copies = Path::new(env!("CARGO_TARGET_TMPDIR")).join("engine");
-        App::new(Paths { library, copies, folder: self.at(folder) }, Box::new(|_, _| {})).unwrap()
+        App::new(Paths { library, copies, folder: self.at(folder), fonts: vendor.join("../../apps/desktop/src-tauri/fonts") }, Box::new(|_, _| {})).unwrap()
     }
     fn old(&self, folder: &str) {
         self.write(&format!("{folder}/settings.json"), json!({ "theme": "dark", "history": false, "history_side": "left", "comments": "all", "lockdown": true, "signatures": ["s"] }).to_string());

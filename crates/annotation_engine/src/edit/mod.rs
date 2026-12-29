@@ -197,7 +197,7 @@ fn create(tx: &mut Tx, mut p: Props, page: ObjectId) -> Result<Vec<ObjectId>> {
         write::apply(tx, &mut s, Kind::Strikeout, &strike_props(&p), &geo);
         s
     });
-    geometry::settle(tx, &mut d, kind, &geo);
+    geometry::settle(tx, &mut d, kind, &geo, false);
     let id = tx.add(d);
     ap::refresh(tx, id, &geo)?;
     let mut made = vec![id];
@@ -336,13 +336,14 @@ fn change(tx: &mut Tx, t: Target, patch: Props) -> Result<()> {
         redraw |= change_stamp(tx, t.id, &mut p, &geo)?;
         d = tx.get_dictionary(t.id).map_err(Error::pdf)?.clone();
     }
+    let follow = p.rect.is_none() && geometry::hugs(tx, &d, kind, &geo);
     redraw |= geometry::change(tx, &mut d, kind, &mut p, &geo, strike)?;
     if p.file_name.is_some() && kind == Kind::File {
         rename_file(tx, &mut d, p.file_name.as_deref().unwrap_or_default());
     }
     write::apply(tx, &mut d, kind, &p, &geo);
     if redraw {
-        geometry::settle(tx, &mut d, kind, &geo);
+        geometry::settle(tx, &mut d, kind, &geo, follow);
     }
     d.set("M", Object::string_literal(text::now()));
     tx.set(t.id, d);

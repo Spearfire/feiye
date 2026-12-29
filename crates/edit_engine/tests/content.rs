@@ -186,3 +186,15 @@ fn shared_streams_are_not_changed_on_other_pages() {
     edit(&mut w, |tx| content::edit_text(tx, 1, &id, "Mine", None, None, None));
     assert!(text(&w, 0).contains("Shared") && text(&w, 1).contains("Mine"));
 }
+
+#[test]
+fn text_added_with_a_click_keeps_its_lines() {
+    for (page, file) in [(0, "report.pdf"), (1, "rotated.pdf")] {
+        for size in [11.0, 16.0, 24.0] {
+            let mut w = fixture(file);
+            edit(&mut w, |tx| content::add_text(tx, page, Rect::new(90.0, 200.0, 90.0, 200.0), "jeffrey\nWave Toffee", Font::SANS, size, Color::BLACK, Align::Left));
+            let found: Vec<String> = read(&mut w, |d| content::list(d, page).unwrap()).into_iter().filter_map(|o| o.text).collect();
+            assert!(found.iter().any(|t| t == "jeffrey") && found.iter().any(|t| t == "Wave Toffee"), "{file} {size}: {found:?}");
+        }
+    }
+}

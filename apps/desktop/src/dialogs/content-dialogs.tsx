@@ -1,12 +1,14 @@
 import { Plus, Trash2 } from "lucide-react"
 import { useEffect, useState } from "react"
-import { Check, Choice, ColorPicker, IconButton, NumberInput, Row, TextInput } from "@/components/parts"
+import { ColorPicker } from "@/components/color-picker"
+import { FontChoice } from "@/components/font-choice"
+import { Check, Choice, IconButton, NumberInput, Row, TextInput } from "@/components/parts"
 import { Button } from "@/components/ui/button"
-import { FONTS, Opacity } from "@/panels/style-editor"
+import { Opacity } from "@/panels/style-editor"
 import { attempt, change, IMAGES } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import type { Tab } from "@/lib/store"
-import type { Color, Font, Link, Rect } from "@/lib/types"
+import type { Color, Link, Rect } from "@/lib/types"
 import { fileName } from "@/lib/utils"
 import { closeIf, Labelled, Modal, usePageRange } from "./modal"
 
@@ -15,7 +17,7 @@ type Position = (typeof POSITIONS)[number][0]
 
 type Decor = "header_footer" | "watermark" | "background" | "bates"
 export function useDecor(what: Decor) {
-  const [font, setFont] = useState<Font["family"]>("sans")
+  const [font, setFont] = useState("Inter")
   const [size, setSize] = useState(what === "watermark" ? 0 : 9)
   const [color, setColor] = useState<Color>(what === "watermark" ? "#94a3b8" : what === "background" ? "#fef9c3" : "#111827")
   const [texts, setTexts] = useState({ tl: "", tc: "", tr: "", bl: "", bc: "", br: "" })
@@ -49,7 +51,7 @@ export function useDecor(what: Decor) {
   )
   const fontRows = (
     <>
-      <Row label="Font"><Choice label="Font" value={font} onChange={setFont} options={FONTS} /></Row>
+      <Row label="Font"><FontChoice value={font} onChange={setFont} /></Row>
       <Row label="Size"><NumberInput label="Font Size" unit="pt" min={what === "watermark" ? 0 : 4} max={400} value={size} onChange={setSize} /></Row>
       {what === "watermark" && !size && <p className="text-muted-foreground -mt-2 text-right text-xs">0 fits the text to the page</p>}
       <Row label="Color"><ColorPicker label="Color" value={color} onChange={setColor} /></Row>

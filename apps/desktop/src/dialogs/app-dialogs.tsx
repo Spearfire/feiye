@@ -1,16 +1,15 @@
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Logo } from "@/components/logo"
-import { Check, TextInput } from "@/components/parts"
+import { TextInput } from "@/components/parts"
 import { Button } from "@/components/ui/button"
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command"
-import { Kbd } from "@/components/ui/kbd"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { runAction, actions, isEnabled } from "@/lib/actions"
-import { setPrefs } from "@/lib/docs"
 import { host } from "@/lib/host"
-import { useStore, type AskState, type DialogState, type Tab } from "@/lib/store"
+import { firstKey } from "@/lib/shortcuts"
+import { type AskState, type DialogState, type Tab } from "@/lib/store"
 import { findPage, pageLabel } from "@/lib/pages"
 import { checkForUpdate, installUpdate } from "@/lib/updates"
 import { goTo } from "@/viewer/api"
@@ -87,7 +86,7 @@ export function PaletteDialog() {
                 setTimeout(() => runAction(a.id), 0)
               }}>
                 {a.label}
-                {(a.keys || a.letter) && <CommandShortcut className="tracking-normal">{a.keys?.[0] ?? a.letter!.toUpperCase()}</CommandShortcut>}
+                {firstKey(a.id) && <CommandShortcut className="tracking-normal">{firstKey(a.id)}</CommandShortcut>}
               </CommandItem>
             ))}
           </CommandGroup>
@@ -95,28 +94,6 @@ export function PaletteDialog() {
       </CommandList>
       </Command>
     </CommandDialog>
-  )
-}
-export function ShortcutsDialog() {
-  const single = useStore((s) => s.prefs.single_keys)
-  const list = actions.filter((a) => a.keys || a.letter)
-  return (
-    <Modal title="Keyboard Shortcuts" width={760}>
-      <Check label="Pick Tools with Single Letters" checked={single} onChange={(single_keys) => setPrefs({ single_keys })} />
-      <div className="columns-2 gap-10">
-        {[...new Set(list.map((a) => a.group))].map((g) => (
-          <section key={g} className="mb-5 break-inside-avoid">
-            <h3 className="mb-2 text-xs/relaxed font-semibold">{g}</h3>
-            {list.filter((a) => a.group === g).map((a) => (
-              <div key={a.id} className="flex h-7 items-center justify-between gap-3 text-xs/relaxed">
-                <span className="truncate">{a.label.replace("…", "")}</span>
-                <Kbd>{(a.keys?.[0] ?? a.letter!.toUpperCase()).replace("Arrow", "").replace("PageDown", "PgDn").replace("PageUp", "PgUp")}</Kbd>
-              </div>
-            ))}
-          </section>
-        ))}
-      </div>
-    </Modal>
   )
 }
 export function AboutDialog() {

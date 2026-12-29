@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react"
-import { Check, Choice, ColorPicker, Row, TextInput } from "@/components/parts"
+import { ColorPicker } from "@/components/color-picker"
+import { Check, Choice, Row, TextInput } from "@/components/parts"
 import { Button } from "@/components/ui/button"
 import { FieldDescription } from "@/components/ui/field"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { byId } from "@/lib/actions"
+import { byId, runAction } from "@/lib/actions"
 import { attempt, setLockdown, setPrefs, showHistory } from "@/lib/docs"
 import { call } from "@/lib/host"
 import { defaultColors, defaultPrefs, styleFor, useStore, type Prefs, type RightPanel } from "@/lib/store"
@@ -44,6 +45,7 @@ function General() {
       <Switch of="single_keys" label="Pick Tools with Single Letters" />
       <Switch of="stamps_at_cursor" label="Paste Stamps at the Cursor" />
       <Separator />
+      <Row label="Keyboard Shortcuts"><Button type="button" variant="outline" className="w-full" onClick={() => runAction("help.shortcuts")}>Change</Button></Row>
       <Row label="Default PDF App"><Button type="button" variant="outline" className="w-full" disabled={isDefault !== false} onClick={() => void attempt(() => call("platform.set_default_app"))}>{isDefault ? "Feiye Is the Default" : "Make Default"}</Button></Row>
     </>
   )

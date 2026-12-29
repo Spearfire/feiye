@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "accuracy_engine"
-version = "0.6.3"
+version = "0.6.4"
 dependencies = [
  "core_engine",
  "serde",
@@ -101,7 +101,7 @@ dependencies = [
 
 [[package]]
 name = "annotation_engine"
-version = "0.6.3"
+version = "0.6.4"
 dependencies = [
  "accuracy_engine",
  "base64 0.22.1",
@@ -124,7 +124,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "app_engine"
-version = "0.6.3"
+version = "0.6.4"
 dependencies = [
  "accuracy_engine",
  "annotation_engine",
@@ -741,12 +741,13 @@ dependencies = [
 
 [[package]]
 name = "content_engine"
-version = "0.6.3"
+version = "0.6.4"
 dependencies = [
  "core_engine",
  "document_engine",
  "rustybuzz",
  "serde",
+ "serde_json",
  "subsetter",
  "ttf-parser",
  "unicode-bidi",
@@ -810,7 +811,7 @@ checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 
 [[package]]
 name = "core_engine"
-version = "0.6.3"
+version = "0.6.4"
 dependencies = [
  "serde",
  "thiserror 2.0.24",
@@ -1085,7 +1086,7 @@ dependencies = [
 
 [[package]]
 name = "desktop"
-version = "0.6.3"
+version = "0.6.4"
 dependencies = [
  "app_engine",
  "core_engine",
@@ -1105,7 +1106,7 @@ dependencies = [
 
 [[package]]
 name = "devserver"
-version = "0.6.3"
+version = "0.6.4"
 dependencies = [
  "app_engine",
  "serde_json",
@@ -1194,7 +1195,7 @@ dependencies = [
 
 [[package]]
 name = "document_engine"
-version = "0.6.3"
+version = "0.6.4"
 dependencies = [
  "core_engine",
  "lopdf",
@@ -1278,7 +1279,7 @@ dependencies = [
 
 [[package]]
 name = "edit_engine"
-version = "0.6.3"
+version = "0.6.4"
 dependencies = [
  "chrono",
  "content_engine",
@@ -1438,7 +1439,7 @@ dependencies = [
 
 [[package]]
 name = "export_engine"
-version = "0.6.3"
+version = "0.6.4"
 dependencies = [
  "accuracy_engine",
  "content_engine",
@@ -1586,7 +1587,7 @@ checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 
 [[package]]
 name = "form_engine"
-version = "0.6.3"
+version = "0.6.4"
 dependencies = [
  "content_engine",
  "core_engine",
@@ -3384,7 +3385,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "platform_engine"
-version = "0.6.3"
+version = "0.6.4"
 dependencies = [
  "core_engine",
  "serde",
@@ -3501,7 +3502,7 @@ dependencies = [
 
 [[package]]
 name = "print_engine"
-version = "0.6.3"
+version = "0.6.4"
 dependencies = [
  "content_engine",
  "core_engine",
@@ -3641,7 +3642,7 @@ dependencies = [
 
 [[package]]
 name = "redaction_engine"
-version = "0.6.3"
+version = "0.6.4"
 dependencies = [
  "content_engine",
  "core_engine",
@@ -3703,7 +3704,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "render_engine"
-version = "0.6.3"
+version = "0.6.4"
 dependencies = [
  "content_engine",
  "core_engine",
@@ -4068,7 +4069,7 @@ dependencies = [
 
 [[package]]
 name = "security_engine"
-version = "0.6.3"
+version = "0.6.4"
 dependencies = [
  "base64 0.22.1",
  "cbc",
@@ -4273,7 +4274,7 @@ dependencies = [
 
 [[package]]
 name = "setup"
-version = "0.6.3"
+version = "0.6.4"
 dependencies = [
  "base64 0.22.1",
  "minisign-verify",

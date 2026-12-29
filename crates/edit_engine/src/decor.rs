@@ -4,7 +4,7 @@ use crate::picture;
 use crate::util::{compressed, content_streams, own_resources, refs, stream_data};
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
 use serde::{Deserialize, Serialize};
-use content_engine::{Blend, Canvas, Font, Layer, Paint};
+use content_engine::{Blend, Canvas, Font, Layer, Paint, Shared};
 use core_engine::{Color, Error, Matrix, PageGeometry, Rect, Result};
 use document_engine::{structure as st, text, Tx};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -301,6 +301,7 @@ pub fn header_footer(tx: &mut Tx, pages: &[usize], h: &HeaderFooter, names: &Nam
     let total = st::pages(tx).len();
     let date = chrono::Local::now().format("%Y-%m-%d").to_string();
     let mut shared: HashMap<String, ObjectId> = HashMap::new();
+    let mut filled = vec![];
     for (n, p) in targets(tx, pages).into_iter().enumerate() {
         let number = h.start.map_or(p.index as i64 + 1, |s| s + n as i64);
         let last = h.start.map_or(total as i64, |s| s + pages.len() as i64 - 1);
@@ -316,14 +317,17 @@ pub fn header_footer(tx: &mut Tx, pages: &[usize], h: &HeaderFooter, names: &Nam
                 _ => None,
             })
         };
-        let texts = slots.map(|s| fill(s.0));
+        filled.push((slots.map(|s| fill(s.0)), p));
+    }
+    let fonts = Shared::new(tx, h.font, filled.iter().flat_map(|f| &f.0));
+    for (texts, p) in filled {
         strip(tx, p.id, Kind::HeaderFooter)?;
         let g = p.geometry;
         let key = format!("{texts:?}{:?}{:?}{}", g.crop, p.media, g.rotate);
         let form = match shared.get(&key) {
             Some(f) => *f,
             None => {
-                let mut c = Canvas::new();
+                let mut c = Canvas::sharing(&fonts);
                 c.save().transform(&g.from_display()).fill_color(h.color.unwrap_or_default());
                 for row in [1, 0] {
                     let widths: Vec<f64> = (0..6)
@@ -417,18 +421,19 @@ pub fn bates(tx: &mut Tx, pages: &[usize], b: &Bates) -> Result<u64> {
     }
     let (ax, ay) = b.position.unwrap_or(Position::Br).anchor();
     const EDGE: f64 = 20.0;
-    for (n, p) in targets(tx, pages).into_iter().enumerate() {
+    let labels: Vec<String> = (start..end).map(|n| format!("{}{n:0digits$}{}", b.prefix, b.suffix)).collect();
+    let fonts = Shared::new(tx, b.font, &labels);
+    for (label, p) in labels.iter().zip(targets(tx, pages)) {
         strip(tx, p.id, Kind::Bates)?;
         let g = p.geometry;
-        let label = format!("{}{:0digits$}{}", b.prefix, start + n as u64, b.suffix);
-        let size = size * ((g.width - 2.0 * EDGE).max(10.0) / b.font.width(size, &label).max(1.0)).min(1.0);
-        let (w, h) = (b.font.width(size, &label), size * (b.font.ascent() + b.font.descent()));
+        let size = size * ((g.width - 2.0 * EDGE).max(10.0) / b.font.width(size, label).max(1.0)).min(1.0);
+        let (w, h) = (b.font.width(size, label), size * (b.font.ascent() + b.font.descent()));
         let x = EDGE + (g.width - 2.0 * EDGE - w) * ax;
         let y = EDGE + (g.height - 2.0 * EDGE - h) * ay + b.font.descent() * size;
-        let mut c = Canvas::new();
+        let mut c = Canvas::sharing(&fonts);
         c.save().transform(&g.from_display()).fill_color(b.color.unwrap_or_default());
-        c.text(b.font, size, [x, y], &label).restore();
-        let form = finish_form(tx, c, &p.media, Kind::Bates, &label)?;
+        c.text(b.font, size, [x, y], label).restore();
+        let form = finish_form(tx, c, &p.media, Kind::Bates, label)?;
         place(tx, p.id, form, Kind::Bates, Layer::Over)?;
     }
     Ok(end)

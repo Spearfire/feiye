@@ -671,7 +671,7 @@ mod tests {
             }
             let sub = if cfg!(windows) { "win-x64/bin" } else { "linux-x64/lib" };
             let library = root.join("vendor/pdfium").join(sub).join(render_engine::library_name());
-            let app = App::new(Paths { library, copies: std::env::current_exe().unwrap().with_file_name("engine"), folder: dir.clone() }, Box::new(|_, _| {})).unwrap();
+            let app = App::new(Paths { library, copies: std::env::current_exe().unwrap().with_file_name("engine"), folder: dir.clone(), fonts: root.join("apps/desktop/src-tauri/fonts") }, Box::new(|_, _| {})).unwrap();
             Bench { app, dir }
         }
         fn path(&self, f: &str) -> String {
@@ -732,6 +732,19 @@ mod tests {
             "Insert Page from form.pdf at Page 2", "Delete Page 2", "Attach notes.txt", "Delete notes.txt", "Black Out Area on Page 4",
             "Add Distance on Page 1: 25.4 mm", "Move Page 1 after Page 3",
         ]));
+
+        let marked = b.open("report.pdf");
+        let stroke = json!([[[100, 100], [104, 96], [112, 110]]]);
+        for (kind, subject) in [("ink", "Check Mark"), ("ink", "Cross Mark"), ("circle", "Dot"), ("ink", "Fill and Sign"), ("ink", "")] {
+            b.run("annot.add", json!({ "doc": marked, "annots": [{ "page": 0, "kind": kind, "strokes": stroke, "rect": [100, 96, 112, 110], "subject": subject }] }));
+        }
+        let date = b.run("annot.add", json!({ "doc": marked, "annots": [{ "page": 0, "kind": "typewriter", "rect": [80, 700, 80, 700], "contents": "2001-12-03", "subject": "Date" }] }))[0]["id"].clone();
+        b.run("annot.move", json!({ "doc": marked, "ids": [date], "dx": 5, "dy": 5 }));
+        let steps = b.steps(&marked);
+        assert_eq!(steps.as_array().unwrap()[19..], *json!([
+            "Add Check Mark on Page 1", "Add Cross Mark on Page 1", "Add Dot on Page 1", "Add Mark on Page 1", "Add Pencil on Page 1",
+            "Add Date on Page 1: 2001-12-03", "Move Date on Page 1",
+        ]).as_array().unwrap());
 
         let form = b.open("form.pdf");
         let fields = b.run("form.list", json!({ "doc": form }));

@@ -4,6 +4,7 @@ import type { Annot, Point, Rect } from "./types"
 import { clamp } from "./utils"
 import { viewer } from "@/viewer/api"
 
+export const SIGNED = ["Signature", "Initials"]
 const annotIds = (t: Tab) => t.selected.filter((s) => !/^(field|content):/.test(s))
 export const canCopyItems = () => !!activeTab() && annotIds(activeTab()!).length > 0
 export const canPasteItems = () => get().clip?.doc === get().active
@@ -18,7 +19,7 @@ export async function duplicateItems() {
 }
 export async function pasteItems(spot = viewer()?.hovered() ?? undefined) {
   const items = copied()
-  const stamps = items.length > 0 && items.every((a) => a.kind === "stamp" && a.subject !== "Signature")
+  const stamps = items.length > 0 && items.every((a) => a.kind === "stamp" && !SIGNED.includes(a.subject))
   await put(spot?.page ?? activeTab()?.view.page, stamps && !get().prefs.stamps_at_cursor ? undefined : spot?.at)
 }
 const copied = () => activeTab()?.annots?.filter((a) => get().clip?.ids.includes(a.id)) ?? []

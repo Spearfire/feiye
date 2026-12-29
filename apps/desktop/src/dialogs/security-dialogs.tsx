@@ -2,7 +2,8 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { BadgeCheck, FilePlus2, Plus } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { Check, Choice, Row, SWATCHES, SwatchGroup, TextInput } from "@/components/parts"
+import { ColorPicker, SWATCHES, SwatchGroup } from "@/components/color-picker"
+import { Check, Choice, Row, TextInput } from "@/components/parts"
 import { Button } from "@/components/ui/button"
 import { Field, FieldContent, FieldDescription, FieldLabel, FieldTitle } from "@/components/ui/field"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
@@ -13,7 +14,7 @@ import { call, host } from "@/lib/host"
 import { defaultPrefs, get, useStore, type Tab } from "@/lib/store"
 import type { DocState, Identity, Rect } from "@/lib/types"
 import { fileName, formatDate, plural, stem } from "@/lib/utils"
-import { addSignature, loadSignatures, trimmed, type SavedSignature } from "@/tools/signatures"
+import { addSignature, centered, curvesOf, loadSignatures, trimmed, type SavedSignature } from "@/tools/signatures"
 import { close, Modal, Radios } from "./modal"
 import { useProtection, type Permissions } from "./protection"
 
@@ -91,6 +92,9 @@ export function SanitizeDialog({ tab }: { tab: Tab }) {
   )
 }
 
+/** How long after the last stroke a signature is centered, in milliseconds. */
+const PAUSE = 600
+
 export function SignPadDialog() {
   const [kind, setKind] = useState<"signature" | "initials">("signature")
   const [how, setHow] = useState<"draw" | "type" | "image">("draw")
@@ -98,6 +102,7 @@ export function SignPadDialog() {
   const [font, setFont] = useState(0)
   const [ink, setInk] = useState("#1e3a8a")
   const pad = useRef<HTMLCanvasElement>(null)
+  const [lifted, setLifted] = useState(0)
   const [strokes, setStrokes] = useState<[number, number, number][][]>([])
   const [picture, setPicture] = useState<{ image: string; aspect: number } | null>(null)
   const FONTS = ["'Segoe Script','Bradley Hand',cursive", "'Ink Free','Comic Sans MS',cursive", "'Gabriola','Palatino Linotype',serif"]
@@ -107,26 +112,27 @@ export function SignPadDialog() {
     if (!c) return
     const g = c.getContext("2d")!
     g.clearRect(0, 0, c.width, c.height)
-    g.strokeStyle = g.fillStyle = ink
+    g.strokeStyle = ink
     g.lineCap = g.lineJoin = "round"
-    for (const s of strokes) {
-      if (s.length === 1) {
-        g.beginPath()
-        g.arc(s[0][0], s[0][1], 4, 0, 7)
-        g.fill()
-      }
-      for (let i = 1; i < s.length; i++) {
-        const [a, b, d] = [s[Math.max(0, i - 2)], s[i - 1], s[i]]
-        const speed = Math.hypot(d[0] - b[0], d[1] - b[1]) / Math.max(1, d[2] - b[2])
-        g.lineWidth = 9 - Math.min(5, speed * 0.8)
-        g.beginPath()
-        g.moveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-        g.quadraticCurveTo(b[0], b[1], (b[0] + d[0]) / 2, (b[1] + d[1]) / 2)
-        g.stroke()
-      }
+    for (const { from, via, to, width } of curvesOf(strokes)) {
+      g.lineWidth = width
+      g.beginPath()
+      g.moveTo(from[0], from[1])
+      g.quadraticCurveTo(via[0], via[1], to[0], to[1])
+      g.stroke()
     }
   }, [strokes, ink])
   useEffect(draw, [draw, how])
+  const center = useStore((s) => s.prefs.center_signature)
+  const drawing = useRef(false)
+  useEffect(() => {
+    if (!center || !strokes.length || drawing.current) return
+    const id = setTimeout(() => {
+      const c = pad.current
+      if (c && !drawing.current) setStrokes((all) => centered(all, c.width, c.height))
+    }, PAUSE)
+    return () => clearTimeout(id)
+  }, [center, lifted])
   const at = (e: React.PointerEvent): [number, number, number] => {
     const c = pad.current!
     const r = c.getBoundingClientRect()
@@ -172,11 +178,12 @@ export function SignPadDialog() {
     }} extra={how === "draw" && <Button type="button" variant="outline" className="min-w-20" disabled={!strokes.length} onClick={() => setStrokes([])}>Clear</Button>}>
       <Tabs value={how} onValueChange={(v) => setHow(v as typeof how)}>
         <TabsList className="grid w-full grid-cols-3"><TabsTrigger value="draw">Draw</TabsTrigger><TabsTrigger value="type">Type</TabsTrigger><TabsTrigger value="image">Picture</TabsTrigger></TabsList>
-        <TabsContent value="draw" className="pt-3">
+        <TabsContent value="draw" className="grid gap-3 pt-3">
           <canvas ref={pad} width={1536} height={540} aria-label="Draw your signature here" className="aspect-[1536/540] w-full touch-none rounded-md border bg-white" style={{ cursor: "crosshair" }}
             onPointerDown={(e) => {
               if (e.button) return
               e.currentTarget.setPointerCapture(e.pointerId)
+              drawing.current = true
               const p = at(e)
               setStrokes((all) => [...all, [p]])
             }}
@@ -184,7 +191,12 @@ export function SignPadDialog() {
               if (!(e.buttons & 1)) return
               const p = at(e)
               setStrokes((all) => (all.length ? [...all.slice(0, -1), [...all.at(-1)!, p]] : all))
+            }}
+            onLostPointerCapture={() => {
+              drawing.current = false
+              setLifted((n) => n + 1)
             }} />
+          <Check label="Automatically Center" checked={center} onChange={(center_signature) => setPrefs({ center_signature })} />
         </TabsContent>
         <TabsContent value="type" className="grid gap-3 pt-3">
           <TextInput autoFocus aria-label="Your Name" placeholder={kind === "signature" ? "Your Name" : "Your Initials"} maxLength={40} value={text} onChange={(e) => setText(e.target.value)} />
@@ -203,7 +215,12 @@ export function SignPadDialog() {
       </Tabs>
       <div className="flex items-center justify-between">
         <Radios row label="Kind" value={kind} onChange={setKind} options={[["signature", "Signature"], ["initials", "Initials"]]} />
-        {how !== "image" && <SwatchGroup label="Ink" value={ink} onChange={setInk} colors={["#1e3a8a", SWATCHES[0], "#dc2626"]} />}
+        {how !== "image" && (
+          <div className="flex items-center gap-2">
+            <SwatchGroup label="Ink" value={ink} onChange={setInk} colors={["#1e3a8a", SWATCHES[0], "#dc2626"]} />
+            <ColorPicker label="Ink Color" className="h-6 w-28" value={ink} onChange={setInk} />
+          </div>
+        )}
       </div>
     </Modal>
   )

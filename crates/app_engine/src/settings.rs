@@ -25,13 +25,15 @@ const MAX_RECENT: usize = 50;
 
 const SECTIONS: &[(&str, &[&str])] = &[
     ("appearance", &["theme", "theme_button", "colors", "palette", "status_bar", "selection_bar", "hidden_tools"]),
-    ("viewing", &["mode", "fit", "paper", "left", "right", "drag_pages", "highlight_fields", "hide_annots", "single_keys"]),
+    ("viewing", &["mode", "fit", "paper", "left", "right", "drag_pages", "highlight_fields", "hide_annots", "single_keys", "shortcuts"]),
     ("commenting", &["author", "comments", "sticky", "stamps_at_cursor", "styles"]),
+    ("filling", &["snap_fill", "fill_across", "fill_down", "date_format", "center_signature"]),
     ("measuring", &["units", "measure", "snap"]),
     ("history", &["history", "history_side", "history_folded"]),
     ("internet", &["lockdown", "update_check", "timestamp_server"]),
     ("files", &["restore", "reopen", "asked_default", RECENT]),
     ("printing", &["print", PRINTERS]),
+    ("passwords", &["password"]),
     ("signing", &["signatures", CERTIFICATES]),
 ];
 const OTHER: &str = "other";

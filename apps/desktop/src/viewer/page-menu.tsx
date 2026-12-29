@@ -6,6 +6,7 @@ import { copyItems, duplicateItems, pasteItems } from "@/lib/clipboard"
 import { addAnnots, change, IMAGES, setPrefs } from "@/lib/docs"
 import { boundsOf, normRect } from "@/lib/geometry"
 import { host } from "@/lib/host"
+import { firstKey } from "@/lib/shortcuts"
 import { addBookmark, deletePages, duplicatePages, rotatePages } from "@/lib/pages"
 import { patchTab, set, styleFor, useStore, get, type Tab } from "@/lib/store"
 import type { ContentObject, Link, Point } from "@/lib/types"
@@ -41,7 +42,7 @@ export function Item({ children, run, keys, disabled, danger }: { children: Reac
   )
 }
 const ActionItem = ({ id }: { id: string }) => (
-  <Item run={() => runAction(id)} keys={byId[id].keys?.[0]} disabled={!isEnabled(byId[id])}>{byId[id].label}</Item>
+  <Item run={() => runAction(id)} keys={firstKey(id)} disabled={!isEnabled(byId[id])}>{byId[id].label}</Item>
 )
 export function PageItems({ page, count }: { page: number; count: number }) {
   return (
@@ -108,13 +109,13 @@ export function PageMenu({ tab, children }: { tab: Tab; children: React.ReactNod
       return (
         <>
           {a && ["textbox", "typewriter", "callout"].includes(a.kind) && <Item disabled={locked} run={() => set({ editing: { page: a.page, annot: a.id } })}>Edit Text</Item>}
-          <Item run={() => setPrefs({ left: "comments" })}>Show in Comments</Item>
+          <Item run={() => setPrefs({ left: "comments" })}>Show in Comments and Markup</Item>
           <ContextMenuSeparator />
-          <Item keys="Ctrl+C" run={copyItems}>Copy</Item>
+          <Item keys={firstKey("edit.copy")} run={copyItems}>Copy</Item>
           <Item run={duplicateItems}>Duplicate</Item>
           <Item run={() => change("annot.update", { id: under.id, patch: { locked: !a?.locked } })}>{a?.locked ? "Unlock" : "Lock"}</Item>
           <ContextMenuSeparator />
-          <Item danger keys="Delete" disabled={locked} run={deleteSelected}>Delete</Item>
+          <Item danger keys={firstKey("edit.delete")} disabled={locked} run={deleteSelected}>Delete</Item>
         </>
       )
     }
@@ -123,7 +124,7 @@ export function PageMenu({ tab, children }: { tab: Tab; children: React.ReactNod
         <>
           <Item run={() => openDialog({ kind: "field", id: under.id })}>Field Properties…</Item>
           <ContextMenuSeparator />
-          <Item danger keys="Delete" run={deleteSelected}>Delete</Item>
+          <Item danger keys={firstKey("edit.delete")} run={deleteSelected}>Delete</Item>
         </>
       )
     if (under.kind === "content") {
@@ -133,7 +134,7 @@ export function PageMenu({ tab, children }: { tab: Tab; children: React.ReactNod
           {o.kind === "text" && <Item disabled={!o.editable} run={() => set({ editing: { page, content: JSON.stringify(o) } })}>Edit Text</Item>}
           {o.kind === "image" && <Item disabled={!o.editable} run={() => replacePicture(page, o.id)}>Replace Picture…</Item>}
           <ContextMenuSeparator />
-          <Item danger keys="Delete" disabled={!o.editable} run={deleteSelected}>Delete</Item>
+          <Item danger keys={firstKey("edit.delete")} disabled={!o.editable} run={deleteSelected}>Delete</Item>
         </>
       )
     }
@@ -157,7 +158,7 @@ export function PageMenu({ tab, children }: { tab: Tab; children: React.ReactNod
     const { page, at } = under
     return (
       <>
-        <Item keys="Ctrl+V" disabled={clip?.doc !== tab.id} run={() => pasteItems({ page, at })}>Paste</Item>
+        <Item keys={firstKey("edit.paste")} disabled={clip?.doc !== tab.id} run={() => pasteItems({ page, at })}>Paste</Item>
         <Item run={() => addAnnots([{ page, kind: "note", rect: normRect(at, [at[0] + 20, at[1] - 20]), color: styleFor(get().prefs, "note").color, icon: "Comment", contents: "" }], true).then(() => setPrefs({ left: "comments" }))}>Add a Note Here</Item>
         <Item run={() => set({ tool: "typewriter", editing: { page, at } })}>Type Here</Item>
         <ContextMenuSeparator />

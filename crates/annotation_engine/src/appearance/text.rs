@@ -19,9 +19,15 @@ pub fn text_box_height(kind: Kind, style: &x::TextStyle, border: f64, text: &str
 }
 
 pub fn text_box_size(kind: Kind, style: &x::TextStyle, border: f64, text: &str, max: f64) -> (f64, f64) {
-    let longest = text.lines().map(|l| style.font.width(style.size, l)).fold(style.size, f64::max);
-    let w = (longest + 2.0 * padding(kind, border) + 0.5).min(max);
+    let around = 2.0 * padding(kind, border);
+    let w = style.font.block_width(style.size, text, max - around) + around;
     (w, text_box_height(kind, style, border, text, w))
+}
+
+/// Whether every line of the text fits as it was written, so the box can follow the text.
+pub fn unbroken(kind: Kind, style: &x::TextStyle, text: &str, outer_width: f64) -> bool {
+    let room = (outer_width - 2.0 * padding(kind, 0.0)).max(1.0);
+    text.lines().all(|l| style.font.width(style.size, l) <= room)
 }
 
 pub fn draw(doc: &Document, d: &Dictionary, kind: Kind, pen: &Pen, rect: Rect) -> Drawing {

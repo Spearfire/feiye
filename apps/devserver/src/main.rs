@@ -20,7 +20,7 @@ fn main() {
     let events: Arc<Mutex<Vec<Value>>> = Default::default();
     let sink = events.clone();
     let app = App::new(
-        Paths { library, copies: std::env::current_exe().expect("own path").with_file_name("engine"), folder },
+        Paths { library, copies: std::env::current_exe().expect("own path").with_file_name("engine"), folder, fonts: "apps/desktop/src-tauri/fonts".into() },
         Box::new(move |name, payload| sink.lock().unwrap().push(json!({ "event": name, "payload": payload }))),
     )
     .expect("engine");

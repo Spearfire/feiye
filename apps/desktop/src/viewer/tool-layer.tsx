@@ -9,6 +9,8 @@ import { get, patchTab, set, styleFor, tabById, useStore, type Style, type Tab, 
 import type { NewAnnot, PageText, Point, Rect } from "@/lib/types"
 import { endEditing, markSelection, viewer, zoomStep } from "./api"
 import { clamp } from "@/lib/utils"
+import { writeDate } from "@/lib/dates"
+import { boxCenter, boxShape, placeAt, signatureRect, textStart } from "./placing"
 import { SelectionMenu } from "./selection-menu"
 import { cloudPath } from "./shapes"
 import { SnapMark, snapped, useMeasured, type Snapped } from "./snapping"
@@ -23,6 +25,8 @@ const BOXES: Tool[] = [
 const LINES: Tool[] = ["line", "arrow", "distance", "callout", "calibrate"]
 const POLYS: Tool[] = ["polygon", "polyline", "perimeter", "area", "angle"]
 const MEASURES: Tool[] = ["distance", "perimeter", "area", "angle", "calibrate"]
+/** Shapes that take the size of a printed box. */
+const FRAMES: Tool[] = ["square", "circle", "cloud", "textbox"]
 const CLICKS: Tool[] = ["note", "file", "caret", "typewriter", "add-text", "check", "cross", "dot", "date"]
 
 const CLICK_SIZE: Partial<Record<Tool, [number, number]>> = {
@@ -157,10 +161,12 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
   }
 
   const measuring = MEASURES.includes(tool)
+  const exacting = measuring || tool === "line" || tool === "arrow"
+  const snaps = measuring ? prefs.snap : prefs.snap_fill
   const follow = (p: Point, e: React.PointerEvent) => {
     const turn = ++asked.current
     if (e.shiftKey) return setMark(null)
-    void snapped(tab.id, page, t, p, e).then((s) => {
+    void snapped(snaps, tab.id, page, t, p, e).then((s) => {
       if (turn !== asked.current) return
       setMark(s)
       if (!s) return
@@ -169,9 +175,9 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
     })
   }
   const settle = (index: number, e: React.PointerEvent) => {
-    if (!measuring || e.shiftKey) return
+    if (!exacting || e.shiftKey) return
     const list = exact.current
-    const place = snapped(tab.id, page, t, drawn.current[index], e).then((s) => {
+    const place = snapped(snaps, tab.id, page, t, drawn.current[index], e).then((s) => {
       const at = s && t.toUser(s.at)
       if (at && exact.current === list && list[index] === place && drawn.current[index]) {
         const to = seen.current.toScreen(at)
@@ -230,7 +236,7 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
       settle(drawn.current.length - 1, e)
       return void (tool === "angle" && drawn.current.length === 3 && finishPoly())
     }
-    if (CLICKS.includes(tool)) return void click(p)
+    if (CLICKS.includes(tool)) return void click(p, e.altKey)
     if (tool === "ink" || tool === "eraser") mode.current = tool === "ink" ? "ink" : "erase"
     else if (LINES.includes(tool)) mode.current = "line"
     else if (BOXES.includes(tool) || tool === "highlight") mode.current = "box"
@@ -241,7 +247,7 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
 
   const move = (e: React.PointerEvent) => {
     const p = at(e)
-    if (measuring) follow(p, e)
+    if (exacting) follow(p, e)
     if (POLYS.includes(tool)) return setHover(closing(p) ? draft[0] : e.shiftKey && draft.length ? snap(draft[draft.length - 1], p) : p)
     if (tool === "eraser") setHover(p)
     if (!mode.current) return
@@ -267,7 +273,7 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
     layer.current?.removeAttribute("data-away")
     clearInterval(pulling.current)
     if (!m) return
-    if (m === "line" && measuring && drawn.current[1]) {
+    if (m === "line" && exacting && drawn.current[1]) {
       settle(1, e)
       asked.current++
       setMark(null)
@@ -294,12 +300,12 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
     if (small) {
       const size = CLICK_SIZE[tool]
       if (tool === "zoom") zoomStep(1)
-      if (!size) return setDraft([])
+      if (!size && !FRAMES.includes(tool)) return setDraft([])
       const aspect = get().pending?.aspect
-      const w = size[0] * t.scale
-      ;[from, end] = fitted(a, [a[0] + w, a[1] + (aspect ? w / aspect : size[1] * t.scale)])
+      const [w, h] = (size ?? [0, 0]).map((v) => v * t.scale)
+      ;[from, end] = fitted(a, [a[0] + w, a[1] + (aspect ? w / aspect : h)])
     }
-    await send([from, end], () => placeBox(normScreen(from, end), t.userRect(from, end)))
+    await send([from, end], () => placeBox(normScreen(from, end), t.userRect(from, end), small ? t.toUser(a) : null, e.altKey))
   }
 
   const look = {
@@ -345,12 +351,15 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
     })
   }
 
-  async function click(p: Point) {
+  async function click(p: Point, free: boolean) {
     const u = t.toUser(p)
     const around = (w: number, h: number): Rect => t.userRect(...fitted([p[0] - (w * t.scale) / 2, p[1] - (h * t.scale) / 2], [p[0] + (w * t.scale) / 2, p[1] + (h * t.scale) / 2]))
     if (tool === "typewriter" || tool === "add-text") {
       const top: Point = [p[0], p[1] - (style.font_size * t.scale) / 2]
-      set({ editing: { page, at: t.toUser(top) } })
+      const editing = { page, at: t.toUser(top) }
+      set({ editing })
+      const place = free ? null : await placeAt(tab, page, u, style)
+      if (get().editing === editing && (place?.inside || place?.line)) set({ editing: { page, at: textStart(place, t, u, style, tool === "typewriter" ? TYPED_PADDING : 0) } })
       return
     }
     if (tool === "note") {
@@ -361,22 +370,28 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
       if (file) await addAnnots([{ page, kind: "file", rect: normRect(u, [u[0] + 20, u[1] - 20]), color: style.color, icon: "PushPin", file_path: file }], true)
     } else if (tool === "caret") await addAnnots([{ page, kind: "caret", rect: around(10, 12), color: style.color, contents: "" }], true)
     else if (tool === "date") {
-      const s = new Date().toLocaleDateString()
-      await addAnnots([{ page, kind: "typewriter", rect: around(s.length * style.font_size * 0.6, style.font_size * 1.3), contents: s, width: 0, color: null, ...textLook }], true)
+      const place = free ? null : await placeAt(tab, page, u, style)
+      const [x, y] = place?.inside || place?.line ? textStart(place, t, u, style, TYPED_PADDING) : t.toUser([p[0], p[1] - style.font_size * t.scale * 0.6])
+      await addAnnots([{ page, kind: "typewriter", rect: [x, y, x, y], contents: writeDate(get().date ?? new Date(), prefs.date_format), width: 0, color: null, ...textLook, subject: "Date" }], true)
     } else {
-      const s = style.font_size
-      const [w, h] = [s * t.scale * 0.5, s * t.scale * 0.5]
-      const at = (x: number, y: number): Point => t.toUser([p[0] + x * w, p[1] + y * h])
-      const strokes =
-        tool === "check" ? [[at(-0.8, 0.1), at(-0.2, 0.7), at(0.9, -0.8)]] : tool === "cross" ? [[at(-0.7, -0.7), at(0.7, 0.7)], [at(0.7, -0.7), at(-0.7, 0.7)]] : null
-      if (strokes) await addAnnots([{ page, kind: "ink", strokes, rect: boundsOf(strokes.flat(), 2), color: style.color, width: s / 7, opacity: 1, subject: "Fill and Sign" }])
-      else await addAnnots([{ page, kind: "circle", rect: around(s * 0.55, s * 0.55), color: style.color, fill: style.color, width: 0, opacity: 1, subject: "Fill and Sign" }])
+      const box = free ? null : boxCenter(await placeAt(tab, page, u, style), t, style.font_size)
+      const s = style.font_size * (box?.fit ?? 1)
+      const [x, y] = box?.center ?? p
+      const width = s / 7
+      const at = (dx: number, dy: number): Point => t.toUser([x + dx * s * t.scale, y + dy * s * t.scale])
+      // Both ends of a mark are as far from its middle as each other, so that it is centered exactly.
+      const strokes = {
+        check: [[at(-0.42, 0.08), at(-0.12, 0.36)], [at(-0.12, 0.36), at(0.42, -0.36)]],
+        cross: [[at(-0.35, -0.35), at(0.35, 0.35)], [at(0.35, -0.35), at(-0.35, 0.35)]],
+      }[tool as string]
+      if (strokes) await addAnnots([{ page, kind: "ink", strokes, rect: boundsOf(strokes.flat(), width / 2), color: style.color, width, opacity: 1, subject: tool === "check" ? "Check Mark" : "Cross Mark" }])
+      else await addAnnots([{ page, kind: "circle", rect: t.userRect(...[-1, 1].map((k): Point => [x + k * s * 0.275 * t.scale, y + k * s * 0.275 * t.scale]) as [Point, Point]), color: style.color, fill: style.color, width: 0, opacity: 1, subject: "Dot" }])
       return
     }
     finished()
   }
 
-  async function placeBox(screen: { left: number; top: number; width: number; height: number }, rect: Rect) {
+  async function placeBox(screen: { left: number; top: number; width: number; height: number }, rect: Rect, clicked: Point | null, free: boolean) {
     if (tool === "zoom") return viewer()?.zoomToRect(page, rect)
     if (tool === "snapshot") {
       if (tab.doc.security && !tab.doc.security.copy) toast.error("The author of this document does not allow copying.")
@@ -425,10 +440,14 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
       if (!pending) return void toast.info("Choose a stamp or signature first.")
       const { aspect, ...what } = pending
       finished()
-      await addAnnots([{ page, kind: "stamp", rect: turned(contain(rect, aspect), style.rotation), opacity: style.opacity, rotation: style.rotation, ...(!what.stamp && { color: style.color }), ...what, ...(tool !== "stamp" && { subject: "Signature" }) }], true)
+      const place = clicked && !free && tool !== "stamp" ? await placeAt(tab, page, clicked, style) : null
+      const fits = clicked && (place?.inside || place?.line) ? signatureRect(place, t, clicked, aspect ? [CLICK_SIZE[tool]![0], CLICK_SIZE[tool]![0] / aspect] : CLICK_SIZE[tool]!) : contain(rect, aspect)
+      await addAnnots([{ page, kind: "stamp", rect: turned(fits, style.rotation), opacity: style.opacity, rotation: style.rotation, ...(!what.stamp && { color: style.color }), ...what, ...(tool !== "stamp" && { subject: tool === "signature" ? "Signature" : "Initials" }) }], true)
       return
     }
     if (tool === "highlight") return void (await addAnnots([{ page, kind: "highlight", quads: [quadOf(rect, t.geo.rotate)], rect, color: style.color, opacity: style.opacity }]))
+    if (FRAMES.includes(tool) && !free) rect = boxShape(await placeAt(tab, page, clicked ?? [(rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2], style), rect, !!clicked)
+    if (rect[0] === rect[2]) return
     const extra = tool === "cloud" ? { points: [[rect[0], rect[3]], [rect[2], rect[3]], [rect[2], rect[1]], [rect[0], rect[1]]] as Point[] } : tool === "textbox" ? { ...textLook, contents: "" } : {}
     finished()
     const made = await addAnnots([{ page, kind: tool as NewAnnot["kind"], rect, ...look, ...extra }], !get().prefs.sticky || tool === "textbox")
@@ -480,6 +499,7 @@ const onPage = (x: Sent, shown: number) => x.until != null && shown >= x.until
 let sends = 0
 const given = new Map<number, string[]>()
 const ERASER = 9
+const TYPED_PADDING = 1
 const CLOSE = 10
 const pageHooks = new Map<number, (x: number, y: number) => [number, number] | null>()
 

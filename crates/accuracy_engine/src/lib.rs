@@ -1,7 +1,9 @@
 //! This is the accuracy engine: lengths, areas, angles and snapping, measured only here.
 
+mod frame;
 mod snap;
 
+pub use frame::{Picture, Rule};
 pub use snap::{Drawing, Snap, SnapKind};
 
 use core_engine::Point;

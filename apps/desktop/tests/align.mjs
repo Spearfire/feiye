@@ -23,7 +23,8 @@ function measure() {
   const all = (q, from = document) => [...from.querySelectorAll(q)].filter(seen)
   const frac = (v) => Math.abs(v - Math.round(v))
   const EPS = 0.04
-  const root = document.querySelector("[role=dialog]") ?? document
+  const popover = document.querySelector("[data-slot=popover-content]")
+  const root = popover ?? document.querySelector("[role=dialog]") ?? document
   const scrolled = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (p.scrollTop % 1 || p.scrollLeft % 1) return true; return false }
 
   for (const e of all("button, input:not([type=hidden], [aria-hidden]), textarea, [role=combobox], [data-slot=separator], [data-slot=item], [data-slot=progress], [data-bar], [data-rail], [data-panel=left], [data-panel=right], header, footer", root)) {
@@ -86,6 +87,18 @@ function measure() {
         row.forEach((p) => { const f = Math.max(frac(p.l), frac(p.r)); if (f > EPS) say("paper grid", v, f) })
       }
     }
+  } else if (popover) {
+    const [w, r] = [rect(document.documentElement), rect(popover)]
+    const edges = Math.max(frac(r.l), frac(r.r), frac(r.t), frac(r.b))
+    if (edges > EPS) say("grid", popover, edges)
+    if (Math.max(-r.l, -r.t, r.r - w.r, r.b - w.b) > EPS) say("cut off", popover, 1)
+    const field = document.querySelector("[data-state=open][data-slot=popover-trigger]")
+    const edge = field && rect(field.closest("[data-slot=popover-anchor]") ?? field)
+    if (edge && Math.abs(edge.r - r.r) > 1 + EPS) say("in line", popover, edge.r - r.r)
+    const swatches = all("[role=radio]", popover).map(rect)
+    if (swatches.length) { const off = Math.abs(Math.min(...swatches.map((s) => s.l)) - r.l - (r.r - Math.max(...swatches.map((s) => s.r)))); if (off > EPS) say("mirror", popover, off) }
+    const days = all("td button", popover).map(rect)
+    if (days.length) { const off = Math.abs(Math.min(...days.map((d) => d.l)) - r.l - (r.r - Math.max(...days.map((d) => d.r)))); if (off > EPS) say("mirror", popover, off) }
   } else {
     const w = rect(document.documentElement)
     const r = rect(root), off = Math.max(Math.abs(r.cx - w.cx), root.querySelector("[cmdk-root]") ? 0 : Math.abs(r.cy - w.cy))
@@ -259,10 +272,29 @@ async function measureWindow({ page, scale, sizes, size, set, prefs, view }) {
   await page.addStyleTag({ content: "[data-rail=left] button:first-child { position: relative; top: 0.5px }" })
   caught.push((await page.evaluate(measure)).some((f) => f.what === "left rail › Page Thumbnails"))
 }
-async function measurePanels({ page, everySize, prefs, view }) {
+async function measurePanels({ page, scale, sizes, size, everySize, prefs, view, set }) {
   await view({ mode: "continuous", fit: "width" })
   for (const left of LEFT) { await prefs({ left, right: "comment" }); await page.waitForTimeout(150); await everySize(`left ${left}`) }
   for (const right of RIGHT) { await prefs({ left: "pages", right }); await page.waitForTimeout(150); await everySize(`right ${right}`) }
+  const opened = async (name) => {
+    for (const s of sizes) {
+      await size(s)
+      await page.getByRole(name === "Font" ? "combobox" : "button", { name, exact: true }).click()
+      await page.locator("[data-slot=popover-content]").waitFor()
+      await look(page, `${name} popover ${s} @${scale}`)
+      await page.keyboard.press("Escape")
+      await page.locator("[data-slot=popover-content]").waitFor({ state: "detached" })
+    }
+    await size([1440, 900])
+  }
+  await prefs({ left: "pages", right: "sign", history: false })
+  await set({ tool: "date" })
+  await everySize("date tool")
+  for (const name of ["Choose from a Calendar", "Text Color", "Font"]) await opened(name)
+  await prefs({ right: "comment" })
+  await set({ tool: "square" })
+  await opened("Fill")
+  await set({ tool: "select" })
 }
 async function measureQuestions({ page, everySize, set }) {
   for (const ask of ASKS) {
@@ -284,11 +316,27 @@ async function measureDialogs({ page, everySize, set }, half) {
     await page.evaluate((d) => app.dialog(d), plain)
     await page.getByRole("dialog").waitFor()
     await page.waitForTimeout(200)
-    if (kind === "print") await page.getByRole("combobox", { name: "Paper" }).filter({ hasText: /\S/ }).waitFor()
+    const loaded = { print: "Paper", ocr: "Language" }[kind]
+    if (loaded) await page.getByRole("combobox", { name: loaded }).filter({ hasText: /\S/ }).waitFor()
     await everySize(`dialog ${kind}`)
     if (kind === "settings") for (const part of ["Appearance", "Features", "Privacy and Updates"]) {
       await page.getByRole("tab", { name: part }).click()
       await everySize(`settings ${part}`)
+    }
+    if (kind === "shortcuts") {
+      await page.getByRole("textbox", { name: "Find a Shortcut" }).fill("print")
+      await page.getByRole("button", { name: "Change Ctrl+P for Print" }).click()
+      await everySize("shortcuts asking")
+      await page.keyboard.press("Control+s")
+      await page.getByRole("alert").waitFor()
+      await everySize("shortcuts warning")
+    }
+    if (kind === "protect" || kind === "sign-pad") {
+      await page.getByRole("button", { name: kind === "protect" ? "Password Options" : "Ink Color" }).click()
+      await page.locator("[data-slot=popover-content]").waitFor()
+      await everySize(`${kind} popover`)
+      await page.keyboard.press("Escape")
+      await page.locator("[data-slot=popover-content]").waitFor({ state: "detached" })
     }
     await set({ dialog: null })
     await page.getByRole("dialog").waitFor({ state: "detached" })

@@ -6,6 +6,7 @@ use document_engine::Tx;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::sync::Arc;
+use subsetter::GlyphRemapper;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub enum Blend {
@@ -33,6 +34,22 @@ pub struct Canvas {
     faces: BTreeMap<String, (Arc<Face>, BTreeMap<u16, String>)>,
     states: BTreeSet<(u16, Blend)>,
     xobjects: Vec<ObjectId>,
+    shared: Shared,
+}
+
+/// Fonts embedded once for many canvases, so that numbering a thousand pages does not embed a thousand fonts.
+#[derive(Default, Clone)]
+pub struct Shared(Arc<BTreeMap<String, (ObjectId, GlyphRemapper)>>);
+
+impl Shared {
+    /// Every text the canvases will show has to be given here.
+    pub fn new(tx: &mut Tx, font: Font, texts: impl IntoIterator<Item = impl AsRef<str>>) -> Shared {
+        let mut c = Canvas::new();
+        for line in texts.into_iter().flat_map(|t| t.as_ref().lines().map(String::from).collect::<Vec<_>>()) {
+            c.text(font, 1.0, [0.0, 0.0], &line);
+        }
+        Shared(Arc::new(c.faces.iter().filter_map(|(key, (face, glyphs))| Some((key.clone(), embed(tx, face, glyphs)?))).collect()))
+    }
 }
 
 fn n(v: f64) -> String {
@@ -44,6 +61,9 @@ fn n(v: f64) -> String {
 impl Canvas {
     pub fn new() -> Self {
         Self::default()
+    }
+    pub fn sharing(shared: &Shared) -> Self {
+        Canvas { shared: shared.clone(), ..Self::default() }
     }
     pub fn is_empty(&self) -> bool {
         self.ops.is_empty()
@@ -171,11 +191,12 @@ impl Canvas {
     }
     pub fn text_at(&mut self, font: Font, size: f64, m: &Matrix, text: &str) -> &mut Self {
         let mut x = 0.0;
-        for seg in segments(text) {
+        for seg in segments(font, text) {
             let advance = seg.advance(font) * size / 1000.0;
             let at = Matrix::translate(x, 0.0).then(m);
             match seg {
                 Segment::Standard(bytes) => {
+                    let font = font.plain();
                     self.fonts.insert(font);
                     let mut s = format!("BT /{} {} Tf ", font_name(font), n(size));
                     for v in at.0 {
@@ -188,7 +209,7 @@ impl Canvas {
                     s.push_str("> Tj ET");
                     self.raw(s);
                 }
-                Segment::Fallback(face, glyphs) => {
+                Segment::Embedded(face, glyphs) => {
                     let key = face.key.clone();
                     let used = &mut self.faces.entry(key.clone()).or_insert_with(|| (face, BTreeMap::new())).1;
                     for g in &glyphs {
@@ -209,11 +230,7 @@ impl Canvas {
         let mut y = area.y1 - font.ascent() * size - (leading - size) / 2.0;
         for l in &lines {
             let w = font.width(size, l);
-            let x = match align {
-                Align::Left => area.x0,
-                Align::Center => (area.x0 + area.x1 - w) / 2.0,
-                Align::Right => area.x1 - w,
-            };
+            let x = area.x0 + (area.width() - w) * align.before();
             self.text(font, size, [x, y], l);
             y -= leading;
         }
@@ -238,7 +255,7 @@ impl Canvas {
         }
         let mut embedded = BTreeMap::new();
         for (key, (face, glyphs)) in &self.faces {
-            if let Some((id, map)) = embed(tx, face, glyphs) {
+            if let Some((id, map)) = self.shared.0.get(key).cloned().or_else(|| embed(tx, face, glyphs)) {
                 let name = format!("SgU{}", id.0);
                 fonts.set(name.as_str(), id);
                 embedded.insert(key.clone(), (name, map));

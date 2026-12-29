@@ -101,8 +101,8 @@ pub fn what(doc: &Document, ids: &[String]) -> (String, Vec<usize>) {
     let kinds: Vec<_> = handles
         .iter()
         .map(|h| match h {
-            Handle::Object(id) => doc.get_dictionary(*id).ok().and_then(|d| x::kind(doc, d)),
-            Handle::Inline { .. } => None,
+            Handle::Object(id) => doc.get_dictionary(*id).map_or((None, String::new()), |d| (x::kind(doc, d), st::text(doc, d, "Subj").unwrap_or_default())),
+            Handle::Inline { .. } => (None, String::new()),
         })
         .collect();
     let mut pages: Vec<usize> = handles.iter().filter_map(|h| if let Handle::Inline { page, .. } = h { Some(*page) } else { None }).collect();
@@ -110,11 +110,19 @@ pub fn what(doc: &Document, ids: &[String]) -> (String, Vec<usize>) {
     pages.extend(crate::edit::find(doc, &wanted).values().map(|t| t.page));
     (name(&kinds), pages)
 }
-pub fn name(kinds: &[Option<Kind>]) -> String {
-    let short = |k: &Option<Kind>| k.map_or("Comment", |k| k.label().trim_end_matches(" Measurement"));
+
+/// What Fill and Sign puts on a page. The subject says what a drawing or a picture stands for.
+const FILLED: [&str; 6] = ["Check Mark", "Cross Mark", "Dot", "Date", "Signature", "Initials"];
+
+pub fn name(kinds: &[(Option<Kind>, String)]) -> String {
+    let short = |(kind, subject): &(Option<Kind>, String)| match FILLED.iter().find(|f| *f == subject) {
+        Some(f) => f,
+        None if subject == "Fill and Sign" => "Mark",
+        None => kind.map_or("Comment", |k| k.label().trim_end_matches(" Measurement")),
+    };
     match kinds {
         [one] => short(one).into(),
-        _ if kinds.iter().all(|k| *k == Some(Kind::Redact)) => format!("{} Redaction Marks", kinds.len()),
+        _ if kinds.iter().all(|k| k.0 == Some(Kind::Redact)) => format!("{} Redaction Marks", kinds.len()),
         _ => {
             let mut names: Vec<_> = kinds.iter().map(short).collect();
             names.sort_unstable();

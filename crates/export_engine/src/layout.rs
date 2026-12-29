@@ -153,7 +153,7 @@ fn family(r: &TextRun) -> Family {
     match content_engine::Font::from_name(&r.font).family {
         content_engine::Family::Serif => Family::Serif,
         content_engine::Family::Mono => Family::Mono,
-        content_engine::Family::Sans => Family::Sans,
+        content_engine::Family::Sans | content_engine::Family::Named(_) => Family::Sans,
     }
 }
 

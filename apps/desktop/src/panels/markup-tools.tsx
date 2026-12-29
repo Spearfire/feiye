@@ -9,23 +9,26 @@ import { Button } from "@/components/ui/button"
 import { FieldDescription } from "@/components/ui/field"
 import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { byId, openDialog, pickTool, runAction } from "@/lib/actions"
+import { openDialog, pickTool, runAction } from "@/lib/actions"
 import { attempt, IMAGES, setPrefs } from "@/lib/docs"
 import { call, host } from "@/lib/host"
+import { firstKey } from "@/lib/shortcuts"
 import { set, useStore, type Tab, type Tool } from "@/lib/store"
 import { imageAspect, loadSignatures, removeSignature, placeSignature, type SavedSignature } from "@/tools/signatures"
+import { DateEditor } from "./date-editor"
 import { StyleEditor } from "./style-editor"
 
 type ToolItem = [Tool, string, LucideIcon]
 export function ToolGrid({ items }: { items: ToolItem[] }) {
   const tool = useStore((s) => s.tool)
+  const own = useStore((s) => s.prefs.shortcuts)
   return (
     <ToggleGroup type="single" variant="outline" spacing={1} className="grid w-full grid-cols-4"
       value={tool} onValueChange={(t) => pickTool((t || tool) as Tool)}>
       {items.map(([t, label, Icon]) => {
-        const letter = byId[`tool.${t}`]?.letter
+        const keys = firstKey(`tool.${t}`, own)
         return (
-          <ToggleGroupItem key={t} value={t} title={letter ? `${label} (${letter.toUpperCase()})` : label} className="h-14 w-full flex-col gap-2 px-1 text-[0.625rem]">
+          <ToggleGroupItem key={t} value={t} title={keys ? `${label} (${keys})` : label} className="h-14 w-full flex-col gap-2 px-1 text-[0.625rem]">
             <Icon />
             <span className="max-w-full truncate leading-4">{label}</span>
           </ToggleGroupItem>
@@ -92,6 +95,7 @@ export function SignTools({ tab }: { tab: Tab }) {
   const [saved, setSaved] = useState<SavedSignature[]>([])
   const pending = useStore((s) => s.pending)
   const dialog = useStore((s) => s.dialog)
+  const { snap_fill, fill_across, fill_down } = useStore((s) => s.prefs)
   useEffect(() => void loadSignatures().then(setSaved), [dialog])
   return (
     <>
@@ -101,7 +105,11 @@ export function SignTools({ tab }: { tab: Tab }) {
           ["date", "Date", CalendarDays], ["ink", "Draw", Pencil], ["circle", "Circle", Circle], ["line", "Line", Minus],
         ]} />
         <Sticky />
+        <CheckBox label="Snap to Boxes and Lines" checked={snap_fill} onChange={(snap_fill) => setPrefs({ snap_fill })} />
+        <Row label="Align Text"><Choice label="Align Text" value={fill_across} onChange={(fill_across) => setPrefs({ fill_across })} options={[["left", "Left"], ["center", "Center"], ["right", "Right"]]} /></Row>
+        <Row label="Text in Boxes"><Choice label="Text in Boxes" value={fill_down} disabled={!snap_fill} onChange={(fill_down) => setPrefs({ fill_down })} options={[["center", "In the Middle"], ["line", "On the Bottom Line"]]} /></Row>
       </Section>
+      <DateEditor tab={tab} />
       <StyleEditor tab={tab} />
       <Section title="Signatures" action={<IconButton icon={Plus} label="Add a Signature" className="-mr-3" onClick={() => openDialog({ kind: "sign-pad" })} />}>
         {!saved.length && <Button variant="outline" className="h-16" onClick={() => openDialog({ kind: "sign-pad" })}><Signature />Add Your Signature</Button>}

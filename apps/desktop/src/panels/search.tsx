@@ -5,6 +5,7 @@ import { EmptyNote, IconButton } from "@/components/parts"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
 import { Item } from "@/components/ui/item"
 import { Progress } from "@/components/ui/progress"
+import { useKey } from "@/lib/shortcuts"
 import { clearSearch, leaveSearch, show, startSearch, stepHit } from "@/lib/search"
 import type { Tab } from "@/lib/store"
 import type { SearchOptions } from "@/lib/types"
@@ -23,6 +24,7 @@ export function SearchToggles({ value, onToggle }: { value: SearchOptions; onTog
 }
 
 export function SearchPanel({ tab }: { tab: Tab }) {
+  const [next, previous] = [useKey("edit.find_next"), useKey("edit.find_prev")]
   const s = tab.search
   const [text, setText] = useState(s.text)
   const [limit, setLimit] = useState(PAGE)
@@ -59,8 +61,8 @@ export function SearchPanel({ tab }: { tab: Tab }) {
             {s.hits.length ? `${s.current + 1} of ${s.hits.length.toLocaleString()}` : s.text && !s.running ? "No results" : ""}
           </span>
           <div className="flex justify-end gap-1">
-            <IconButton icon={ChevronUp} label="Previous Result" keys="Shift+F3" disabled={!s.hits.length} onClick={() => stepHit(-1)} />
-            <IconButton icon={ChevronDown} label="Next Result" keys="F3" disabled={!s.hits.length} onClick={() => stepHit(1)} />
+            <IconButton icon={ChevronUp} label="Previous Result" keys={previous} disabled={!s.hits.length} onClick={() => stepHit(-1)} />
+            <IconButton icon={ChevronDown} label="Next Result" keys={next} disabled={!s.hits.length} onClick={() => stepHit(1)} />
           </div>
         </div>
         {s.running && tab.doc.page_count > 25 && <Progress value={(s.done / tab.doc.page_count) * 100} />}

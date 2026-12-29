@@ -2,6 +2,7 @@ import { FileText, House, Plus, X } from "lucide-react"
 import { memo, useEffect, useRef } from "react"
 import { useShallow } from "zustand/react/shallow"
 import { Tip } from "@/components/parts"
+import { useKey } from "@/lib/shortcuts"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
@@ -52,7 +53,7 @@ export const TabBar = memo(function TabBar() {
         ))}
       </TabsList>
       <div className="flex items-center px-1">
-        <Tip label="Open" keys="Ctrl+O"><Button variant="ghost" size="icon" aria-label="Open" onClick={() => void openFiles()}><Plus /></Button></Tip>
+        <Tip label="Open" keys={useKey("file.open")}><Button variant="ghost" size="icon" aria-label="Open" onClick={() => void openFiles()}><Plus /></Button></Tip>
       </div>
     </Tabs>
   )

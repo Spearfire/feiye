@@ -11,7 +11,7 @@ crates/app_engine Sessions, settings, command table  (docs/COMMANDS.md)
         |
   content_engine (drawing, fonts)   render_engine (PDFium)   document_engine (editing, undo)
         |
-  accuracy_engine (lengths, areas, angles, snapping)
+  accuracy_engine (lengths, areas, angles, snapping, printed boxes and lines)
   core_engine (geometry, colour, errors)
 
   platform_engine   every call into the operating system, behind traits

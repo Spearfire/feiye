@@ -24,6 +24,33 @@ export const removeSignature = async (id: string) => store((await loadSignatures
 export function placeSignature(s: SavedSignature) {
   set({ tool: s.kind, pending: { image_data: s.image, aspect: s.aspect } })
 }
+type Pen = [x: number, y: number, time: number]
+/** The curves a drawn signature is made of. A quick stroke is a thinner one. */
+export function curvesOf(strokes: Pen[][]) {
+  return strokes.flatMap((s) => {
+    if (s.length === 1) return [{ from: s[0], via: s[0], to: s[0], width: 8 }]
+    return s.slice(1).map((d, i) => {
+      const [a, b] = [s[Math.max(0, i - 1)], s[i]]
+      const speed = Math.hypot(d[0] - b[0], d[1] - b[1]) / Math.max(1, d[2] - b[2])
+      return { from: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], via: b, to: [(b[0] + d[0]) / 2, (b[1] + d[1]) / 2], width: 9 - Math.min(5, speed * 0.8) }
+    })
+  })
+}
+/** Moves a signature so that its ink, not its points, is exactly in the middle. */
+export function centered(strokes: Pen[][], width: number, height: number): Pen[][] {
+  const curves = curvesOf(strokes)
+  if (!curves.length) return strokes
+  const [dx, dy] = [width, height].map((full, axis) => {
+    const ends = curves.flatMap(({ from, via, to, width: w }) => {
+      const [a, b, c] = [from[axis], via[axis], to[axis]]
+      const turn = a - 2 * b + c && (a - b) / (a - 2 * b + c)
+      const far = turn > 0 && turn < 1 ? (1 - turn) ** 2 * a + 2 * turn * (1 - turn) * b + turn ** 2 * c : a
+      return [Math.min(a, c, far) - w / 2, Math.max(a, c, far) + w / 2]
+    })
+    return (full - ends.reduce((m, v) => Math.min(m, v)) - ends.reduce((m, v) => Math.max(m, v))) / 2
+  })
+  return strokes.map((s) => s.map(([x, y, time]) => [x + dx, y + dy, time]))
+}
 export async function imageAspect(path: string): Promise<number | undefined> {
   try {
     const { width, height } = await call<{ width: number; height: number }>("image.size", { path })

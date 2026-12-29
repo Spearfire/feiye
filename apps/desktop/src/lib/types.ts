@@ -47,7 +47,8 @@ export interface SearchHit {
   after: string
 }
 export interface Font {
-  family: "sans" | "serif" | "mono"
+  /** The name of a typeface, or sans, serif or mono. */
+  family: string
   bold: boolean
   italic: boolean
 }

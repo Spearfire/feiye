@@ -22,6 +22,8 @@ pub struct Paths {
     pub library: PathBuf,
     pub copies: PathBuf,
     pub folder: PathBuf,
+    /// The fonts that come with the app.
+    pub fonts: PathBuf,
 }
 
 pub type Emitter = Box<dyn Fn(&str, Value) + Send + Sync>;
@@ -41,6 +43,7 @@ impl App {
     pub fn new(paths: Paths, emit: Emitter) -> Result<Arc<App>> {
         let engine = Engine::load(&paths.library, &paths.copies)?;
         std::fs::create_dir_all(&paths.folder)?;
+        content_engine::set_bundled_fonts(paths.fonts.clone());
         let mut registry = Registry::default();
         commands::register(&mut registry);
         Ok(Arc::new(App {

@@ -1,7 +1,7 @@
 import { memo, useRef, useState } from "react"
 import { change, setPrefs } from "@/lib/docs"
 import { boundsOf, normRect, type PageTransform } from "@/lib/geometry"
-import { patchTab, set, tabById, type Tab } from "@/lib/store"
+import { get, patchTab, set, tabById, type Tab } from "@/lib/store"
 import type { Annot, Point, Rect } from "@/lib/types"
 import { clamp, cn } from "@/lib/utils"
 import { endEditing } from "./api"
@@ -110,7 +110,7 @@ export const AnnotLayer = memo(function AnnotLayer({ tab, page, t, interactive, 
     const d = moving(drag, e)
     if (!d.moved) return setDrag(null)
     setDrag({ ...d, dropped: true })
-    if (d.kind === "vertex" && d.items[0].measure) d.to = (await snapped(tab.id, page, t, d.to, e))?.at ?? d.to
+    if (d.kind === "vertex" && d.items[0].measure) d.to = (await snapped(get().prefs.snap, tab.id, page, t, d.to, e))?.at ?? d.to
     const [a, b] = [t.toUser(d.from), t.toUser(d.to)]
     const ids = d.items.map((i) => i.id)
     const done = await (d.kind === "move" ? change<unknown>("annot.move", { ids, dx: b[0] - a[0], dy: b[1] - a[1] }) : change<unknown>("annot.update", { ids, patch: patchOf(d) }))

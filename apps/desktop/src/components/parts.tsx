@@ -7,13 +7,11 @@ import { Field, FieldGroup, FieldLabel, FieldTitle } from "@/components/ui/field
 import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/ui/input-group"
 import { Kbd } from "@/components/ui/kbd"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Toggle } from "@/components/ui/toggle"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { byId, isEnabled, runAction } from "@/lib/actions"
-import type { Color } from "@/lib/types"
+import { useKey } from "@/lib/shortcuts"
 import { cn } from "@/lib/utils"
 
 export function Tip({ label, keys, side = "bottom", children }: { label: string; keys?: string; side?: "top" | "bottom" | "left" | "right"; children: React.ReactNode }) {
@@ -49,7 +47,7 @@ export function IconButton({ icon: Icon, label, keys, side, pressed, className, 
 }
 export function ActionButton({ id, icon, ...rest }: { id: string } & Partial<IconButtonProps> & { icon: LucideIcon }) {
   const a = byId[id]
-  return <IconButton icon={icon} label={a.label.replace("…", "")} keys={a.keys?.[0]} disabled={!isEnabled(a)} onClick={() => runAction(id)} {...rest} />
+  return <IconButton icon={icon} label={a.label.replace("…", "")} keys={useKey(id)} disabled={!isEnabled(a)} onClick={() => runAction(id)} {...rest} />
 }
 
 export function Row({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
@@ -164,42 +162,6 @@ export function NumberInput({ value, onChange, min, max, step = 1, unit, label, 
 }
 export const TextInput = Input
 
-export const SWATCHES = [
-  "#111827", "#64748b", "#ffffff", "#dc2626", "#ea580c", "#facc15", "#fde047",
-  "#16a34a", "#0d9488", "#2563eb", "#1e3a8a", "#7c3aed", "#db2777", "#92400e",
-]
-export function ColorPicker({ value, onChange, label, none }: { value: Color | null; onChange: (c: any) => void; label: string; none?: boolean }) {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button variant="outline" aria-label={label} className="w-full justify-start font-normal">
-          <Swatch color={value} />
-          <span className="tabular-nums">{value ?? "None"}</span>
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-auto" align="end">
-        <SwatchGroup label={label} value={value} onChange={onChange} colors={SWATCHES} />
-        <div className="flex items-center gap-2">
-          <Input key={value} type="color" aria-label="Custom Color" defaultValue={value ?? "#000000"} ref={(el) => void (el && (el.onchange = () => onChange(el.value)))} className="flex-1 p-1" />
-          {none && <Button variant="outline" onClick={() => onChange(null)}>None</Button>}
-        </div>
-      </PopoverContent>
-    </Popover>
-  )
-}
-export function SwatchGroup({ value, onChange, colors, label }: { value: Color | null; onChange: (c: any) => void; colors: string[]; label: string }) {
-  return (
-    <ToggleGroup type="single" aria-label={label} value={value ?? ""} onValueChange={(c) => c && onChange(c)} spacing={1} className={colors.length >= 7 ? "grid grid-cols-7" : undefined}>
-      {colors.map((c) => <ToggleGroupItem key={c} value={c} aria-label={c} className="size-6 min-w-0 px-0"><Swatch color={c} /></ToggleGroupItem>)}
-    </ToggleGroup>
-  )
-}
-function Swatch({ color, className }: { color: Color | null; className?: string }) {
-  return (
-    <span className={cn("size-4 shrink-0 rounded-sm border", className)}
-      style={{ background: color ?? "linear-gradient(135deg,transparent 46%,var(--destructive) 46%,var(--destructive) 54%,transparent 54%)" }} />
-  )
-}
 export function EmptyNote({ children }: { children: React.ReactNode }) {
   return <Empty><EmptyHeader><EmptyDescription>{children}</EmptyDescription></EmptyHeader></Empty>
 }

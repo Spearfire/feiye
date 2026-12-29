@@ -2,7 +2,7 @@
   "name": "feiye",
   "license": "GPL-3.0-only",
   "private": true,
-  "version": "0.6.3",
+  "version": "0.6.4",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -27,6 +27,7 @@
     "lucide-react": "^1.96.0",
     "radix-ui": "^1.10.0",
     "react": "^19.3.1",
+    "react-day-picker": "^10.0.3",
     "react-dom": "^19.3.1",
     "react-resizable-panels": "^4.28.1",
     "sonner": "^2.0.8",

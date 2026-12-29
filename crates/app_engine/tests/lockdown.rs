@@ -22,7 +22,7 @@ fn nothing_goes_online_in_lockdown() {
     let _ = std::fs::remove_dir_all(&dir);
     let sub = if cfg!(windows) { "win-x64/bin" } else { "linux-x64/lib" };
     let library = root.join("vendor/pdfium").join(sub).join(render_engine::library_name());
-    let start = || App::new(Paths { library: library.clone(), copies: Path::new(env!("CARGO_TARGET_TMPDIR")).join("engine"), folder: dir.clone() }, Box::new(|_, _| {})).unwrap();
+    let start = || App::new(Paths { library: library.clone(), copies: Path::new(env!("CARGO_TARGET_TMPDIR")).join("engine"), folder: dir.clone(), fonts: root.join("apps/desktop/src-tauri/fonts") }, Box::new(|_, _| {})).unwrap();
     let path = |f: &str| dir.join(f).display().to_string();
 
     call(&start(), "settings.set", json!({ "lockdown": true }));

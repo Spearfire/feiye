@@ -87,17 +87,21 @@ pub fn place(kind: Kind, p: &mut Props, geo: &PageGeometry) {
     }
 }
 
+/// The rectangle of text that starts at `given`, which is at the side the text is aligned to.
 fn text_rect(kind: Kind, p: &Props, geo: &PageGeometry, given: Option<Rect>) -> Rect {
     let mut style = x::text_style(&document_engine::lopdf::Document::new(), &Dictionary::new());
     style.font = p.font.unwrap_or_default();
     style.size = p.font_size.unwrap_or(style.size);
     let at = given.map_or_else(|| center(&geo.crop), |r| [r.x0, r.y1]);
-    let left = geo.to_display().apply(at)[0];
+    let [x, y] = geo.to_display().apply(at);
+    let align = p.align.unwrap_or_default();
     let border = if p.color.flatten().is_some() { p.width.unwrap_or(1.0) } else { 0.0 };
-    let room = (geo.width - left - 6.0).max(72.0);
+    let room = align.room(x, geo.width - 6.0).max(72.0);
     let (w, h) = ap::text_box_size(kind, &style, border, p.contents.as_deref().unwrap_or(""), room);
     let sideways = p.rotation.is_some_and(|r| (r / 90.0).round().rem_euclid(2.0) == 1.0);
-    if sideways { hanging(geo, at, h, w) } else { hanging(geo, at, w, h) }
+    let (w, h) = if sideways { (h, w) } else { (w, h) };
+    let x = x - w * align.before();
+    geo.from_display().apply_rect(&Rect::new(x, y - h, x + w, y))
 }
 
 fn leader(body: &Rect, tip: Point) -> Vec<Point> {
@@ -242,15 +246,29 @@ pub fn change(
     Ok(true)
 }
 
-pub fn settle(tx: &Tx, d: &mut Dictionary, kind: Kind, geo: &PageGeometry) {
+/// Whether a line of typed text has a box that only holds what was typed.
+pub fn hugs(tx: &Tx, d: &Dictionary, kind: Kind, geo: &PageGeometry) -> bool {
+    if kind != Kind::Typewriter {
+        return false;
+    }
+    let f = Frame::new(&st::rect(tx, d, "Rect").unwrap_or_default(), ap::text_angle(tx, d).unwrap_or(geo.rotate as f64));
+    ap::unbroken(kind, &x::text_style(tx, d), &st::text(tx, d, "Contents").unwrap_or_default(), f.w)
+}
+
+/// `follow` lets the box of typed text grow with it instead of breaking its lines.
+pub fn settle(tx: &Tx, d: &mut Dictionary, kind: Kind, geo: &PageGeometry, follow: bool) {
     if kind == Kind::Typewriter {
         let style = x::text_style(tx, d);
         let rect = st::rect(tx, d, "Rect").unwrap_or_default();
         let f = Frame::new(&rect, ap::text_angle(tx, d).unwrap_or(geo.rotate as f64));
         let words = st::text(tx, d, "Contents").unwrap_or_default();
-        let need = ap::text_box_height(kind, &style, 0.0, &words, f.w);
-        if need > f.h + 0.01 {
-            d.set("Rect", st::rect_object(&f.m.apply_rect(&Rect::new(0.0, f.h - need, f.w, f.h))));
+        let left = geo.to_display().apply_rect(&rect).x0;
+        let room = (geo.width - left - 6.0).max(f.w);
+        let wide = if follow { ap::text_box_size(kind, &style, 0.0, &words, room).0.max(f.w) } else { f.w };
+        let need = ap::text_box_height(kind, &style, 0.0, &words, wide).max(f.h);
+        if need > f.h + 0.01 || wide > f.w + 0.01 {
+            let x0 = (f.w - wide) * style.align.before();
+            d.set("Rect", st::rect_object(&f.m.apply_rect(&Rect::new(x0, f.h - need, x0 + wide, f.h))));
         }
     }
     if kind.is_measurement() && st::text(tx, d, "Contents").is_none_or(|c| c.is_empty()) {

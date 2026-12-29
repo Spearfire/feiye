@@ -1,6 +1,6 @@
 import { selectAllPages } from "@/tools/page-selection"
 import { copySelection, endEditing, goTo, selectAll, selectedText, travel, turnPage, viewer, zoomStep, zoomTo } from "@/viewer/api"
-import { canCopyItems, canPasteItems, copyItems, duplicateItems, nudgeItems, pasteItems } from "./clipboard"
+import { canCopyItems, canPasteItems, copyItems, duplicateItems, pasteItems } from "./clipboard"
 import { adopt, attempt, change, closeTabs, confirm, openFiles, save, setLockdown, setPrefs, settle, showHistory, undo } from "./docs"
 import { call, host } from "./host"
 import { addBookmark, deletePages, duplicatePages, rotatePages } from "./pages"
@@ -15,7 +15,6 @@ export interface Action {
   label: string
   group: "File" | "Edit" | "View" | "Go" | "Tools" | "Document" | "Settings" | "Help"
   keys?: string[]
-  letter?: string
   always?: boolean
   enabled?: () => boolean
   checked?: () => boolean
@@ -71,6 +70,14 @@ export async function deleteSelected() {
   if (annots.length) await change("annot.delete", { ids: annots })
 }
 
+const nextTab = (dir: 1 | -1) => {
+  const { tabs, active } = get()
+  const i = active == null ? (dir < 0 ? 0 : -1) : tabs.findIndex((t) => t.id === active)
+  endEditing()
+  set({ active: tabs[(i + dir + tabs.length) % tabs.length].id })
+}
+const otherTabs = () => get().tabs.length > (get().active == null ? 0 : 1)
+
 const mode = (id: string, label: string, m: PageMode): Action => ({
   id, label, group: "View", checked: () => activeTab()?.view.mode === m,
   run: () => {
@@ -78,8 +85,8 @@ const mode = (id: string, label: string, m: PageMode): Action => ({
     setPrefs({ mode: m })
   },
 })
-const tool = (t: Tool, label: string, letter?: string, words?: string): Action => ({
-  id: `tool.${t}`, label, group: "Tools", letter, words, checked: () => get().tool === t, run: () => pickTool(t),
+const tool = (t: Tool, label: string, key?: string, words?: string): Action => ({
+  id: `tool.${t}`, label, group: "Tools", keys: key ? [key] : undefined, words, checked: () => get().tool === t, run: () => pickTool(t),
 })
 const left = (p: LeftPanel, label: string): Action => ({
   id: `panel.${p}`, label, group: "View", checked: () => get().prefs.left === p, run: () => toggleLeft(p),
@@ -156,7 +163,7 @@ export const actions: Action[] = [
   left("pages", "Page Thumbnails"),
   left("outline", "Bookmarks"),
   left("search", "Search"),
-  left("comments", "Comments"),
+  left("comments", "Comments and Markup"),
   left("attachments", "Attachments"),
   left("layers", "Layers"),
   left("signatures", "Signatures"),
@@ -168,11 +175,13 @@ export const actions: Action[] = [
   dialog("go.page", "Go to Page…", { kind: "goto" }, "Go", { keys: ["Ctrl+Shift+N"] }),
   { id: "go.back", label: "Previous View", group: "Go", keys: ["Alt+ArrowLeft"], enabled: () => !!activeTab()?.history.back.length, run: () => travel("back") },
   { id: "go.forward", label: "Next View", group: "Go", keys: ["Alt+ArrowRight"], enabled: () => !!activeTab()?.history.forward.length, run: () => travel("forward") },
+  { id: "go.next_tab", label: "Next Tab", group: "Go", keys: ["Ctrl+Tab"], always: true, enabled: otherTabs, run: () => nextTab(1) },
+  { id: "go.prev_tab", label: "Previous Tab", group: "Go", keys: ["Ctrl+Shift+Tab"], always: true, enabled: otherTabs, run: () => nextTab(-1) },
 
-  tool("select", "Select", "v"),
-  tool("hand", "Hand", "h"),
-  tool("zoom", "Zoom to Area", "z"),
-  tool("snapshot", "Copy an Area as an Image", "g"),
+  tool("select", "Select", "V"),
+  tool("hand", "Hand", "H"),
+  tool("zoom", "Zoom to Area", "Z"),
+  tool("snapshot", "Copy an Area as an Image", "G"),
   right("comment", "Comment and Draw"),
   right("sign", "Fill and Sign"),
   right("edit", "Edit Content"),
@@ -191,24 +200,28 @@ export const actions: Action[] = [
   tool("perimeter", "Measure Perimeter", undefined, "ruler length"),
   tool("area", "Measure Area", undefined, "ruler surface square"),
   tool("angle", "Measure Angle", undefined, "ruler degrees protractor corner"),
-  tool("highlight", "Highlight", "u", "mark yellow"),
+  tool("highlight", "Highlight", "U", "mark yellow"),
   tool("underline", "Underline"),
-  tool("strikeout", "Strike Through", "k"),
+  tool("strikeout", "Strike Through", "K"),
   tool("squiggly", "Squiggly Underline"),
-  tool("note", "Sticky Note", "s"),
-  tool("textbox", "Text Box", "x"),
+  tool("note", "Sticky Note", "S"),
+  tool("textbox", "Text Box", "X"),
   tool("callout", "Callout"),
-  tool("typewriter", "Type Text", "t"),
-  tool("ink", "Pencil", "d", "draw freehand pen sketch"),
-  tool("eraser", "Eraser", "e"),
-  tool("line", "Line", "l"),
-  tool("arrow", "Arrow", "a"),
-  tool("square", "Rectangle", "r"),
-  tool("circle", "Oval", "o"),
+  tool("typewriter", "Type Text", "T"),
+  tool("check", "Check Mark", "C", "fill tick yes"),
+  tool("cross", "Cross Mark", "N", "fill x no"),
+  tool("dot", "Dot", "P", "fill point bullet"),
+  tool("date", "Date", "W", "fill today day when"),
+  tool("ink", "Pencil", "D", "draw freehand pen sketch"),
+  tool("eraser", "Eraser", "E"),
+  tool("line", "Line", "L"),
+  tool("arrow", "Arrow", "A"),
+  tool("square", "Rectangle", "R"),
+  tool("circle", "Oval", "O"),
   tool("polygon", "Polygon"),
   tool("polyline", "Connected Lines"),
   tool("cloud", "Cloud"),
-  tool("redact", "Mark for Redaction", "y", "black out censor"),
+  tool("redact", "Mark for Redaction", "Y", "black out censor"),
   tool("blur", "Blur an Area", undefined, "hide soften"),
   tool("pixelate", "Pixelate an Area", undefined, "mosaic hide censor"),
   { id: "tool.sign_pad", label: "Create a Signature or Initials…", group: "Tools", words: "autograph draw sign", run: () => openDialog({ kind: "sign-pad" }) },
@@ -251,13 +264,13 @@ export const actions: Action[] = [
   { id: "settings.lockdown", label: "Lockdown Mode", group: "Settings", always: true, words: "offline air gap airgapped airplane internet network private security", checked: () => get().prefs.lockdown, run: () => setLockdown(!get().prefs.lockdown) },
 
   dialog("help.palette", "Search Commands…", { kind: "palette" }, "Help", { keys: ["Ctrl+K", "Ctrl+Shift+P"], always: true, words: "find a command", enabled: () => get().prefs.palette }),
-  dialog("help.shortcuts", "Keyboard Shortcuts", { kind: "shortcuts" }, "Help", { keys: ["F1"], always: true }),
+  dialog("help.shortcuts", "Keyboard Shortcuts", { kind: "shortcuts" }, "Help", { keys: ["F1"], always: true, words: "keybinds hotkeys keys change customize" }),
   { id: "help.update", label: "Check for Updates", group: "Help", always: true, enabled: () => !get().prefs.lockdown, run: () => checkForUpdate(true) },
   dialog("help.about", "About Feiye", { kind: "about" }, "Help", { always: true }),
 ]
 for (const id of [
   "doc.bookmark", "doc.rotate_pages", "doc.insert", "edit.delete", "file.save", "file.print", "file.properties", "file.close", "edit.copy", "edit.find", "settings.dark", "view.actual", "view.single", "view.cover", "view.read",
-  "panel.pages", "go.first", "go.back", "doc.labels", "doc.protect", "doc.ocr", "help.update",
+  "panel.pages", "go.first", "go.back", "go.next_tab", "doc.labels", "doc.protect", "doc.ocr", "help.update",
 ]) {
   const a = actions.find((a) => a.id === id)
   if (a) a.divide = true
@@ -267,81 +280,4 @@ export const isEnabled = (a: Action) => (a.always || !!activeTab()) && (a.enable
 export function runAction(id: string) {
   const a = byId[id]
   if (a && isEnabled(a)) void attempt(async () => a.run())
-}
-
-function chord(e: KeyboardEvent) {
-  const parts = []
-  if (e.ctrlKey || e.metaKey) parts.push("Ctrl")
-  if (e.altKey) parts.push("Alt")
-  let key = e.key.length === 1 ? e.key.toUpperCase() : e.key
-  if (e.code === "Equal" && e.shiftKey) key = "="
-  if (e.code === "Minus") key = "-"
-  if (e.shiftKey && key !== "+") parts.push("Shift")
-  return [...parts, key].join("+")
-}
-const keymap = new Map(actions.flatMap((a) => (a.keys ?? []).map((k) => [k, a] as const)))
-const letters = new Map(actions.filter((a) => a.letter).map((a) => [a.letter!, a]))
-
-export function installShortcuts() {
-  addEventListener("keydown", (e) => {
-    const el = e.target as HTMLElement
-    const typing = el.matches("input, textarea, select, [contenteditable]")
-    const c = chord(e)
-    if (/^(Ctrl\+([RPFGSONDHLJUBMEK0=+-]|F5)|Ctrl\+Shift\+[RIDPGSFN=+-]|(Shift\+)?F5|F3|F7)$/.test(c)) e.preventDefault()
-    if (get().dialog || get().ask || el.closest("[role=menu], [role=dialog], [role=listbox]:not([data-shortcuts])")) return
-    if (e.key === "Escape") {
-      const s = get()
-      if (s.tool !== "select" || s.pending) set({ tool: "select", pending: null })
-      else if (s.reading || s.fullscreen) void leaveReading()
-      const t = activeTab()
-      if (t) patchTab(t.id, { selected: [], selection: null })
-      return
-    }
-    if (e.ctrlKey && e.key === "Tab") {
-      e.preventDefault()
-      const { tabs, active } = get()
-      const i = active == null ? (e.shiftKey ? 0 : -1) : tabs.findIndex((t) => t.id === active)
-      endEditing()
-      if (tabs.length > (active == null ? 0 : 1)) set({ active: tabs[(i + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length].id })
-      return
-    }
-    const a = keymap.get(c)
-    if (a) {
-      const editing = /^(Ctrl\+(C|A|Z|Y|X|V|B)|Delete|Backspace|Home|End|Ctrl\+Arrow.*|Ctrl\+Shift\+Z)$/.test(c)
-      if (typing && editing) return
-      e.preventDefault()
-      return runAction(a.id)
-    }
-    if (typing) return
-    const step = e.shiftKey ? 10 : 1
-    const nudge = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key]
-    if (nudge && !e.ctrlKey && !e.altKey && !el.closest("[data-panel], [data-bar]") && nudgeItems(nudge[0], nudge[1])) return e.preventDefault()
-    if (e.key === " " && el.closest("button, a, [role=button], [role=checkbox], [role=radio]")) return
-    if (e.key.startsWith("Arrow") && el.closest("[role=tab], [role=radio], [role=slider], [role=toolbar] [role=radiogroup]")) return
-    const v = viewer()
-    const view = activeTab()?.view
-    if (v && view && !e.ctrlKey && !e.altKey) {
-      const paged = view.mode === "single" || view.mode === "double"
-      const h = v.size().height
-      const leaf = (dir: 1 | -1) => (paged && v.atEdge(dir) ? turnPage(dir, true) : v.scrollBy(0, dir * h * 0.9))
-      const act: Record<string, () => void> = {
-        PageDown: () => leaf(1),
-        PageUp: () => leaf(-1),
-        " ": () => leaf(e.shiftKey ? -1 : 1),
-        ArrowDown: () => v.scrollBy(0, 60),
-        ArrowUp: () => v.scrollBy(0, -60),
-        ArrowRight: () => (paged ? turnPage(1) : v.scrollBy(60, 0)),
-        ArrowLeft: () => (paged ? turnPage(-1) : v.scrollBy(-60, 0)),
-      }
-      if (act[e.key] && !el.closest("[data-panel]")) {
-        e.preventDefault()
-        return act[e.key]()
-      }
-      const l = !e.shiftKey && get().prefs.single_keys && letters.get(e.key.toLowerCase())
-      if (l) runAction(l.id)
-    }
-  })
-  addEventListener("contextmenu", (e) => {
-    if (!(e.target as Element).closest("input, textarea, [data-context]")) e.preventDefault()
-  })
 }

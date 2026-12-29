@@ -140,7 +140,7 @@ fn change(p: &Props) -> (&'static str, String) {
 fn add(app: &App, a: Add) -> Result<Vec<Annot>> {
     app.session(a.doc)?.with_work(Permission::Annotate, |w| {
         let made = w.edit("Add Comments", |tx| annot::add(tx, a.annots))?;
-        let what = annot::name(&made.iter().map(|m| Some(m.kind)).collect::<Vec<_>>());
+        let what = annot::name(&made.iter().map(|m| (Some(m.kind), m.subject.clone())).collect::<Vec<_>>());
         let label = named::on(&format!("Add {what}"), &made.iter().map(|m| m.page).collect::<Vec<_>>());
         let detail = match &made[..] {
             [one] => one.measure.as_ref().and_then(|m| m.label.as_deref()).or(one.file_name.as_deref()).unwrap_or(&one.contents),

@@ -16,7 +16,7 @@ impl Desk {
         let _ = std::fs::remove_dir_all(&dir);
         let sub = if cfg!(windows) { "win-x64/bin" } else { "linux-x64/lib" };
         let library = root.join("vendor/pdfium").join(sub).join(render_engine::library_name());
-        let app = App::new(Paths { library, copies: Path::new(env!("CARGO_TARGET_TMPDIR")).join("engine"), folder: dir.clone() }, Box::new(|_, _| {})).unwrap();
+        let app = App::new(Paths { library, copies: Path::new(env!("CARGO_TARGET_TMPDIR")).join("engine"), folder: dir.clone(), fonts: root.join("apps/desktop/src-tauri/fonts") }, Box::new(|_, _| {})).unwrap();
         for f in ["report.pdf", "form.pdf"] {
             std::fs::copy(root.join("tests/fixtures").join(f), dir.join(f)).unwrap();
         }
@@ -209,4 +209,39 @@ fn tags_describe_the_page_without_changing_it() {
         d.call("access.tag", json!({ "doc": doc, "language": "en", "replace": true }));
         assert_eq!(d.picture(doc, 0), look, "{file}: tagged again");
     }
+}
+
+#[test]
+fn boxes_and_lines_on_a_page_are_found_whichever_way_it_is_turned() {
+    let d = Desk::new("fill");
+    for rotate in [0, 90, 180, 270] {
+        let mut doc = Document::load(d.path("report.pdf")).unwrap();
+        let page = *doc.get_pages().get(&1).unwrap();
+        // A box of 14 x 11 points with a border of 1 point around it, and a line of 160 points.
+        let ops = "q 1 0 0 1 0 0 cm 1 g 0 0 2000 2000 re f 0 G 1 w 99.5 299.5 15 12 re S 0.5 w 200 300 m 360 300 l S Q";
+        let id = doc.add_object(Stream::new(dictionary! {}, ops.into()));
+        let p = doc.get_object_mut(page).unwrap().as_dict_mut().unwrap();
+        p.set("Contents", id);
+        p.set("Rotate", rotate);
+        p.remove(b"Annots");
+        doc.save(d.path("boxes.pdf")).unwrap();
+        let open = d.call("doc.open", json!({ "path": d.path("boxes.pdf") }))["id"].clone();
+        let near = |v: &Value, want: [f64; 4]| {
+            assert!(v.as_array().is_some_and(|v| v.iter().zip(want).all(|(a, b)| (a.as_f64().unwrap() - b).abs() < 0.05)), "{rotate}: {v} is not {want:?}");
+        };
+        let got = d.call("fill.place", json!({ "doc": open, "page": 0, "at": [103, 309], "reach": 20 }));
+        near(&got["inside"], [100.0, 300.0, 114.0, 311.0]);
+        let along = if rotate % 180 == 0 { 1.0 } else { 0.0 };
+        if along == 1.0 {
+            let up = if rotate == 0 { 308 } else { 292 };
+            let edge = if rotate == 0 { 300.25 } else { 299.75 };
+            let got = d.call("fill.place", json!({ "doc": open, "page": 0, "at": [280, up], "reach": 20 }));
+            assert_eq!(got["inside"], Value::Null);
+            near(&got["line"], [200.0, edge, 360.0, edge]);
+        }
+        assert_eq!(d.call("fill.place", json!({ "doc": open, "page": 0, "at": [280, 500], "reach": 20 }))["line"], Value::Null);
+        d.call("doc.close", json!({ "doc": open }));
+    }
+    let fonts = d.call("font.list", Value::Null);
+    assert_eq!(fonts.as_array().unwrap().iter().filter(|f| f["bundled"] == true).count(), 22);
 }

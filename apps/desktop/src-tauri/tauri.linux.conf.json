@@ -1,1 +1,1 @@
-{ "bundle": { "targets": ["deb", "appimage"], "resources": { "../../../vendor/pdfium/linux-x64/lib/libpdfium.so": "dependencies/libpdfium.so" }, "fileAssociations": [{ "ext": ["pdf"], "description": "PDF Document", "mimeType": "application/pdf", "role": "Editor" }] } }
+{ "bundle": { "targets": ["deb", "appimage"], "resources": { "../../../vendor/pdfium/linux-x64/lib/libpdfium.so": "dependencies/libpdfium.so", "fonts/": "dependencies/fonts/" }, "fileAssociations": [{ "ext": ["pdf"], "description": "PDF Document", "mimeType": "application/pdf", "role": "Editor" }] } }

@@ -8,6 +8,7 @@ mod annot;
 mod batch;
 mod form;
 mod edit;
+mod fill;
 mod lift;
 mod measure;
 mod named;
@@ -22,6 +23,7 @@ pub(crate) fn register(r: &mut Registry) {
     access::register(r);
     annot::register(r);
     batch::register(r);
+    fill::register(r);
     form::register(r);
     edit::register(r);
     lift::register(r);

@@ -1,6 +1,7 @@
 import { memo, type ComponentType } from "react"
 import { useStore, type AskState, type DialogState } from "@/lib/store"
-import { AboutDialog, ConfirmDialog, GotoDialog, PaletteDialog, PasswordDialog, RecoverDialog, RedactionsDialog, ShortcutsDialog, UnsavedDialog, UpdateDialog } from "./app-dialogs"
+import { AboutDialog, ConfirmDialog, GotoDialog, PaletteDialog, PasswordDialog, RecoverDialog, RedactionsDialog, UnsavedDialog, UpdateDialog } from "./app-dialogs"
+import { ShortcutsDialog } from "./shortcuts-dialog"
 import { AccessDialog } from "./access-dialog"
 import { BatchDialog } from "./batch-dialog"
 import { DecorDialog, LabelsDialog, LinkDialog } from "./content-dialogs"
