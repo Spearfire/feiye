@@ -35,13 +35,13 @@ pub fn effect(w: &mut WorkingDoc, engine: &Arc<Engine>, page: usize, rect: Rect,
         rect = whole_letters(engine, w, page, rect)?.intersect(&geometry.crop).unwrap_or(rect);
     }
     let before = w.display_bytes();
-    let label = match effect {
-        Effect::Blur => "Blur Area",
-        Effect::Pixelate => "Pixelate Area",
-        Effect::Blackout => "Black Out Area",
-        Effect::Whiteout => "White Out Area",
+    let verb = match effect {
+        Effect::Blur => "Blur",
+        Effect::Pixelate => "Pixelate",
+        Effect::Blackout => "Black Out",
+        Effect::Whiteout => "White Out",
     };
-    destroy(w, engine, label, &Regions::from([(page, vec![rect])]), effect != Effect::Blackout, false, |tx, gone| {
+    destroy(w, engine, &format!("{verb} Area on Page {}", page + 1), &Regions::from([(page, vec![rect])]), effect != Effect::Blackout, false, |tx, gone| {
         let mut c = Canvas::new();
         if !pictured {
             c.fill_color(if effect == Effect::Blackout { Color::BLACK } else { Color::WHITE }).rect(&rect).paint(Paint::Fill);

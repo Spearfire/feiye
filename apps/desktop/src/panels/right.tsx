@@ -13,7 +13,7 @@ const PANELS: Record<Id, (p: { tab: Tab }) => React.ReactNode> = {
 }
 export function RightPanel({ tab, panel }: { tab: Tab; panel: Id }) {
   const Body = PANELS[panel]
-  const history = useStore((s) => s.prefs.history)
+  const history = useStore((s) => s.prefs.history && s.prefs.history_side === "right")
   return (
     <aside data-panel="right" aria-label={byId[`open.${panel}`].label} className="bg-sidebar flex w-[var(--panel)] shrink-0 flex-col border-l">
       <PanelHeader title={byId[`open.${panel}`].label} onClose={() => toggleRight(panel)} />

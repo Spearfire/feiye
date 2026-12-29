@@ -95,18 +95,36 @@ pub fn sortable(date: &str) -> String {
     chrono::DateTime::parse_from_rfc3339(&iso).map_or(iso, |t| t.to_utc().format("%Y-%m-%dT%H:%M:%SZ").to_string())
 }
 
-pub fn what(doc: &Document, ids: &[String]) -> &'static str {
-    let kind = |id: &String| {
-        let Ok(Handle::Object(id)) = Handle::parse(id) else { return None };
-        doc.get_dictionary(id).ok().and_then(|d| x::kind(doc, d))
-    };
-    name(&ids.iter().map(kind).collect::<Vec<_>>())
+/// What these comments are called together, and the pages they are on.
+pub fn what(doc: &Document, ids: &[String]) -> (String, Vec<usize>) {
+    let handles: Vec<Handle> = ids.iter().filter_map(|id| Handle::parse(id).ok()).collect();
+    let kinds: Vec<_> = handles
+        .iter()
+        .map(|h| match h {
+            Handle::Object(id) => doc.get_dictionary(*id).ok().and_then(|d| x::kind(doc, d)),
+            Handle::Inline { .. } => None,
+        })
+        .collect();
+    let mut pages: Vec<usize> = handles.iter().filter_map(|h| if let Handle::Inline { page, .. } = h { Some(*page) } else { None }).collect();
+    let wanted = handles.iter().filter_map(|h| if let Handle::Object(id) = h { Some(*id) } else { None }).collect();
+    pages.extend(crate::edit::find(doc, &wanted).values().map(|t| t.page));
+    (name(&kinds), pages)
 }
-pub fn name(kinds: &[Option<Kind>]) -> &'static str {
+pub fn name(kinds: &[Option<Kind>]) -> String {
+    let short = |k: &Option<Kind>| k.map_or("Comment", |k| k.label().trim_end_matches(" Measurement"));
     match kinds {
-        [one] => one.map_or("Comment", Kind::label),
-        [_, ..] if kinds.iter().all(|k| *k == Some(Kind::Redact)) => "Redaction Marks",
-        _ => "Comments",
+        [one] => short(one).into(),
+        _ if kinds.iter().all(|k| *k == Some(Kind::Redact)) => format!("{} Redaction Marks", kinds.len()),
+        _ => {
+            let mut names: Vec<_> = kinds.iter().map(short).collect();
+            names.sort_unstable();
+            names.dedup();
+            match names[..] {
+                [a] => format!("{} Comments ({a})", kinds.len()),
+                [a, b] => format!("{} Comments ({a}, {b})", kinds.len()),
+                _ => format!("{} Comments", kinds.len()),
+            }
+        }
     }
 }
 

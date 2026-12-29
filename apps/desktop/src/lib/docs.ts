@@ -71,6 +71,10 @@ export function setPrefs(patch: Partial<Prefs>) {
   set((s) => ({ prefs: { ...s.prefs, ...patch } }))
   void attempt(() => call("settings.set", patch))
 }
+export function showHistory(history_side: Prefs["history_side"]) {
+  const { left, right } = get().prefs
+  setPrefs({ history: true, history_side, ...(history_side === "left" ? { left: left ?? "pages" } : { right: right ?? "comment" }) })
+}
 export async function setLockdown(lockdown: boolean) {
   if (!lockdown && !(await confirm("Turn Off Lockdown?", "Feiye can then go online for updates, timestamps and links you open.", "Turn Off"))) return
   if (!(await attempt(() => call<Partial<Prefs>>("settings.set", { lockdown })))) return
@@ -78,6 +82,13 @@ export async function setLockdown(lockdown: boolean) {
   if (!lockdown) return void toast.success("Lockdown is off")
   toast.dismiss("update")
   toast.success("Lockdown is on", { description: "Feiye makes no connections to the internet." })
+}
+export async function offerDefault() {
+  if (get().prefs.asked_default) return
+  const { default_pdf_app } = await call<{ default_pdf_app: boolean }>("platform.info")
+  const yes = !default_pdf_app && (await confirm("Open PDFs with Feiye?", "Feiye becomes your default PDF app. Windows Settings opens so you can confirm it there.", "Make Default"))
+  setPrefs({ asked_default: true })
+  if (yes) await attempt(() => call("platform.set_default_app"))
 }
 export const refreshRecent = async () => set({ recent: await call<RecentFile[]>("recent.list") })
 

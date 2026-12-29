@@ -1,7 +1,7 @@
 import { selectAllPages } from "@/tools/page-selection"
 import { copySelection, endEditing, goTo, selectAll, selectedText, travel, turnPage, viewer, zoomStep, zoomTo } from "@/viewer/api"
 import { canCopyItems, canPasteItems, copyItems, duplicateItems, nudgeItems, pasteItems } from "./clipboard"
-import { adopt, attempt, change, closeTabs, confirm, openFiles, save, setLockdown, setPrefs, settle, undo } from "./docs"
+import { adopt, attempt, change, closeTabs, confirm, openFiles, save, setLockdown, setPrefs, settle, showHistory, undo } from "./docs"
 import { call, host } from "./host"
 import { addBookmark, deletePages, duplicatePages, rotatePages } from "./pages"
 import { startSearch, stepHit } from "./search"
@@ -149,8 +149,10 @@ export const actions: Action[] = [
   { id: "view.other_pane", label: "Go to the Other Pane", group: "View", keys: ["F6"], enabled: () => !!get().split, run: () => (endEditing(), swapPanes(), requestAnimationFrame(() => viewer()?.focus())) },
   { id: "view.annots", label: "Hide Comments and Fields", group: "View", checked: () => get().prefs.hide_annots, run: () => setPrefs({ hide_annots: !get().prefs.hide_annots }) },
   { id: "view.side", label: "Side Panel", group: "View", keys: ["F4"], checked: () => !!get().prefs.left, run: () => toggleLeft(get().prefs.left ?? "pages") },
-  { id: "view.history", label: "History", group: "View", words: "undo steps edits changes go back", enabled: () => get().prefs.right !== "compare", checked: () => get().prefs.history && !!get().prefs.right,
-    run: () => { const { history, right } = get().prefs; setPrefs(history && right ? { history: false } : { history: true, right: right ?? "comment" }) } },
+  { id: "view.history", label: "History", group: "View", words: "undo steps edits changes go back", enabled: () => get().prefs.right !== "compare", checked: () => get().prefs.history && !!get().prefs[get().prefs.history_side],
+    run: () => { const p = get().prefs; if (p.history && p[p.history_side]) setPrefs({ history: false }); else showHistory(p.history_side) } },
+  { id: "view.history_left", label: "History on the Left", group: "View", words: "move history side right", enabled: () => get().prefs.right !== "compare", checked: () => get().prefs.history_side === "left",
+    run: () => showHistory(get().prefs.history_side === "left" ? "right" : "left") },
   left("pages", "Page Thumbnails"),
   left("outline", "Bookmarks"),
   left("search", "Search"),

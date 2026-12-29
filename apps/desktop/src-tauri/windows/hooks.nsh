@@ -1,4 +1,3 @@
-!define MUI_CUSTOMFUNCTION_UNGUIINIT un.StartClean
 !define CLASSES "Software\Classes"
 !define WINDOWS "Software\Microsoft\Windows\CurrentVersion"
 
@@ -19,13 +18,11 @@
   ${EndIf}
 !macroend
 
-!macro REMOVE_DATA DIR
+!macro REMOVE_CACHE DIR
   StrCpy $R1 0
   ${Do}
     RMDir /r "${DIR}\data\window"
     RMDir /r "${DIR}\data\engine"
-    RMDir /r "${DIR}\data\recovery"
-    RMDir "${DIR}\data"
     ${IfNot} ${FileExists} "${DIR}\data\window"
     ${AndIfNot} ${FileExists} "${DIR}\data\engine"
       ${ExitDo}
@@ -33,6 +30,13 @@
     Sleep 250
     IntOp $R1 $R1 + 1
   ${LoopUntil} $R1 >= 40
+  RMDir "${DIR}\data"
+!macroend
+
+!macro REMOVE_DATA DIR
+  !insertmacro REMOVE_CACHE "${DIR}"
+  RMDir /r "${DIR}\data\recovery"
+  RMDir "${DIR}\data"
   Delete "${DIR}\settings.json"
   Delete "${DIR}\settings.json.feiye-tmp"
   Delete "${DIR}\settings.unreadable.json"
@@ -76,9 +80,13 @@
   WriteRegStr SHCTX "${CLASSES}\${PRODUCTNAME}.pdf\shell\open" "" "Open with ${PRODUCTNAME}"
   WriteRegStr SHCTX "${CLASSES}\${PRODUCTNAME}.pdf\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
   WriteRegStr SHCTX "${CLASSES}\.pdf\OpenWithProgids" "${PRODUCTNAME}.pdf" ""
-  ReadRegStr $R0 SHCTX "${CLASSES}\.pdf" ""
-  ${If} $R0 == ""
-    WriteRegStr SHCTX "${CLASSES}\.pdf" "" "${PRODUCTNAME}.pdf"
+  ; Installing takes PDF files over and remembers whose they were. Updating leaves a choice made since then alone.
+  ${If} $UpdateMode <> 1
+    ReadRegStr $R0 SHCTX "${CLASSES}\.pdf" ""
+    ${If} $R0 != "${PRODUCTNAME}.pdf"
+      WriteRegStr SHCTX "${CLASSES}\.pdf" "${PRODUCTNAME}.pdf_backup" "$R0"
+      WriteRegStr SHCTX "${CLASSES}\.pdf" "" "${PRODUCTNAME}.pdf"
+    ${EndIf}
   ${EndIf}
   WriteRegStr SHCTX "Software\${PRODUCTNAME}\Capabilities" "ApplicationName" "${PRODUCTNAME}"
   WriteRegStr SHCTX "Software\${PRODUCTNAME}\Capabilities" "ApplicationDescription" "Fast, private PDF viewer and editor"
@@ -111,14 +119,6 @@
   ${EndIf}
 !macroend
 
-; An installer that replaces Feiye runs the uninstaller in place. Settings stay then, as they do when updating.
-!macro NSIS_HOOK_PREUNINSTALL
-  ${If} ${Silent}
-  ${AndIf} $EXEDIR != $INSTDIR
-    StrCpy $DeleteAppDataCheckboxState 1
-  ${EndIf}
-!macroend
-
 !macro NSIS_HOOK_POSTUNINSTALL
   ${If} $UpdateMode <> 1
     ReadRegStr $R0 SHCTX "${CLASSES}\.pdf" ""
@@ -148,6 +148,9 @@
     !insertmacro REMOVE_DOWNLOADS
     ${If} $DeleteAppDataCheckboxState = 1
       !insertmacro REMOVE_DATA "$INSTDIR"
+    ${Else}
+      !insertmacro REMOVE_CACHE "$INSTDIR"
+      !insertmacro REMOVE_CACHE "$APPDATA\${BUNDLEID}"
     ${EndIf}
     RMDir "$INSTDIR"
   ${EndIf}

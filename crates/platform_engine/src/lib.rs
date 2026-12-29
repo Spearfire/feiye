@@ -9,6 +9,8 @@ pub use print::papers::{by_size as paper_by_size, standard as standard_papers};
 pub use print::{
     Bin, Capabilities, CopyPlan, Duplex, Margins, Media, Paper, PrintBackend, PrintSource, Printer, Ticket, MAX_COPIES,
 };
+#[cfg(windows)]
+pub use shell::windows::is_mine;
 pub use shell::{check_url, OsInfo, Shell};
 
 pub fn printing() -> Box<dyn PrintBackend> {

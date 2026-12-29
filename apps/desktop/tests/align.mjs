@@ -209,7 +209,9 @@ async function measureWindow({ page, scale, sizes, size, set, prefs, view }) {
     await look(page, `${mode} ${zoom} @${scale}`)
   }
   await view({ mode: "continuous", fit: "width" })
-  await prefs({ left: null, right: "compare" })
+  await prefs({ history_side: "left" })
+  for (const left of LEFT) for (const s of [[1440, 900], [1093, 615]]) { await prefs({ left }); await size(s); await look(page, `history under ${left} ${s} @${scale}`) }
+  await prefs({ history_side: "right", left: null, right: "compare" })
   for (const s of [[1440, 900], [1093, 615]]) { await size(s); await look(page, `choosing what to compare ${s} @${scale}`) }
   await size([1440, 900])
   await page.locator("[data-panel=right]").getByRole("button", { name: "form.pdf" }).click()

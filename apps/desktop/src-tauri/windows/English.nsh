@@ -26,9 +26,3 @@ LangString webview2Downloading ${LANG_ENGLISH} "Downloading WebView2 bootstrappe
 LangString webview2InstallError ${LANG_ENGLISH} "Error: Installing WebView2 failed with exit code $Webview2InstallExitCode"
 LangString webview2InstallSuccess ${LANG_ENGLISH} "WebView2 installed successfully"
 LangString deleteAppData ${LANG_ENGLISH} "Also delete my settings and unsaved work"
-
-Function un.StartClean
-  ${If} $EXEDIR != $INSTDIR
-    StrCpy $DeleteAppDataCheckboxState 1
-  ${EndIf}
-FunctionEnd

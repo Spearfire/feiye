@@ -6,7 +6,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { byId } from "@/lib/actions"
-import { attempt, setLockdown, setPrefs } from "@/lib/docs"
+import { attempt, setLockdown, setPrefs, showHistory } from "@/lib/docs"
 import { call } from "@/lib/host"
 import { defaultColors, defaultPrefs, styleFor, useStore, type Prefs, type RightPanel } from "@/lib/store"
 import { checkForUpdate } from "@/lib/updates"
@@ -75,15 +75,16 @@ function Appearance() {
 
 const TOOLS: RightPanel[] = ["comment", "sign", "edit", "pages", "form", "redact", "measure", "protect", "export", "compare"]
 function Features() {
-  const hidden = useOne("hidden_tools")
+  const [hidden, history, side] = [useOne("hidden_tools"), useOne("history"), useOne("history_side")]
   return (
     <>
       <Switch of="palette" label="Search Commands" />
       <Switch of="theme_button" label="Light and Dark Button" />
       <Switch of="status_bar" label="Status Bar" />
-      <Switch of="history" label="History Under the Tools" />
       <Switch of="selection_bar" label="Toolbar Beside Selected Text" />
       <Switch of="highlight_fields" label="Highlight Form Fields" />
+      <Switch of="history" label="History" />
+      <Row label="History Side"><Choice label="History Side" value={side} disabled={!history} onChange={showHistory} options={[["left", "Left"], ["right", "Right"]]} /></Row>
       <Separator />
       <FieldDescription>Tools in the bar on the right. The Tools menu always has all of them.</FieldDescription>
       <div className="grid grid-cols-2 gap-4">

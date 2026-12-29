@@ -62,12 +62,25 @@ fn close_anyway(window: &tauri::Window) {
 }
 
 fn home(app: &tauri::App) -> tauri::Result<PathBuf> {
-    let own = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.to_path_buf()));
-    match own.filter(|d| cfg!(windows) && writable(d)) {
+    match own_folder(&app.path().home_dir()?) {
         Some(d) => Ok(d),
         None => app.path().app_config_dir(),
     }
 }
+/// The program's folder, unless it is shared and another Windows account keeps its settings there.
+#[cfg(windows)]
+fn own_folder(profile: &Path) -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let folder = exe.parent()?;
+    let settings = folder.join("settings.json");
+    let mine = folder.starts_with(profile) || platform_engine::is_mine(if settings.exists() { &settings } else { &exe });
+    (mine && writable(folder)).then(|| folder.to_path_buf())
+}
+#[cfg(not(windows))]
+fn own_folder(_: &Path) -> Option<PathBuf> {
+    None
+}
+#[cfg(windows)]
 fn writable(dir: &Path) -> bool {
     let probe = dir.join(format!("probe-{}", std::process::id()));
     std::fs::write(&probe, b"").and_then(|()| std::fs::remove_file(&probe)).is_ok()

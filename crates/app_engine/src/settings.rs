@@ -28,9 +28,9 @@ const SECTIONS: &[(&str, &[&str])] = &[
     ("viewing", &["mode", "fit", "paper", "left", "right", "drag_pages", "highlight_fields", "hide_annots", "single_keys"]),
     ("commenting", &["author", "comments", "sticky", "stamps_at_cursor", "styles"]),
     ("measuring", &["units", "measure", "snap"]),
-    ("history", &["history", "history_folded"]),
+    ("history", &["history", "history_side", "history_folded"]),
     ("internet", &["lockdown", "update_check", "timestamp_server"]),
-    ("files", &["restore", "reopen", RECENT]),
+    ("files", &["restore", "reopen", "asked_default", RECENT]),
     ("printing", &["print", PRINTERS]),
     ("signing", &["signatures", CERTIFICATES]),
 ];
@@ -113,7 +113,6 @@ fn parse(bytes: &[u8]) -> Option<Settings> {
             v => drop(all.insert(k, v)),
         }
     }
-    all.remove("history_side");
     Some(all)
 }
 

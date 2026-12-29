@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client"
 import { App } from "./app"
 import "./index.css"
 import { installShortcuts, openDialog } from "./lib/actions"
-import { closeTabs, loadPrefs, openFiles, refresh, watchJobs } from "./lib/docs"
+import { closeTabs, loadPrefs, offerDefault, openFiles, refresh, watchJobs } from "./lib/docs"
 import { call, host, initHost } from "./lib/host"
 import { keepCopies, offerRecovery } from "./lib/recovery"
 import { get, patchView, set } from "./lib/store"
@@ -31,8 +31,9 @@ async function start() {
     await openAgain(await invoke<string[]>("ready"))
     watchUpdates()
   }
-  if (host.kind === "browser") Object.assign(window, { app: { open: (p: string) => openFiles([p]), call, get, refresh, dialog: openDialog, set, view: patchView, host, checkForUpdate, openAgain } })
+  if (host.kind === "browser") Object.assign(window, { app: { open: (p: string) => openFiles([p]), call, get, refresh, dialog: openDialog, set, view: patchView, host, checkForUpdate, offerDefault, openAgain } })
   keepCopies()
   await offerRecovery()
+  if (host.kind === "app") await offerDefault()
 }
 void start()

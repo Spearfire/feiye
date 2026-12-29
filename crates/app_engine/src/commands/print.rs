@@ -396,7 +396,8 @@ fn recognise(app: &Arc<App>, a: OcrArg) -> Result<Value> {
         if w.revision() != revision {
             return Err(Error::Invalid("The document was changed while its text was being recognised. Please try again.".into()));
         }
-        w.edit("Recognize Text", |tx| {
+        let label = super::named::on("Recognize Text", &found.iter().map(|(page, ..)| *page).collect::<Vec<_>>());
+        w.edit(&label, |tx| {
             let mut added = 0;
             for (page, words, size) in &found {
                 let id = st::page(tx, *page)?;

@@ -474,6 +474,33 @@ try {
     await sign.waitFor({ state: "detached" })
     assert.equal(await page.evaluate(() => app.call("settings.get").then((s) => s.lockdown)), false)
   })
+  await test("becoming the default PDF app is offered once", async () => {
+    const offer = (isDefault) => page.evaluate((isDefault) => {
+      const real = app.host.call
+      window.calls = []
+      app.host.call = (command, args) => {
+        if (command.startsWith("platform.")) calls.push(command)
+        return command === "platform.info" ? Promise.resolve({ default_pdf_app: isDefault }) : command === "platform.set_default_app" ? Promise.resolve() : real(command, args)
+      }
+      window.offered = app.offerDefault().finally(() => (app.host.call = real))
+    }, isDefault)
+    const calls = () => page.evaluate(() => offered.then(() => calls))
+    const question = titled("Open PDFs with Feiye?")
+    for (const [button, after] of [["Cancel", []], ["Make Default", ["platform.set_default_app"]]]) {
+      await page.evaluate(() => app.set((s) => ({ prefs: { ...s.prefs, asked_default: false } })))
+      await offer(false)
+      await question.getByRole("button", { name: button }).click()
+      assert.deepEqual(await calls(), ["platform.info", ...after])
+      await settled()
+      assert.equal(await page.evaluate(() => app.call("settings.get").then((s) => s.asked_default)), true)
+      await offer(false)
+      assert.deepEqual(await calls(), [])
+    }
+    await page.evaluate(() => app.set((s) => ({ prefs: { ...s.prefs, asked_default: false } })))
+    await offer(true)
+    assert.deepEqual(await calls(), ["platform.info"])
+    assert.equal(await question.count(), 0)
+  })
   await test("every setting has its section in the settings file", async () => {
     await page.evaluate(() => app.call("settings.set", app.get().prefs))
     const file = JSON.parse(readFileSync(at("data/settings.json"), "utf8"))

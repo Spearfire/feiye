@@ -1,7 +1,8 @@
 use super::document::Doc;
+use super::named;
 use crate::{write_atomic, Permission, Registry};
 use serde::Deserialize;
-use form_engine::{DataFormat, FieldValue, Patch};
+use form_engine::{DataFormat, Field, FieldValue, Kind, Patch};
 use std::path::PathBuf;
 
 #[derive(Deserialize)]
@@ -49,14 +50,34 @@ struct Flatten {
     pages: Option<Vec<usize>>,
 }
 
+fn filled(a: &Set, field: Option<&Field>) -> String {
+    let name = field.map(|f| f.label.trim()).filter(|l| !l.is_empty()).or(a.name.rsplit('.').next()).unwrap_or("Field");
+    let value = match &a.value {
+        FieldValue::Null => String::new(),
+        FieldValue::One(v) => v.clone(),
+        FieldValue::Many(v) => v.join(", "),
+    };
+    if value.is_empty() || value == "Off" {
+        return format!("Clear {name}");
+    }
+    match field {
+        Some(f) if f.kind == Kind::Checkbox => format!("Check {name}"),
+        Some(f) if !f.password => named::with(format!("Fill in {name}"), &value),
+        _ => format!("Fill in {name}"),
+    }
+}
+
 pub fn register(r: &mut Registry) {
     r.json("form.info", |app, a: Doc| app.session(a.doc)?.read(form_engine::info));
     r.json("form.list", |app, a: Doc| app.session(a.doc)?.read(form_engine::list));
     r.json("form.set", |app, a: Set| {
-        app.session(a.doc)?.edit(Permission::FillForms, "Fill in Field", |tx| form_engine::set(tx, &a.name, &a.value))
+        let s = app.session(a.doc)?;
+        let field = s.read(form_engine::list)?.into_iter().find(|f| f.name == a.name);
+        s.edit(Permission::FillForms, &filled(&a, field.as_ref()), |tx| form_engine::set(tx, &a.name, &a.value))
     });
     r.json("form.reset", |app, a: Reset| {
-        app.session(a.doc)?.edit(Permission::FillForms, "Reset Form", |tx| form_engine::reset(tx, a.names.as_deref()))
+        let label = a.names.as_ref().map_or("Reset Form".into(), |n| format!("Reset {}", named::counted(n.len(), "Field")));
+        app.session(a.doc)?.edit(Permission::FillForms, &label, |tx| form_engine::reset(tx, a.names.as_deref()))
     });
     r.json("form.export", |app, a: Export| {
         let s = app.session(a.doc)?;
@@ -66,18 +87,20 @@ pub fn register(r: &mut Registry) {
     });
     r.json("form.import", |app, a: Import| {
         let data = std::fs::read(&a.path)?;
-        app.session(a.doc)?.edit(Permission::FillForms, "Import Form Data", |tx| form_engine::import(tx, &data))
+        app.session(a.doc)?.edit(Permission::FillForms, &format!("Import Form Data from {}", named::file(&a.path)), |tx| form_engine::import(tx, &data))
     });
     r.json("form.create", |app, a: Create| {
-        app.session(a.doc)?.edit(Permission::Modify, "Add Form Field", |tx| form_engine::create(tx, &a.fields))
+        let pages: Vec<usize> = a.fields.iter().filter_map(|f| f.page).collect();
+        let label = named::on(&format!("Add {}", named::counted(a.fields.len(), "Form Field")), &pages);
+        app.session(a.doc)?.edit(Permission::Modify, &label, |tx| form_engine::create(tx, &a.fields))
     });
     r.json("form.update", |app, a: Update| {
         app.session(a.doc)?.edit(Permission::Modify, "Edit Form Field", |tx| form_engine::update(tx, &a.id, &a.patch))
     });
     r.json("form.delete", |app, a: Delete| {
-        app.session(a.doc)?.edit(Permission::Modify, "Delete Form Field", |tx| form_engine::delete(tx, &a.ids))
+        app.session(a.doc)?.edit(Permission::Modify, &format!("Delete {}", named::counted(a.ids.len(), "Form Field")), |tx| form_engine::delete(tx, &a.ids))
     });
     r.json("form.flatten", |app, a: Flatten| {
-        app.session(a.doc)?.edit(Permission::Modify, "Flatten Form", |tx| form_engine::flatten(tx, a.pages.as_deref()))
+        app.session(a.doc)?.edit(Permission::Modify, &named::on("Flatten Form", a.pages.as_deref().unwrap_or_default()), |tx| form_engine::flatten(tx, a.pages.as_deref()))
     });
 }

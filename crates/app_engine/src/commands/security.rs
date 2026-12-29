@@ -123,7 +123,7 @@ pub fn register(r: &mut Registry) {
         security_engine::list(&bytes, password.as_deref(), trust::system().as_ref())
     });
     r.json("sign.clear", |app, a: Field| {
-        app.session(a.doc)?.edit(Permission::Modify, "Clear Signature", |tx| security_engine::clear(tx, &a.field))
+        app.session(a.doc)?.edit(Permission::Modify, &format!("Clear Signature {}", a.field), |tx| security_engine::clear(tx, &a.field))
     });
 
     r.json("redact.apply", |app, a: Apply| {

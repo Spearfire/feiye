@@ -4,7 +4,7 @@ members = ["crates/*", "apps/devserver", "apps/desktop/src-tauri", "apps/setup"]
 default-members = ["crates/*", "apps/devserver"]
 
 [workspace.package]
-version = "0.6.2"
+version = "0.6.3"
 edition = "2021"
 license = "GPL-3.0-only"
 

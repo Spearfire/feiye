@@ -10,6 +10,7 @@ mod form;
 mod edit;
 mod lift;
 mod measure;
+mod named;
 mod security;
 mod convert;
 mod print;

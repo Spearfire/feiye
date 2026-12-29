@@ -45,7 +45,7 @@ impl Home {
     fn arrived(&self, folder: &str) {
         let s = self.json(&format!("{folder}/settings.json"));
         assert_eq!((&s["appearance"]["theme"], &s["history"]["history"], &s["commenting"]["comments"]), (&json!("dark"), &json!(false), &json!("all")));
-        assert!(s.get("other").is_none(), "settings nobody uses any more are dropped");
+        assert_eq!((&s["history"]["history_side"], s.get("other")), (&json!("left"), None));
         assert_eq!((&s["files"]["recent"][0]["page"], &s["signing"]["certificates"][0]["id"]), (&json!(3), &json!("k")));
         assert_eq!((&s["printing"]["printers"]["Laser"], &s["signing"]["signatures"][0]), (&json!("00ff"), &json!("s")));
         assert_eq!(std::fs::read(self.at(&format!("{folder}/data/recovery/1-2-3.pdf"))).unwrap(), b"unsaved");

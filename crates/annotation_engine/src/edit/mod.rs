@@ -38,25 +38,30 @@ pub fn append_annots(tx: &mut Tx, page: ObjectId, ids: &[ObjectId]) -> Result<()
     set_annots(tx, page, list)
 }
 
+pub fn find(doc: &Document, wanted: &HashSet<ObjectId>) -> BTreeMap<ObjectId, Target> {
+    let mut found = BTreeMap::new();
+    if wanted.is_empty() {
+        return found;
+    }
+    for (page, page_id) in doc.page_iter().enumerate() {
+        let list = doc.get_dictionary(page_id).ok().and_then(|p| st::array(doc, p, "Annots"));
+        for id in list.into_iter().flatten().filter_map(|o| o.as_reference().ok()) {
+            if wanted.contains(&id) {
+                found.entry(id).or_insert(Target { id, page, page_id });
+            }
+        }
+        if found.len() == wanted.len() {
+            break;
+        }
+    }
+    found
+}
 fn locate(tx: &mut Tx, ids: &[String]) -> Result<Vec<Target>> {
     let gone = || Error::NotFound("That comment no longer exists.".into());
     let handles = ids.iter().map(|s| Handle::parse(s)).collect::<Result<Vec<_>>>()?;
-    let mut found: BTreeMap<ObjectId, Target> = BTreeMap::new();
     let wanted: HashSet<ObjectId> =
         handles.iter().filter_map(|h| if let Handle::Object(id) = h { Some(*id) } else { None }).collect();
-    if !wanted.is_empty() {
-        for (page, page_id) in tx.page_iter().enumerate() {
-            let list = tx.get_dictionary(page_id).ok().and_then(|p| st::array(tx, p, "Annots"));
-            for id in list.into_iter().flatten().filter_map(|o| o.as_reference().ok()) {
-                if wanted.contains(&id) {
-                    found.entry(id).or_insert(Target { id, page, page_id });
-                }
-            }
-            if found.len() == wanted.len() {
-                break;
-            }
-        }
-    }
+    let found = find(tx, &wanted);
     let mut out = vec![];
     for h in handles {
         out.push(match h {

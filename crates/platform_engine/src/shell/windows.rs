@@ -1,6 +1,11 @@
 use super::*;
 use ::windows::core::{w, HSTRING, PCWSTR, PWSTR};
 use ::windows::Wdk::System::SystemServices::RtlGetVersion;
+use ::windows::Win32::Foundation::HANDLE;
+use ::windows::Win32::Security::{
+    EqualSid, GetFileSecurityW, GetSecurityDescriptorOwner, GetTokenInformation, IsWellKnownSid, TokenUser, WinWorldSid,
+    OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, TOKEN_USER,
+};
 use ::windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
 use ::windows::Win32::System::SystemInformation::OSVERSIONINFOW;
 use ::windows::Win32::UI::HiDpi::GetDpiForSystem;
@@ -60,6 +65,27 @@ fn same_file(a: &Path, b: &Path) -> bool {
     match (a.canonicalize(), b.canonicalize()) {
         (Ok(a), Ok(b)) => a == b,
         _ => a.as_os_str().eq_ignore_ascii_case(b.as_os_str()),
+    }
+}
+
+/// Whether this Windows account owns the file. A drive that keeps no owners reports everyone, which counts.
+pub fn is_mine(file: &Path) -> bool {
+    owned(file).unwrap_or(false)
+}
+fn owned(file: &Path) -> ::windows::core::Result<bool> {
+    // Windows' fixed handle for the token of this process. It is never closed.
+    let token = HANDLE(-4isize as *mut _);
+    let file = HSTRING::from(file.as_os_str());
+    let (mut account, mut security) = ([0u64; 32], vec![0u64; 512]);
+    let (mut owner, mut defaulted, mut len) = (PSID::default(), Default::default(), 0);
+    // SAFETY: both buffers are aligned, their sizes are passed along, and they outlive the pointers into them.
+    unsafe {
+        GetTokenInformation(token, TokenUser, Some(account.as_mut_ptr().cast()), size_of_val(&account) as u32, &mut len)?;
+        let descriptor = PSECURITY_DESCRIPTOR(security.as_mut_ptr().cast());
+        GetFileSecurityW(&file, OWNER_SECURITY_INFORMATION.0, Some(descriptor), size_of_val(security.as_slice()) as u32, &mut len).ok()?;
+        GetSecurityDescriptorOwner(descriptor, &mut owner, &mut defaulted)?;
+        let me = (*account.as_ptr().cast::<TOKEN_USER>()).User.Sid;
+        Ok(!owner.is_invalid() && (EqualSid(owner, me).is_ok() || IsWellKnownSid(owner, WinWorldSid).as_bool()))
     }
 }
 

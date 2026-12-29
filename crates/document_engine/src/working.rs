@@ -213,6 +213,11 @@ impl WorkingDoc {
     pub fn redo_label(&self) -> Option<&str> {
         self.redo.last().map(|s| s.label.as_str())
     }
+    pub fn name_last_step(&mut self, label: String) {
+        if let Some(s) = self.undo.last_mut() {
+            s.label = label;
+        }
+    }
     pub fn history(&self) -> (Vec<&str>, usize) {
         let steps = self.undo.iter().chain(self.redo.iter().rev());
         (steps.map(|s| s.label.as_str()).collect(), self.undo.len())

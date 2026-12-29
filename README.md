@@ -85,9 +85,9 @@ data/
   window/           what the web view keeps
 ```
 
-You can edit `settings.json` while Feiye is closed. If it cannot be read, Feiye starts with its defaults and keeps your file as `settings.unreadable.json`. In a folder Feiye may not write to, settings and data go to `%APPDATA%\app.feiye.viewer` instead.
+You can edit `settings.json` while Feiye is closed. If it cannot be read, Feiye starts with its defaults and keeps your file as `settings.unreadable.json`. Every Windows account has its own settings: if the folder belongs to another account, or Feiye may not write to it, settings and data go to `%APPDATA%\app.feiye.viewer` instead.
 
-The registry only holds what Windows asks for there: the PDF file type, **Open with**, default apps and the entry in **Installed apps**. Uninstalling removes all of it together with the folder. Updating keeps your settings.
+The registry only holds what Windows asks for there: the PDF file type, **Open with**, default apps and the entry in **Installed apps**. Installing makes Feiye the PDF app as far as Windows lets a program do that; Windows asks you to confirm the rest. Uninstalling gives PDF files back to the app that had them and removes everything except `settings.json` and `data/recovery`. Tick **Also delete my settings and unsaved work** to remove those too.
 
 ## How it is put together
 

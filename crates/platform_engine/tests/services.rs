@@ -11,6 +11,21 @@ fn describes_the_system() {
     assert_eq!(s.reveal("no/such/file.pdf".as_ref()).err().unwrap().code(), "not_found");
 }
 
+#[cfg(windows)]
+#[test]
+fn tells_its_own_files_from_those_of_others() {
+    let file = std::env::temp_dir().join(format!("feiye-owner-{}", std::process::id()));
+    std::fs::write(&file, b"").unwrap();
+    // With administrator rights, new files belong to all administrators instead of the account.
+    let me = format!("{}\\{}", std::env::var("USERDOMAIN").unwrap(), std::env::var("USERNAME").unwrap());
+    let _ = std::process::Command::new("icacls").arg(&file).args(["/setowner", &me]).output();
+    let mine = platform_engine::is_mine(&file);
+    std::fs::remove_file(&file).unwrap();
+    assert!(mine);
+    let system = std::path::Path::new(&std::env::var_os("WINDIR").unwrap()).join("explorer.exe");
+    assert!(!platform_engine::is_mine(&system) && !platform_engine::is_mine("no/such/file".as_ref()));
+}
+
 #[test]
 fn text_recognition_works_or_explains_itself() {
     let gray = vec![255u8; 100 * 50];

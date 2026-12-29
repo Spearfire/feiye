@@ -35,7 +35,7 @@ Rules
    Anything new that goes online must do the same. The web view itself never needs the network, so `additionalBrowserArgs`
    in `tauri.conf.json` keeps it off in every mode.
 
-8. Everything Feiye keeps is in one folder, `Paths::folder`: `settings.json` and `data/`. On Windows that is where `Feiye.exe` is.
+8. Everything Feiye keeps is in one folder, `Paths::folder`: `settings.json` and `data/`. On Windows that is where `Feiye.exe` is, unless that folder belongs to another account.
    A new setting gets a place in `SECTIONS` in `app_engine/src/settings.rs`. The registry is only written by `windows/hooks.nsh`,
    which also has to remove whatever it writes.
 
