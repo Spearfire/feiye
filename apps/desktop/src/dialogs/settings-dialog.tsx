@@ -13,19 +13,21 @@ import { defaultColors, defaultPrefs, styleFor, useStore, type Prefs, type Right
 import { checkForUpdate } from "@/lib/updates"
 import { close, Modal } from "./modal"
 
+const useFixed = (k: keyof Prefs) => useOne("managed").includes(k)
 const useOne = <K extends keyof Prefs>(k: K) => useStore((s) => s.prefs[k])
 function Switch({ of, label, disabled }: { of: { [K in keyof Prefs]: Prefs[K] extends boolean ? K : never }[keyof Prefs]; label: string; disabled?: boolean }) {
-  return <Check label={label} checked={useOne(of)} disabled={disabled} onChange={(on) => setPrefs({ [of]: on })} />
+  return <Check label={label} checked={useOne(of)} disabled={useFixed(of) || disabled} onChange={(on) => setPrefs({ [of]: on })} />
 }
 function TextSetting({ of, label, placeholder, disabled }: { of: "author" | "timestamp_server"; label: string; placeholder: string; disabled?: boolean }) {
   const saved = useOne(of)
+  const fixed = useFixed(of)
   const [text, setText] = useState(saved)
   const last = useRef(text)
   last.current = text.trim()
   const keep = () => last.current !== useStore.getState().prefs[of] && setPrefs({ [of]: last.current })
   useEffect(() => () => void keep(), [])
   useEffect(() => setText(saved), [saved])
-  return <TextInput aria-label={label} placeholder={placeholder} disabled={disabled} value={text} onChange={(e) => setText(e.target.value)} onBlur={keep} />
+  return <TextInput aria-label={label} placeholder={placeholder} disabled={fixed || disabled} value={text} onChange={(e) => setText(e.target.value)} onBlur={keep} />
 }
 
 function General() {
@@ -99,16 +101,18 @@ function Features() {
 function Privacy() {
   const lockdown = useOne("lockdown")
   const server = useOne("timestamp_server")
+  const managed = useOne("managed")
   return (
     <>
-      <Check label="Lockdown Mode" checked={lockdown} onChange={(on) => void setLockdown(on)} />
-      <FieldDescription className="-mt-2 pl-6">Feiye makes no connections to the internet at all. Updates, timestamps and web links are off.</FieldDescription>
+      {managed.length > 0 && <FieldDescription>Your organization manages some of these settings, so they cannot be changed here.</FieldDescription>}
+      <Check label="Lockdown Mode" checked={lockdown} disabled={managed.includes("lockdown")} onChange={(on) => void setLockdown(on)} />
+      <FieldDescription className="-mt-2 pl-6">Feiye makes no connections to the internet at all. Updates, timestamps, long-term proofs and web links are off.</FieldDescription>
       <Separator />
       <Switch of="update_check" label="Get Updates Automatically" disabled={lockdown} />
       <Row label="Updates"><Button type="button" variant="outline" className="w-full" disabled={lockdown} onClick={() => (close(), void checkForUpdate(true))}>Check for Updates</Button></Row>
       <Separator />
       <Row label="Timestamp Server"><TextSetting of="timestamp_server" label="Timestamp Server" placeholder="None" disabled={lockdown} /></Row>
-      <Row label="Trusted Server"><Button type="button" variant="outline" className="w-full" disabled={lockdown || server === defaultPrefs.timestamp_server} onClick={() => setPrefs({ timestamp_server: defaultPrefs.timestamp_server })}>Use DigiCert</Button></Row>
+      <Row label="Trusted Server"><Button type="button" variant="outline" className="w-full" disabled={lockdown || managed.includes("timestamp_server") || server === defaultPrefs.timestamp_server} onClick={() => setPrefs({ timestamp_server: defaultPrefs.timestamp_server })}>Use DigiCert</Button></Row>
       <FieldDescription>Confirms when a document was signed. It receives a checksum, never the document. Leave it empty to sign without one.</FieldDescription>
     </>
   )

@@ -106,7 +106,7 @@ export function SignaturesPanel({ tab }: { tab: Tab }) {
                 {s.changes.map((c) => <p key={c} className="text-amber-700 dark:text-amber-400">{c}</p>)}
                 {([
                   ["Signed", `${formatDate(s.time)}${s.time_source === "claimed" ? " (signer's clock)" : " (timestamped)"}`],
-                  ["Reason", s.reason], ["Location", s.location], ["Issued By", s.issuer], ["Email", s.email], ["Algorithm", s.algorithm],
+                  ["Long-Term", s.lasting && "Can be checked without the issuer"], ["Reason", s.reason], ["Location", s.location], ["Issued By", s.issuer], ["Email", s.email], ["Algorithm", s.algorithm],
                 ] as const).map(([k, v]) => v && <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
                 {s.chain.length > 0 && <div><dt>Certificate</dt>{s.chain.map((c) => <dd key={c.subject + c.from}>{c.subject}, valid {formatDate(c.from, false)} to {formatDate(c.to, false)}</dd>)}</div>}
                 <Button variant="outline" className="mt-1" onClick={async () => {

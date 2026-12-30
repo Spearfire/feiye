@@ -2,7 +2,7 @@ use crate::session::State;
 use crate::{write_atomic, App, Origin, RecentFile, Registry, Session, Settings};
 use serde::Deserialize;
 use core_engine::{Error, Result};
-use document_engine::{structure as st, SaveStyle, WorkingDoc};
+use atlas_engine::{structure as st, SaveStyle, WorkingDoc};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -107,7 +107,7 @@ fn facts(app: &Arc<App>, a: Doc) -> Result<serde_json::Value> {
     let doc = copy.doc()?;
     let signed = st::is_signed(doc);
     let pictures = doc.objects.values().any(|o| o.as_stream().is_ok_and(|s| st::name(doc, &s.dict, "Subtype").as_deref() == Some("Image")));
-    let hidden = redaction_engine::sanitize::any(&mut copy, &app.engine)?;
+    let hidden = lethe_engine::sanitize::any(&mut copy, &app.engine)?;
     Ok(serde_json::json!({ "signed": signed, "pictures": pictures, "hidden": hidden }))
 }
 
@@ -126,7 +126,8 @@ fn open(app: &Arc<App>, a: Open) -> Result<State> {
         _ => Error::Io(e),
     })?;
     let origin = Origin { name: file_name(&a.path), path: Some(a.path.clone()) };
-    let s = app.add_session(|id| Session::open(id, app.engine.clone(), origin, bytes, a.password.as_deref()))?;
+    let password = super::security::unlock(app, &bytes, a.password.as_deref())?;
+    let s = app.add_session(|id| Session::open(id, app.engine.clone(), origin, bytes, password.as_deref()))?;
     remember(app, &a.path);
     let state = s.state();
     let view = s.view();

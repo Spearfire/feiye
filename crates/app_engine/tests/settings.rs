@@ -30,7 +30,7 @@ impl Home {
     fn start(&self, folder: &str) -> Arc<App> {
         let sub = if cfg!(windows) { "win-x64/bin" } else { "linux-x64/lib" };
         let vendor = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vendor/pdfium");
-        let library = vendor.join(sub).join(render_engine::library_name());
+        let library = vendor.join(sub).join(apollo_engine::library_name());
         let copies = Path::new(env!("CARGO_TARGET_TMPDIR")).join("engine");
         App::new(Paths { library, copies, folder: self.at(folder), fonts: vendor.join("../../apps/desktop/src-tauri/fonts") }, Box::new(|_, _| {})).unwrap()
     }

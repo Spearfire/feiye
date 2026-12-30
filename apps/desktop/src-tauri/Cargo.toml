@@ -16,7 +16,7 @@ tauri-build = { version = "2", features = [] }
 app_engine.workspace = true
 core_engine.workspace = true
 platform_engine.workspace = true
-render_engine.workspace = true
+apollo_engine.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 parking_lot.workspace = true

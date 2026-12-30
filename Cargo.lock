@@ -3,14 +3,6 @@
 version = 4
 
 [[package]]
-name = "accuracy_engine"
-version = "0.6.4"
-dependencies = [
- "core_engine",
- "serde",
-]
-
-[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -100,50 +92,54 @@ dependencies = [
 ]
 
 [[package]]
-name = "annotation_engine"
-version = "0.6.4"
-dependencies = [
- "accuracy_engine",
- "base64 0.22.1",
- "chrono",
- "content_engine",
- "core_engine",
- "document_engine",
- "image",
- "quick-xml 0.38.4",
- "render_engine",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "anyhow"
 version = "1.0.105"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
-name = "app_engine"
-version = "0.6.4"
+name = "apollo_engine"
+version = "0.7.0"
 dependencies = [
- "accuracy_engine",
- "annotation_engine",
+ "atlas_engine",
  "content_engine",
  "core_engine",
- "document_engine",
- "edit_engine",
- "export_engine",
- "form_engine",
- "image",
- "log",
+ "libloading",
  "parking_lot",
+ "regex",
+ "serde",
+]
+
+[[package]]
+name = "app_engine"
+version = "0.7.0"
+dependencies = [
+ "apollo_engine",
+ "argus_engine",
+ "atlas_engine",
+ "cerberus_engine",
+ "content_engine",
+ "core_engine",
+ "image",
+ "lethe_engine",
+ "log",
+ "mercury_engine",
+ "parking_lot",
+ "phoenix_engine",
  "platform_engine",
- "print_engine",
- "redaction_engine",
- "render_engine",
- "security_engine",
  "serde",
  "serde_json",
+ "siren_engine",
+ "sphinx_engine",
+ "vulcan_engine",
+]
+
+[[package]]
+name = "argus_engine"
+version = "0.7.0"
+dependencies = [
+ "core_engine",
+ "serde",
 ]
 
 [[package]]
@@ -310,6 +306,15 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps 9.0.1",
+]
+
+[[package]]
+name = "atlas_engine"
+version = "0.7.0"
+dependencies = [
+ "core_engine",
+ "lopdf",
+ "memchr",
 ]
 
 [[package]]
@@ -618,6 +623,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "cerberus_engine"
+version = "0.7.0"
+dependencies = [
+ "aes",
+ "atlas_engine",
+ "base64 0.22.1",
+ "cbc",
+ "chrono",
+ "content_engine",
+ "core_engine",
+ "des",
+ "getrandom 0.4.4",
+ "hmac",
+ "image",
+ "p256",
+ "p384",
+ "pkcs5",
+ "pkcs8",
+ "rc2",
+ "rsa",
+ "serde",
+ "sha1",
+ "sha2",
+ "ureq",
+ "windows",
+ "x509-cert",
+ "zeroize",
+]
+
+[[package]]
 name = "cesu8"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -741,10 +776,10 @@ dependencies = [
 
 [[package]]
 name = "content_engine"
-version = "0.6.4"
+version = "0.7.0"
 dependencies = [
+ "atlas_engine",
  "core_engine",
- "document_engine",
  "rustybuzz",
  "serde",
  "serde_json",
@@ -811,7 +846,7 @@ checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 
 [[package]]
 name = "core_engine"
-version = "0.6.4"
+version = "0.7.0"
 dependencies = [
  "serde",
  "thiserror 2.0.24",
@@ -1086,13 +1121,13 @@ dependencies = [
 
 [[package]]
 name = "desktop"
-version = "0.6.4"
+version = "0.7.0"
 dependencies = [
+ "apollo_engine",
  "app_engine",
  "core_engine",
  "parking_lot",
  "platform_engine",
- "render_engine",
  "serde",
  "serde_json",
  "tauri",
@@ -1106,7 +1141,7 @@ dependencies = [
 
 [[package]]
 name = "devserver"
-version = "0.6.4"
+version = "0.7.0"
 dependencies = [
  "app_engine",
  "serde_json",
@@ -1194,15 +1229,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "document_engine"
-version = "0.6.4"
-dependencies = [
- "core_engine",
- "lopdf",
- "memchr",
-]
-
-[[package]]
 name = "dom_query"
 version = "0.30.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1275,22 +1301,6 @@ dependencies = [
  "signature",
  "spki",
  "zeroize",
-]
-
-[[package]]
-name = "edit_engine"
-version = "0.6.4"
-dependencies = [
- "chrono",
- "content_engine",
- "core_engine",
- "document_engine",
- "image",
- "lopdf",
- "regex",
- "render_engine",
- "serde",
- "ttf-parser",
 ]
 
 [[package]]
@@ -1438,27 +1448,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "export_engine"
-version = "0.6.4"
-dependencies = [
- "accuracy_engine",
- "content_engine",
- "core_engine",
- "document_engine",
- "fax",
- "flate2",
- "image",
- "jpeg-encoder",
- "lopdf",
- "png",
- "render_engine",
- "serde",
- "similar",
- "tiff",
- "ttf-parser",
-]
-
-[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1584,20 +1573,6 @@ name = "foreign-types-shared"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
-
-[[package]]
-name = "form_engine"
-version = "0.6.4"
-dependencies = [
- "content_engine",
- "core_engine",
- "document_engine",
- "image",
- "render_engine",
- "roxmltree",
- "serde",
- "serde_json",
-]
 
 [[package]]
 name = "form_urlencoded"
@@ -2571,6 +2546,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "lethe_engine"
+version = "0.7.0"
+dependencies = [
+ "apollo_engine",
+ "atlas_engine",
+ "content_engine",
+ "core_engine",
+ "getrandom 0.4.4",
+ "image",
+ "regex",
+ "serde",
+]
+
+[[package]]
 name = "libappindicator"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2725,6 +2714,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
 dependencies = [
  "autocfg",
+]
+
+[[package]]
+name = "mercury_engine"
+version = "0.7.0"
+dependencies = [
+ "apollo_engine",
+ "argus_engine",
+ "atlas_engine",
+ "content_engine",
+ "core_engine",
+ "fax",
+ "flate2",
+ "image",
+ "jpeg-encoder",
+ "lopdf",
+ "png",
+ "serde",
+ "similar",
+ "tiff",
+ "ttf-parser",
 ]
 
 [[package]]
@@ -3323,6 +3333,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "phoenix_engine"
+version = "0.7.0"
+dependencies = [
+ "apollo_engine",
+ "atlas_engine",
+ "content_engine",
+ "core_engine",
+ "image",
+ "platform_engine",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pin-project-lite"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3385,7 +3409,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "platform_engine"
-version = "0.6.4"
+version = "0.7.0"
 dependencies = [
  "core_engine",
  "serde",
@@ -3498,20 +3522,6 @@ dependencies = [
  "primefield",
  "serdect",
  "wnaf",
-]
-
-[[package]]
-name = "print_engine"
-version = "0.6.4"
-dependencies = [
- "content_engine",
- "core_engine",
- "document_engine",
- "image",
- "platform_engine",
- "render_engine",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -3641,20 +3651,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "redaction_engine"
-version = "0.6.4"
-dependencies = [
- "content_engine",
- "core_engine",
- "document_engine",
- "getrandom 0.4.4",
- "image",
- "regex",
- "render_engine",
- "serde",
-]
-
-[[package]]
 name = "redox_syscall"
 version = "0.5.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3701,19 +3697,6 @@ name = "regex-syntax"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
-
-[[package]]
-name = "render_engine"
-version = "0.6.4"
-dependencies = [
- "content_engine",
- "core_engine",
- "document_engine",
- "libloading",
- "parking_lot",
- "regex",
- "serde",
-]
 
 [[package]]
 name = "reqwest"
@@ -4068,35 +4051,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "security_engine"
-version = "0.6.4"
-dependencies = [
- "base64 0.22.1",
- "cbc",
- "chrono",
- "content_engine",
- "core_engine",
- "des",
- "document_engine",
- "getrandom 0.4.4",
- "hmac",
- "image",
- "p256",
- "p384",
- "pkcs5",
- "pkcs8",
- "rc2",
- "rsa",
- "serde",
- "sha1",
- "sha2",
- "ureq",
- "windows",
- "x509-cert",
- "zeroize",
-]
-
-[[package]]
 name = "selectors"
 version = "0.41.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4274,7 +4228,7 @@ dependencies = [
 
 [[package]]
 name = "setup"
-version = "0.6.4"
+version = "0.7.0"
 dependencies = [
  "base64 0.22.1",
  "minisign-verify",
@@ -4370,6 +4324,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cec46f711611ccc34f2e73b2c8a1ae785dc993c84467a374c7f9f70cc30acfb5"
 
 [[package]]
+name = "siren_engine"
+version = "0.7.0"
+dependencies = [
+ "apollo_engine",
+ "argus_engine",
+ "atlas_engine",
+ "base64 0.22.1",
+ "chrono",
+ "content_engine",
+ "core_engine",
+ "image",
+ "quick-xml 0.38.4",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "skrifa"
 version = "0.42.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4425,6 +4396,20 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps 7.0.8",
+]
+
+[[package]]
+name = "sphinx_engine"
+version = "0.7.0"
+dependencies = [
+ "apollo_engine",
+ "atlas_engine",
+ "content_engine",
+ "core_engine",
+ "image",
+ "roxmltree",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -5567,6 +5552,22 @@ checksum = "fb067e4cbd1ff067d1df46c9194b5de0e98efd2810bbc95c5d5e5f25a3231150"
 dependencies = [
  "cc",
  "libc",
+]
+
+[[package]]
+name = "vulcan_engine"
+version = "0.7.0"
+dependencies = [
+ "apollo_engine",
+ "atlas_engine",
+ "chrono",
+ "content_engine",
+ "core_engine",
+ "image",
+ "lopdf",
+ "regex",
+ "serde",
+ "ttf-parser",
 ]
 
 [[package]]

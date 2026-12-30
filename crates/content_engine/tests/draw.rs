@@ -1,6 +1,6 @@
 use content_engine::*;
 use core_engine::{Color, Rect};
-use document_engine::{structure as st, SaveStyle, WorkingDoc};
+use atlas_engine::{structure as st, SaveStyle, WorkingDoc};
 
 fn fixture(name: &str) -> Vec<u8> {
     std::fs::read(format!("{}/../../tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()

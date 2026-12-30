@@ -4,24 +4,25 @@
 
 A fast PDF viewer and editor for Windows, written in Rust. It covers what most people use Adobe Acrobat for, without accounts, tracking or background services.
 
-Your documents never leave your computer. The app goes online only to get updates, which you can turn off, and to fetch a timestamp when you sign with a certificate, which you can turn off too. **Lockdown Mode** (Settings menu) switches off even that: no updates, no timestamps and no links opened in your browser until you turn it off.
+Your documents never leave your computer. The app goes online only to get updates, which you can turn off, and for two things you ask for yourself: a timestamp when you sign with a certificate, and the proofs from the certificate's issuer that keep a signature checkable for years. **Lockdown Mode** (Settings menu) switches off even that: no updates, no timestamps, no proofs and no links opened in your browser until you turn it off.
 
 ## What it does
 
 | Area | Features |
 |---|---|
-| Read | Tabs, split view, thumbnails, bookmarks, layers, attachments, search with regular expressions, one and two page views, dark and warm paper |
-| Comment | Highlight, underline, strike, notes, text boxes, callouts, 22 typefaces that come with the app and those of the PC, pencil, eraser, shapes, clouds, stamps, attachments, replies and status |
-| Fill and sign | Form filling with calculations and formats, check marks, dates in any common format, drawn, typed or pictured signatures, all lined up exactly with the boxes and lines printed on the page |
-| Certificates | Signature fields, signing and certifying with a certificate, document timestamps, signature checks that show later changes |
-| Edit | Page text and images, links, headers, footers, watermarks, backgrounds, Bates numbers in one or many files, crop |
-| Pages | Reorder, rotate, insert, delete, extract, split, merge, page labels |
-| Forms | Create and change fields, import and export form data, flatten |
-| Protect | AES-256 passwords and permissions, a password generator, protected copies, true redaction, blur and pixelate, removal of metadata |
+| Read | Tabs, split view, thumbnails, bookmarks, layers, attachments, search with regular expressions in one file or a whole folder, reading aloud with the voices of Windows, one and two page views, dark and warm paper |
+| Comment | Highlight, underline, strike, notes, text boxes, callouts, 22 typefaces that come with the app and those of the PC, pencil, eraser, shapes, clouds, stamps, attachments, replies and status, counting things on a plan |
+| Fill and sign | Form filling with calculations and formats, check marks, dates in any common format, your saved name and address, drawn, typed or pictured signatures, all lined up exactly with the boxes and lines printed on the page |
+| Certificates | Signature fields, signing and certifying with a certificate, document timestamps, signature checks that show later changes, signatures that stay checkable after the certificate has expired |
+| Edit | Page text and images, find and replace, links, bookmarks made from the headings, a contents page, headers, footers, watermarks, backgrounds, Bates numbers in one or many files, crop |
+| Pages | Reorder, rotate, insert, delete, extract, split, merge, page labels, scanning, straightening of crooked scans |
+| Forms | Create and change fields, import and export form data, the answers of many forms in one Excel or CSV table, flatten |
+| Protect | AES-256 passwords and permissions, a password generator, locking to the certificates of certain people, protected copies, true redaction in one file or a whole folder, with reason codes, blur and pixelate, removal of metadata |
 | Convert | PDF 1.4 to 2.0, PDF/A, PNG, JPEG, TIFF, WebP, BMP, SVG, Word, RTF, HTML, Markdown, text, CSV, smaller files |
+| Print shops | PDF/X-4 with the profile of the press, a preview of every ink with its amount under the pointer, a warning about too much ink |
 | Accessibility | Tags for headings, lists, tables, pictures, links and fields, with language, title and descriptions |
 | Print | Live preview, save ink, grayscale, fit, fill, actual size or any scale, paper as large as the page, several pages per sheet, booklets, posters, both sides |
-| Also | Shortcuts for every command that can be changed and warn when two are the same, Get unsaved work back after a crash, compare two versions, the same steps for many files at once, measure distances, areas and angles to scale, exactly from the drawing's own corners, text recognition using what Windows provides |
+| Also | Shortcuts for every command that can be changed and warn when two are the same, Get unsaved work back after a crash, compare two versions, the same steps for many files at once, saved to run again, measure distances, areas and angles to scale, exactly from the drawing's own corners, text recognition using what Windows provides |
 
 ## Build it on Windows
 
@@ -89,25 +90,45 @@ You can edit `settings.json` while Feiye is closed. If it cannot be read, Feiye 
 
 The registry only holds what Windows asks for there: the PDF file type, **Open with**, default apps and the entry in **Installed apps**. Installing makes Feiye the PDF app as far as Windows lets a program do that; Windows asks you to confirm the rest. Uninstalling gives PDF files back to the app that had them and removes everything except `settings.json` and `data/recovery`. Tick **Also delete my settings and unsaved work** to remove those too.
 
+## Settings for a whole company
+
+An administrator can fix some settings for everyone on a PC. They are read from `HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Feiye`, which Group Policy and other management tools can fill. Feiye never writes there, and shows people that these settings are managed.
+
+| Name | Type | What it fixes |
+|---|---|---|
+| `lockdown` | DWORD | 1 keeps Lockdown Mode on, 0 keeps it off |
+| `update_check` | DWORD | 0 stops looking for updates, for those who distribute them on their own |
+| `restore` | DWORD | Whether a document opens at the page it was last read at |
+| `asked_default` | DWORD | 1 never asks to become the default PDF app |
+| `timestamp_server` | String | The address of the timestamp server |
+| `author` | String | The name on comments |
+
+For example, in PowerShell as administrator:
+
+```powershell
+New-Item "HKLM:\SOFTWARE\Policies\Feiye" -Force
+Set-ItemProperty "HKLM:\SOFTWARE\Policies\Feiye" lockdown 1 -Type DWord
+```
+
 ## How it is put together
 
-Each part is its own crate with one job. Only `platform_engine` and the window in `apps/desktop/src-tauri` know about the operating system, so porting means adding an implementation there.
+Each part is its own crate with one job. The ten that do the work people see are named after gods and creatures of old stories, and the ones behind them after what they do. Only `platform_engine` and the window in `apps/desktop/src-tauri` know about the operating system, so porting means adding an implementation there.
 
 ```
 crates/
   core_engine        shared types: colours, rectangles, errors
-  document_engine    the open document, undo, saving
-  render_engine      drawing pages, text, search (PDFium)
+  atlas_engine       the open document, undo, saving
+  apollo_engine      drawing pages, text, search (PDFium)
   content_engine     writing text, shapes and images into pages
-  annotation_engine  comments and drawings
-  form_engine        form fields
-  edit_engine        pages, content, links, bookmarks, watermarks
-  security_engine    passwords, certificates, signatures
-  redaction_engine   redaction, blur, metadata
-  export_engine      export, import, file size, comparison
-  accuracy_engine    lengths, areas and angles, the only place where anything is measured
-  print_engine       print layout and preview, independent of the printer
-  platform_engine    Windows printing, text recognition, shell
+  siren_engine       comments and drawings
+  sphinx_engine      form fields
+  vulcan_engine      pages, content, links, bookmarks, watermarks
+  cerberus_engine    passwords, certificates, signatures
+  lethe_engine       redaction, blur, metadata
+  mercury_engine     export, import, file size, comparison, inks
+  argus_engine       lengths, areas and angles, the only place where anything is measured
+  phoenix_engine     print layout and preview, independent of the printer
+  platform_engine    Windows printing, scanning, text recognition, color profiles, managed settings, shell
   app_engine         every command the interface can call
 apps/
   desktop            the interface (React, shadcn/ui) and its Tauri window

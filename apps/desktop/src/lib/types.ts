@@ -98,6 +98,7 @@ export interface Annot {
   printable: boolean
   icon?: string | null
   stamp?: string | null
+  overlay_text?: string | null
   file_name?: string | null
   measure?: Measure | null
   editable: boolean
@@ -200,6 +201,8 @@ export interface Identity {
   source: "file" | "windows"
   path?: string | null
   expired: boolean
+  receives: boolean
+  certificate: string
 }
 export interface Signature {
   field: string
@@ -216,6 +219,7 @@ export interface Signature {
   status: "valid" | "unknown" | "invalid"
   trust: "trusted" | "self_signed" | "untrusted" | "expired" | "revoked"
   covers_whole_file: boolean
+  lasting: boolean
   changes: string[]
   message: string
   algorithm: string

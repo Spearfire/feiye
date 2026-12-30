@@ -2,8 +2,8 @@ use parking_lot::{Mutex, RwLock};
 use serde::Serialize;
 use serde_json::{json, Value};
 use core_engine::{Error, Result};
-use document_engine::{SecurityChange, Tx, WorkingDoc};
-use render_engine::{Engine, RenderDoc};
+use atlas_engine::{SecurityChange, Tx, WorkingDoc};
+use apollo_engine::{Engine, RenderDoc};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -57,7 +57,7 @@ impl Session {
         let bytes = Arc::new(bytes);
         let work = match WorkingDoc::open_shared(bytes.clone(), password) {
             Ok(w) => w,
-            Err(e @ (Error::PasswordRequired | Error::BadPassword)) => return Err(e),
+            Err(e @ (Error::PasswordRequired | Error::BadPassword | Error::Unsupported(_))) => return Err(e),
             Err(_) => WorkingDoc::open(engine.open(bytes, password)?.plain_copy()?, None)?,
         };
         let view = engine.open(work.bytes(), None)?;
@@ -70,7 +70,7 @@ impl Session {
         self.view.read().clone()
     }
 
-    pub fn read<T>(&self, f: impl FnOnce(&document_engine::lopdf::Document) -> Result<T>) -> Result<T> {
+    pub fn read<T>(&self, f: impl FnOnce(&atlas_engine::lopdf::Document) -> Result<T>) -> Result<T> {
         let mut w = self.work.lock();
         self.ensure_readable(&mut w)?;
         f(w.doc()?)
@@ -88,7 +88,7 @@ impl Session {
                 Permission::FillForms => (2, "filling it in"),
                 _ => return Ok(()),
             };
-            match document_engine::structure::certified_level(w.doc()?) {
+            match atlas_engine::structure::certified_level(w.doc()?) {
                 Some(l) if l < level => Err(Error::NotPermitted(format!("it was certified, and {what} would break the certification"))),
                 _ => Ok(()),
             }

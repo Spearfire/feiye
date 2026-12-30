@@ -161,9 +161,9 @@ const look = async (page, state) => {
 }
 const CERTIFICATES = [false, true].map((expired) => ({ id: `${expired}`, name: "Ada Example", issuer: "Example", email: null, expires: "2030-01-01T00:00:00Z", source: "file", expired }))
 const DIALOGS = [
-  ...["settings", "about", "goto", "properties", "protect", "export", "merge", "batch", "access", "optimize", "insert", "extract", "crop", "print", "shortcuts", "zoom",
-    "palette", "sanitize", "timestamp", "ocr", "resize", "replace", "labels", "sign", "sign-pad"].map((kind) => ({ kind })),
-  { kind: "batch", bates: true }, { kind: "export", protect: true }, { kind: "export", format: "png" }, { kind: "extract", split: true }, { kind: "sign", certificates: CERTIFICATES }, { kind: "sign", certify: true, certificates: CERTIFICATES }, { kind: "calibrate", length: 100 },
+  ...["settings", "about", "goto", "properties", "protect", "export", "merge", "batch", "folder", "collect", "details", "contents", "scan", "access", "optimize", "insert", "extract", "crop", "print", "shortcuts", "zoom",
+    "palette", "sanitize", "timestamp", "preserve", "lock", "share", "inks", "ocr", "resize", "replace", "labels", "sign", "sign-pad"].map((kind) => ({ kind })),
+  { kind: "batch", bates: true }, { kind: "export", protect: true }, { kind: "export", format: "png" }, { kind: "export", format: "pdfx4" }, { kind: "extract", split: true }, { kind: "sign", certificates: CERTIFICATES }, { kind: "sign", certify: true, certificates: CERTIFICATES }, { kind: "calibrate", length: 100 },
   ...["header_footer", "watermark", "background", "bates"].map((what) => ({ kind: "decor", what })), { kind: "link", page: 0, rect: [10, 10, 90, 30] },
   { kind: "update", update: { version: "9.9.9", notes: "Fixes.\n".repeat(30) } },
 ]
@@ -287,6 +287,22 @@ async function measurePanels({ page, scale, sizes, size, everySize, prefs, view,
     }
     await size([1440, 900])
   }
+  await prefs({ left: "search", right: "sign", details: { full_name: "Ada Example", email: "ada@example.com" }, counts: [{ name: "Doors", color: "#dc2626" }, { name: "Windows", color: "#2563eb" }] })
+  await set({ replacing: true })
+  await everySize("replacing and details")
+  await prefs({ right: "measure" })
+  await set({ tool: "count", counting: "Doors", replacing: false })
+  await everySize("counting")
+  await set({ tool: "select" })
+  await page.evaluate(() => {
+    const voices = [{ voiceURI: "near", name: "Microsoft Near", lang: "en-US", localService: true, default: true }]
+    Object.defineProperty(window, "SpeechSynthesisUtterance", { configurable: true, value: class {} })
+    Object.defineProperty(window, "speechSynthesis", { configurable: true, value: { getVoices: () => voices, addEventListener() {}, removeEventListener() {}, speak() {}, cancel() {} } })
+  })
+  await page.keyboard.press("Control+Shift+U")
+  await page.getByRole("toolbar", { name: "Read Aloud" }).waitFor()
+  await everySize("reading aloud")
+  await page.getByRole("button", { name: "Stop Reading" }).click()
   await prefs({ left: "pages", right: "sign", history: false })
   await set({ tool: "date" })
   await everySize("date tool")
@@ -319,6 +335,11 @@ async function measureDialogs({ page, everySize, set }, half) {
     const loaded = { print: "Paper", ocr: "Language" }[kind]
     if (loaded) await page.getByRole("combobox", { name: loaded }).filter({ hasText: /\S/ }).waitFor()
     await everySize(`dialog ${kind}`)
+    if (kind === "inks") {
+      await page.locator("canvas:not([data-busy])[aria-label^=Inks]").waitFor()
+      await page.getByRole("checkbox", { name: "Mark Too Much Ink" }).click()
+      await everySize("ink limit")
+    }
     if (kind === "settings") for (const part of ["Appearance", "Features", "Privacy and Updates"]) {
       await page.getByRole("tab", { name: part }).click()
       await everySize(`settings ${part}`)

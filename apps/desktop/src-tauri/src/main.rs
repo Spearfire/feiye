@@ -142,7 +142,7 @@ fn main() {
             }
             let data = folder.join("data");
             let dependencies = app.path().resource_dir()?.join("dependencies");
-            let library = dependencies.join(render_engine::library_name());
+            let library = dependencies.join(apollo_engine::library_name());
             let paths = Paths { library, copies: data.join("engine"), folder, fonts: dependencies.join("fonts") };
             let core = App::new(paths, Box::new(move |name, payload| drop(handle.emit(name, payload))))
                 .map_err(|e| format!("Feiye could not start: {e}"))?;

@@ -15,7 +15,9 @@ import { call, host } from "@/lib/host"
 import { firstKey } from "@/lib/shortcuts"
 import { set, useStore, type Tab, type Tool } from "@/lib/store"
 import { imageAspect, loadSignatures, removeSignature, placeSignature, type SavedSignature } from "@/tools/signatures"
+import { Counter } from "./counter"
 import { DateEditor } from "./date-editor"
+import { MyDetails } from "./my-details"
 import { StyleEditor } from "./style-editor"
 
 type ToolItem = [Tool, string, LucideIcon]
@@ -111,6 +113,7 @@ export function SignTools({ tab }: { tab: Tab }) {
       </Section>
       <DateEditor tab={tab} />
       <StyleEditor tab={tab} />
+      <MyDetails tab={tab} />
       <Section title="Signatures" action={<IconButton icon={Plus} label="Add a Signature" className="-mr-3" onClick={() => openDialog({ kind: "sign-pad" })} />}>
         {!saved.length && <Button variant="outline" className="h-16" onClick={() => openDialog({ kind: "sign-pad" })}><Signature />Add Your Signature</Button>}
         {saved.map((s) => (
@@ -149,6 +152,7 @@ export function MeasureTools({ tab }: { tab: Tab }) {
         <Button variant={tool === "calibrate" ? "secondary" : "outline"} onClick={() => runAction("tool.calibrate")}><Ruler />Set from a Known Length</Button>
         <Row label="Decimals"><NumberInput label="Decimals" min={0} max={9} value={m.precision} onChange={(precision) => apply({ precision: Math.round(precision) })} /></Row>
       </Section>
+      <Counter tab={tab} />
       <StyleEditor tab={tab} />
     </>
   )

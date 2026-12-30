@@ -15,11 +15,11 @@ import { FILLS_IN, get, styleFor, useStore, type Style, type Tab } from "@/lib/s
 import type { ContentObject, LineEnd } from "@/lib/types"
 import { kindOf } from "./comments"
 
-const TEXT = ["textbox", "callout", "typewriter", "add-text", "date"]
+const TEXT = ["textbox", "callout", "typewriter", "add-text", "date", "detail"]
 const STROKE = ["ink", "line", "arrow", "square", "circle", "polygon", "polyline", "cloud", "distance", "perimeter", "area", "angle", "textbox", "callout"]
 const FILL = ["square", "circle", "polygon", "cloud", "textbox", "callout", "area", "redact"]
 const ENDS = ["line", "arrow", "polyline", "distance", "perimeter", "angle"]
-const NO_COLOR = ["typewriter", "add-text", "date", "select", "hand", "eraser", "stamp", "snapshot", "zoom", "edit-content", "add-image", "crop", "link"]
+const NO_COLOR = ["typewriter", "add-text", "date", "detail", "select", "hand", "eraser", "stamp", "snapshot", "zoom", "edit-content", "add-image", "crop", "link"]
 const END_NAMES: [LineEnd, string][] = [
   ["none", "None"], ["open_arrow", "Open Arrow"], ["closed_arrow", "Arrow"], ["circle", "Circle"], ["square", "Square"], ["diamond", "Diamond"],
   ["butt", "Bar"], ["slash", "Slash"], ["open_arrow_reversed", "Open Arrow, Reversed"], ["closed_arrow_reversed", "Arrow, Reversed"],
@@ -31,7 +31,7 @@ export function StyleEditor({ tab }: { tab: Tab }) {
   const chosen = tab.annots?.filter((a) => tab.selected.includes(a.id)) ?? []
   const one = chosen[0]
   const kind = one?.kind === "stamp" && SIGNED.includes(one.subject) ? "signature" : (one?.kind ?? tool)
-  if (!one && ["select", "hand", "eraser", "snapshot", "zoom"].includes(tool)) return null
+  if (!one && ["select", "hand", "eraser", "snapshot", "zoom", "count"].includes(tool)) return null
 
   const content = tab.selected.find((s) => s.startsWith("content:"))
   if (content && tool === "edit-content") return <ContentStyle key={content} tab={tab} id={content} />
@@ -88,7 +88,7 @@ export function StyleEditor({ tab }: { tab: Tab }) {
         <Row key={l} label={l}><Choice label={`Line ${l.toLowerCase()}`} value={style.line_ends[i]} onChange={(v) => void apply({ line_ends: i ? [style.line_ends[0], v] : [v, style.line_ends[1]] })} options={END_NAMES} /></Row>
       ))}
       {has(["stamp", "signature", "initials"]) && <Row label="Angle"><NumberInput label="Angle" unit="°" min={-360} max={360} step={15} value={style.rotation} onChange={(rotation) => void apply({ rotation })} /></Row>}
-      {!has(["select", "redact", "note", "file", "caret", "typewriter", "add-text", "edit-content", "add-image", "crop", "link", "date", "check", "cross", "dot"]) && <Opacity value={style.opacity} onChange={(opacity) => void apply({ opacity })} />}
+      {!has(["select", "redact", "note", "file", "caret", "typewriter", "add-text", "edit-content", "add-image", "crop", "link", "date", "detail", "check", "cross", "dot"]) && <Opacity value={style.opacity} onChange={(opacity) => void apply({ opacity })} />}
     </Section>
   )
 }

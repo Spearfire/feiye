@@ -18,6 +18,8 @@ const HINTS: Partial<Record<string, string>> = {
   blur: "Drag over an area. The content underneath is permanently removed.",
   pixelate: "Drag over an area. The content underneath is permanently removed.",
   signature: "Click where the signature should go.",
+  count: "Click on each thing to count it. Press Esc to stop.",
+  detail: "Click where it should go. Press Esc to stop.",
   stamp: "Click where the stamp should go.",
 }
 

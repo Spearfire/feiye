@@ -1,9 +1,9 @@
 use super::convert::HIDDEN;
 use super::document::file_name;
 use super::finish_for_disk;
-use crate::{write_atomic, App, Job, Origin, Permission, Registry, Session};
+use crate::{write_atomic, App, Job, Origin, Permission, Registry, Reply, Session};
 use core_engine::{Error, Result};
-use document_engine::{structure as st, SaveStyle};
+use atlas_engine::{structure as st, SaveStyle};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -24,9 +24,9 @@ struct Batch {
     job: Option<String>,
 }
 #[derive(Deserialize)]
-struct Input {
-    path: Option<PathBuf>,
-    doc: Option<u32>,
+pub(super) struct Input {
+    pub path: Option<PathBuf>,
+    pub doc: Option<u32>,
     password: Option<String>,
 }
 #[derive(Deserialize)]
@@ -40,6 +40,8 @@ struct Outcome {
     name: String,
     files: Vec<PathBuf>,
     bates: Option<[String; 2]>,
+    /// How many matches were redacted.
+    redacted: Option<u64>,
     note: Option<String>,
     error: Option<String>,
 }
@@ -47,9 +49,9 @@ fn pdf() -> String {
     "pdf".into()
 }
 
-const STEPS: [&str; 9] = [
-    "decor.header_footer", "decor.watermark", "decor.background", "decor.bates", "ocr.run", "annot.flatten", "sanitize.apply",
-    "optimize.run", "security.set",
+const STEPS: [&str; 11] = [
+    "page.straighten", "redact.matches", "decor.header_footer", "decor.watermark", "decor.background", "decor.bates", "ocr.run", "annot.flatten",
+    "sanitize.apply", "optimize.run", "security.set",
 ];
 const IMAGES: [&str; 5] = ["png", "jpg", "tiff", "webp", "bmp"];
 
@@ -57,7 +59,12 @@ pub fn register(r: &mut Registry) {
     r.json("batch.run", run);
 }
 
-struct Hidden<'a>(&'a App, Arc<Session>);
+pub(super) struct Hidden<'a>(&'a App, pub Arc<Session>);
+impl<'a> Hidden<'a> {
+    pub fn open(app: &'a Arc<App>, f: &Input) -> Result<Hidden<'a>> {
+        Ok(Hidden(app, open(app, f)?))
+    }
+}
 impl Drop for Hidden<'_> {
     fn drop(&mut self) {
         self.0.close_session(self.1.id);
@@ -113,11 +120,12 @@ fn open(app: &Arc<App>, f: &Input) -> Result<Arc<Session>> {
     let path = f.path.as_ref().ok_or_else(|| Error::Invalid("Choose a file.".into()))?;
     let bytes = std::fs::read(path)?;
     let origin = Origin { name: file_name(path), path: None };
-    app.add_session(|id| Session::open(id, app.engine.clone(), origin, bytes, f.password.as_deref()))
+    let password = super::security::unlock(app, &bytes, f.password.as_deref())?;
+    app.add_session(|id| Session::open(id, app.engine.clone(), origin, bytes, password.as_deref()))
 }
 
 fn one(app: &Arc<App>, a: &Batch, file: &Input, next: &mut u64, o: &mut Outcome, tick: &dyn Fn() -> Result<()>) -> Result<()> {
-    let hidden = Hidden(app, open(app, file)?);
+    let hidden = Hidden::open(app, file)?;
     let s = &hidden.1;
     o.name = s.origin.read().name.clone();
     let view = s.view();
@@ -150,7 +158,15 @@ fn one(app: &Arc<App>, a: &Batch, file: &Input, next: &mut u64, o: &mut Outcome,
             "sanitize.apply" if args["items"].is_null() => args["items"] = json!(HIDDEN),
             _ => {}
         }
-        app.dispatch(&step.command, args)?;
+        if let ("redact.matches", Reply::Json(done)) = (step.command.as_str(), app.dispatch(&step.command, args)?) {
+            o.redacted = done["matches"].as_u64();
+            o.note = match done["wordless"].as_u64() {
+                Some(1) => Some("One page has no text that can be searched. Check it yourself.".into()),
+                Some(n) if n > 1 => Some(format!("{n} pages have no text that can be searched. Check them yourself.")),
+                _ if o.redacted > Some(0) => None,
+                _ => o.note.take(),
+            };
+        }
     }
     tick()?;
     o.files = write(app, a, s, o.bates.as_ref().map(|b| b[0].as_str()))?;
@@ -162,7 +178,7 @@ fn write(app: &Arc<App>, a: &Batch, s: &Session, bates: Option<&str>) -> Result<
     let name = s.origin.read().name.clone();
     let stem = Path::new(&name).file_stem().map_or(name.clone(), |n| n.to_string_lossy().into_owned());
     let pattern = if a.name.trim().is_empty() { "{name}" } else { &a.name };
-    let stem = export_engine::file_name(&pattern.replace("{bates}", bates.unwrap_or_default()), &stem)?;
+    let stem = mercury_engine::file_name(&pattern.replace("{bates}", bates.unwrap_or_default()), &stem)?;
     let mut args = if a.options.is_object() { a.options.clone() } else { json!({}) };
     args["doc"] = json!(s.id);
     if IMAGES.contains(&a.format.as_str()) {
@@ -186,10 +202,10 @@ fn write(app: &Arc<App>, a: &Batch, s: &Session, bates: Option<&str>) -> Result<
     paths(app.dispatch("export.file", request)?)
 }
 
-fn paths(r: crate::Reply) -> Result<Vec<PathBuf>> {
+fn paths(r: Reply) -> Result<Vec<PathBuf>> {
     match r {
-        crate::Reply::Json(v) => serde_json::from_value(v).map_err(|e| Error::Invalid(e.to_string())),
-        crate::Reply::Binary(_) => Ok(vec![]),
+        Reply::Json(v) => serde_json::from_value(v).map_err(|e| Error::Invalid(e.to_string())),
+        Reply::Binary(_) => Ok(vec![]),
     }
 }
 
@@ -200,7 +216,7 @@ fn free(dir: &Path, stem: &str, ext: &str) -> Result<PathBuf> {
         .ok_or_else(|| Error::Invalid(format!("There are already too many files called {stem} in that folder.")))
 }
 
-fn redactions(d: &document_engine::lopdf::Document) -> usize {
+fn redactions(d: &atlas_engine::lopdf::Document) -> usize {
     st::pages(d)
         .into_iter()
         .filter_map(|p| d.get_dictionary(p).ok())

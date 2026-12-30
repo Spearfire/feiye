@@ -29,13 +29,15 @@ export function ask<T>(make: (resolve: (v: T) => void) => AskState): Promise<T> 
 }
 export async function withPassword<T>(path: string, run: (password?: string) => Promise<T>): Promise<T> {
   let password: string | undefined
+  let note: string | undefined
   for (;;) {
     try {
       return await run(password)
     } catch (e) {
       const code = e instanceof CommandError ? e.code : ""
-      if (code !== "password_required" && code !== "bad_password") throw e
-      const pw = await ask<string | null>((resolve) => ({ kind: "password", path, wrong: code === "bad_password", resolve }))
+      if (code === "certificate_password") note = (e as Error).message
+      else if (code !== "password_required" && code !== "bad_password") throw e
+      const pw = await ask<string | null>((resolve) => ({ kind: "password", path, note, wrong: code === "bad_password", resolve }))
       if (pw == null) throw new CommandError("cancelled", "Cancelled")
       password = pw
     }
@@ -67,7 +69,9 @@ export async function loadPrefs() {
   set({ prefs: { ...defaultPrefs, ...(timestamp_url && { timestamp_server: timestamp_url }), ...saved, colors: { ...defaultPrefs.colors, ...saved.colors } } })
   await refreshRecent()
 }
-export function setPrefs(patch: Partial<Prefs>) {
+export function setPrefs(wanted: Partial<Prefs>) {
+  const { managed } = get().prefs
+  const patch = Object.fromEntries(Object.entries(wanted).filter(([k]) => !managed.includes(k as keyof Prefs)))
   set((s) => ({ prefs: { ...s.prefs, ...patch } }))
   void attempt(() => call("settings.set", patch))
 }
@@ -105,7 +109,7 @@ export async function openFiles(paths?: string[]) {
   if (images.length) await adopt(attempt(() => work<DocState>("create.from_images", { paths: images })))
 }
 export const openBehind = (path: string) => openOne(path, false)
-async function openOne(path: string, front = true) {
+export async function openOne(path: string, front = true) {
   try {
     const doc = await withPassword(path, (password) => work<DocState>("doc.open", { path, password }))
     await show(doc, front)
@@ -193,11 +197,25 @@ export async function refresh(id: number, state?: DocState, shapes = true) {
 }
 
 const ON_PAGE = /^(annot|form|content|link|redact)\./
+/** The last answer on its way to each field, because the engine takes up commands in any order. */
+const answers = new Map<string, Promise<unknown>>()
 export async function change<T = void>(command: string, args: Record<string, unknown> = {}): Promise<T | undefined> {
   const t = activeTab()
   if (!t) return
+  const field = command === "form.set" ? `${t.id} ${args.name}` : null
+  const before = field && answers.get(field)
+  const send = async () => {
+    if (before) await Promise.race([before.catch(() => {}), pause(20_000)])
+    return work<T>(command, { doc: t.id, ...args })
+  }
+  const sent = send()
+  if (field) {
+    const over = () => void (answers.get(field) === sent && answers.delete(field))
+    answers.set(field, sent)
+    sent.then(over, over)
+  }
   const mine = attempt(async () => {
-    const out = await work<T>(command, { doc: t.id, ...args })
+    const out = await sent
     await refresh(t.id, undefined, !ON_PAGE.test(command))
     return out
   })
@@ -350,6 +368,7 @@ export const runJob = <T,>(label: string, command: string, args: Record<string, 
 const NAMES: Record<string, string> = {
   "access.check": "Checking Accessibility",
   "annot.flatten": "Flattening",
+  "content.replace": "Replacing Text",
   "create.from_images": "Reading Images",
   "decor.background": "Adding the Background",
   "decor.bates": "Adding Bates Numbers",
@@ -360,6 +379,8 @@ const NAMES: Record<string, string> = {
   "doc.open": "Opening",
   "doc.revert": "Reverting",
   "doc.save": "Saving",
+  "outline.contents": "Making the Contents Page",
+  "outline.from_headings": "Looking for Headings",
   "page.crop": "Cropping Pages",
   "page.delete": "Deleting Pages",
   "page.duplicate": "Duplicating Pages",
@@ -370,11 +391,13 @@ const NAMES: Record<string, string> = {
   "page.resize": "Changing the Page Size",
   "page.rotate": "Rotating Pages",
   "page.split": "Splitting the Document",
+  "page.straighten": "Straightening Pages",
   "redact.apply": "Applying Redactions",
   "redact.find": "Looking for Matches",
   "sanitize.apply": "Removing Metadata",
   "sign.apply": "Signing",
   "sign.list": "Checking Signatures",
+  "sign.preserve": "Asking the Issuers",
   "sign.timestamp": "Adding a Timestamp",
 }
 export const work = <T = void,>(command: string, args: Record<string, unknown>) => (NAMES[command] ? track<T>(NAMES[command], command, args, true) : call<T>(command, args))

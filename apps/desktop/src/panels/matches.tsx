@@ -6,10 +6,11 @@ import { Item } from "@/components/ui/item"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { change } from "@/lib/docs"
 import { quadOf } from "@/lib/geometry"
-import { patchTab, type Tab } from "@/lib/store"
+import { get, patchTab, type Tab } from "@/lib/store"
 import type { Annot, NewAnnot, Rect, SearchHit } from "@/lib/types"
 import { plural } from "@/lib/utils"
 import { reveal } from "@/viewer/api"
+import { redactLook } from "./redaction"
 
 export interface Match {
   hit: SearchHit
@@ -27,7 +28,7 @@ function markOn(tab: Tab, { page, rects }: SearchHit) {
 export async function markMatches(tab: Tab, hits: SearchHit[]): Promise<Match[]> {
   const list = hits.filter((h) => h.rects.length).map((hit) => ({ hit, mark: markOn(tab, hit) }))
   const open = list.filter((m) => !m.mark)
-  const annots: NewAnnot[] = open.map(({ hit }) => ({ page: hit.page, kind: "redact", quads: hit.rects.map((r) => quadOf(r, tab.geometry[hit.page].rotate)), color: "#dc2626", fill: "#000000" }))
+  const annots: NewAnnot[] = open.map(({ hit }) => ({ page: hit.page, kind: "redact", quads: hit.rects.map((r) => quadOf(r, tab.geometry[hit.page].rotate)), ...redactLook(get().prefs) }))
   const made = annots.length ? await change<Annot[]>("annot.add", { annots }) : []
   made?.forEach((a, i) => (open[i].mark = a.id))
   return list

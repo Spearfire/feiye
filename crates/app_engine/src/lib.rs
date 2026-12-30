@@ -12,7 +12,7 @@ pub use settings::{adopt, write_atomic, RecentFile, Settings, Store};
 use parking_lot::{Mutex, RwLock};
 use serde_json::Value;
 use core_engine::{Error, Result};
-use render_engine::Engine;
+use apollo_engine::Engine;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -48,7 +48,7 @@ impl App {
         commands::register(&mut registry);
         Ok(Arc::new(App {
             engine,
-            store: Store::load(&paths.folder),
+            store: Store::load(&paths.folder, settings::fixed()),
             paths,
             registry,
             sessions: Default::default(),

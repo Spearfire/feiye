@@ -2,12 +2,13 @@ use super::document::Doc;
 use super::{finish_for_disk, named};
 use crate::session::State;
 use crate::{write_atomic, App, Origin, Permission, Registry, Session};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use content_engine::{Align, Font};
 use core_engine::{Color, Error, Rect, Result};
-use document_engine::lopdf::Document;
-use document_engine::{ReuseSecurity, SaveStyle, Tx, WorkingDoc};
-use edit_engine::{attach, content, decor, info, labels, layers, links, new_doc, outline, pages, selection, Source, Target};
+use apollo_engine::SearchQuery;
+use atlas_engine::lopdf::Document;
+use atlas_engine::{ReuseSecurity, SaveStyle, Tx, WorkingDoc};
+use vulcan_engine::{attach, content, decor, info, labels, layers, links, new_doc, outline, pages, selection, Source, Target};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -31,7 +32,7 @@ fn on_pages<T>(
 ) -> Result<T> {
     let s = app.session(doc)?;
     s.require(need)?;
-    let count = s.read(|d| Ok(document_engine::structure::pages(d).len()))?;
+    let count = s.read(|d| Ok(atlas_engine::structure::pages(d).len()))?;
     let pages = selection(pages.as_deref(), count)?;
     s.edit(need, &label(&named::pages(&pages, count)), |tx| f(tx, &pages))
 }
@@ -52,7 +53,7 @@ fn stem(name: &str) -> String {
 
 fn open_source(app: &App, path: &Path, password: Option<&str>) -> Result<Session> {
     let bytes = read_file(path)?;
-    let bytes = if edit_engine::is_image(&bytes) { new_doc::from_image(&bytes)?.bytes().to_vec() } else { bytes };
+    let bytes = if vulcan_engine::is_image(&bytes) { new_doc::from_image(&bytes)?.bytes().to_vec() } else { bytes };
     open_bytes(app, path, bytes, password)
 }
 
@@ -60,7 +61,8 @@ fn open_bytes(app: &App, path: &Path, bytes: Vec<u8>, password: Option<&str>) ->
     if let Some(s) = app.sessions().into_iter().find(|s| s.origin.read().path.as_deref() == Some(path)) {
         return copy_of(app, &s);
     }
-    let s = Session::open(0, app.engine.clone(), Origin::default(), bytes, password)?;
+    let password = super::security::unlock(app, &bytes, password)?;
+    let s = Session::open(0, app.engine.clone(), Origin::default(), bytes, password.as_deref())?;
     s.require(Permission::Copy)?;
     Ok(s)
 }
@@ -214,7 +216,7 @@ fn insert_file(app: &Arc<App>, a: InsertFile) -> Result<usize> {
     let s = app.session(a.doc)?;
     s.require(Permission::Assemble)?;
     let bytes = read_file(&a.path)?;
-    if edit_engine::is_image(&bytes) {
+    if vulcan_engine::is_image(&bytes) {
         s.edit(Permission::Assemble, &format!("Insert {} at Page {}", named::file(&a.path), a.at + 1), |tx| pages::insert_image(tx, a.at, &bytes))?;
         return Ok(1);
     }
@@ -364,7 +366,7 @@ fn merge(app: &Arc<App>, a: Merge) -> Result<State> {
         }
         names.push(stem(&named::file(&f.path)));
         let named = |e: Error| match e {
-            Error::PasswordRequired | Error::BadPassword | Error::NotFound(_) => e,
+            Error::PasswordRequired | Error::BadPassword | Error::CertificatePassword(_) | Error::NotFound(_) => e,
             e => Error::Invalid(format!("{}: {e}", named::file(&f.path))),
         };
         files.push(open_source(app, &f.path, f.password.as_deref()).map_err(named)?);
@@ -598,6 +600,22 @@ struct EditText {
     color: Option<Color>,
 }
 #[derive(Deserialize)]
+struct ReplaceText {
+    doc: u32,
+    query: SearchQuery,
+    with: String,
+    /// The page and the first character of the only match to replace.
+    only: Option<(usize, usize)>,
+    job: Option<String>,
+}
+#[derive(Serialize, Default)]
+struct ReplacedText {
+    replaced: usize,
+    missed: usize,
+    /// The pages on which a line has become too long.
+    long: Vec<usize>,
+}
+#[derive(Deserialize)]
 struct MoveObject {
     doc: u32,
     page: usize,
@@ -618,8 +636,54 @@ struct ReplaceImage {
     path: PathBuf,
 }
 
+const MOST_MATCHES: usize = 100_000;
+
+fn replace_text(app: &Arc<App>, a: ReplaceText) -> Result<ReplacedText> {
+    let s = app.session(a.doc)?;
+    s.require(Permission::Modify)?;
+    let view = s.view();
+    let pages = a.only.map_or(0..view.page_count(), |(p, _)| p..p + 1);
+    let hits = view.search(&a.query, pages, MOST_MATCHES)?;
+    let middle = |r: &Rect| [(r.x0 + r.x1) / 2.0, (r.y0 + r.y1) / 2.0];
+    let wanted = match a.only {
+        Some((_, start)) => Some(hits.iter().find(|h| h.start == start).ok_or_else(|| Error::NotFound("The page has changed. Search again.".into()))?),
+        None => None,
+    };
+    let progress = super::convert::track(app, &a.job);
+    let label = named::with("Replace Text".into(), &format!("{} → {}", a.query.text, a.with));
+    s.edit(Permission::Modify, &label, |tx| {
+        let mut out = ReplacedText::default();
+        let on: Vec<_> = hits.chunk_by(|a, b| a.page == b.page).collect();
+        for (n, hits) in on.iter().enumerate() {
+            progress(n, on.len())?;
+            let page = hits[0].page;
+            let done = content::replace(tx, page, &|o| {
+                let Some(text) = &o.text else { return Ok(None) };
+                let inside = |h: &apollo_engine::SearchHit| h.rects.first().is_some_and(|r| o.rect.contains(middle(r)));
+                let only = match wanted {
+                    Some(w) if !inside(w) => return Ok(None),
+                    Some(w) => hits.iter().filter(|h| inside(h)).position(|h| h.start == w.start),
+                    None => None,
+                };
+                let (new, count) = a.query.replace(text, &a.with, only)?;
+                Ok((count > 0).then_some((new, count)))
+            })?;
+            out.replaced += done.count;
+            if done.long {
+                out.long.push(page);
+            }
+        }
+        if out.replaced == 0 {
+            return Err(Error::Unsupported("This text cannot be replaced. It runs over two lines, or it is part of a picture or a reusable graphic.".into()));
+        }
+        out.missed = if wanted.is_some() { 0 } else { hits.len().saturating_sub(out.replaced) };
+        Ok(out)
+    })
+}
+
 fn register_content(r: &mut Registry) {
     use Permission::Modify;
+    r.json("content.replace", replace_text);
     r.json("content.objects", |app, a: PageArg| app.session(a.doc)?.read(|d| content::list(d, a.page)));
     r.json("content.add_text", |app, a: AddText| {
         app.session(a.doc)?.edit(Modify, &named::with(named::on("Add Text", &[a.page]), &a.text), |tx| {
@@ -663,14 +727,14 @@ mod tests {
     impl Bench {
         fn new(name: &str) -> Bench {
             let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-            let dir = std::env::temp_dir().join(format!("edit_engine-{name}-{}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("vulcan_engine-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             for f in ["report.pdf", "form.pdf", "secret.pdf"] {
                 std::fs::copy(root.join("tests/fixtures").join(f), dir.join(f)).unwrap();
             }
             let sub = if cfg!(windows) { "win-x64/bin" } else { "linux-x64/lib" };
-            let library = root.join("vendor/pdfium").join(sub).join(render_engine::library_name());
+            let library = root.join("vendor/pdfium").join(sub).join(apollo_engine::library_name());
             let app = App::new(Paths { library, copies: std::env::current_exe().unwrap().with_file_name("engine"), folder: dir.clone(), fonts: root.join("apps/desktop/src-tauri/fonts") }, Box::new(|_, _| {})).unwrap();
             Bench { app, dir }
         }

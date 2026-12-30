@@ -5,12 +5,14 @@ use crate::{write_atomic, App, Origin, Permission, Registry, Session};
 use serde::Deserialize;
 use serde_json::json;
 use core_engine::{Color, Error, Rect, Result};
-use document_engine::lopdf::Document;
-use document_engine::{SaveStyle, WorkingDoc};
-use redaction_engine::{sanitize, Effect};
-use render_engine::SearchQuery;
-use security_engine::identity::{self, FileIdentity, Identity, NewIdentity, Signer, Source};
-use security_engine::{protect, trust, Appearance, Options};
+use atlas_engine::lopdf::Document;
+use atlas_engine::{SaveStyle, WorkingDoc};
+use lethe_engine::{sanitize, Effect};
+use apollo_engine::{RenderDoc, SearchHit, SearchQuery};
+use siren_engine::{Kind, Props};
+use cerberus_engine::identity::{self, FileIdentity, Identity, NewIdentity, Signer, Source};
+use cerberus_engine::people::{self, Locked};
+use cerberus_engine::{protect, trust, Appearance, Options};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -19,6 +21,25 @@ struct Protect {
     doc: u32,
     #[serde(flatten)]
     request: protect::Request,
+}
+#[derive(Deserialize)]
+struct Lock {
+    doc: u32,
+    /// Certificates, as `sign.identities` and `sign.read_people` give them.
+    #[serde(default)]
+    owners: Vec<String>,
+    #[serde(default)]
+    others: Vec<String>,
+    permissions: protect::Permissions,
+}
+#[derive(Deserialize)]
+struct Files {
+    paths: Vec<PathBuf>,
+}
+#[derive(Deserialize)]
+struct Share {
+    identity: String,
+    path: PathBuf,
 }
 #[derive(Deserialize)]
 struct CreateIdentity {
@@ -74,8 +95,7 @@ struct Cover {
     strength: Option<u8>,
 }
 #[derive(Deserialize)]
-struct Find {
-    doc: u32,
+struct Wanted {
     #[serde(default)]
     patterns: Vec<String>,
     custom: Option<Vec<String>>,
@@ -85,8 +105,29 @@ struct Find {
     whole_word: bool,
     #[serde(default)]
     regex: bool,
+}
+impl Wanted {
+    fn find(self, view: &RenderDoc, pages: std::ops::Range<usize>, limit: usize) -> Result<Vec<SearchHit>> {
+        let (match_case, whole_word, regex) = (self.match_case, self.whole_word, self.regex);
+        let own: Vec<_> = self.custom.into_iter().flatten().map(|text| SearchQuery { text, match_case, whole_word, regex }).collect();
+        lethe_engine::find(view, &self.patterns, &own, pages, limit)
+    }
+}
+#[derive(Deserialize)]
+struct Find {
+    doc: u32,
+    #[serde(flatten)]
+    wanted: Wanted,
     from: Option<usize>,
     to: Option<usize>,
+}
+#[derive(Deserialize)]
+struct Matches {
+    doc: u32,
+    #[serde(flatten)]
+    wanted: Wanted,
+    #[serde(default)]
+    look: Props,
 }
 #[derive(Deserialize)]
 struct Sanitize {
@@ -101,9 +142,33 @@ pub fn register(r: &mut Registry) {
     r.json("security.set", |app, a: Protect| {
         app.session(a.doc)?.with_work(Permission::Owner, |w| protect::set(w, a.request))
     });
+    r.json("security.lock", |app, a: Lock| {
+        let read = |l: &[String]| l.iter().map(|c| identity::from_text(c)).collect::<Result<Vec<_>>>();
+        let (owners, others) = (read(&a.owners)?, read(&a.others)?);
+        app.session(a.doc)?.with_work(Permission::Owner, |w| people::lock(w, &owners, &others, a.permissions))
+    });
     r.json("security.remove", |app, a: Doc| app.session(a.doc)?.with_work(Permission::Owner, protect::remove));
 
     r.json("sign.identities", |app, _: serde_json::Value| Ok(identities(app)));
+    r.json("sign.people", |_, _: serde_json::Value| {
+        #[cfg(windows)]
+        return Ok(cerberus_engine::windows::contacts().into_iter().map(Identity::refresh).collect::<Vec<_>>());
+        #[cfg(not(windows))]
+        Ok(Vec::<Identity>::new())
+    });
+    r.json("sign.read_people", |_, a: Files| {
+        let mut out = vec![];
+        for p in &a.paths {
+            let found = std::fs::read(p).map_err(Error::from).and_then(|b| identity::read_certificates(&b));
+            out.extend(found.map_err(|e| Error::Invalid(format!("{}: {e}", file_name(p))))?);
+        }
+        Ok(out)
+    });
+    r.json("sign.share", |app, a: Share| {
+        let one = identities(app).into_iter().find(|i| i.id == a.identity).and_then(|i| i.certificate());
+        let der = one.and_then(|c| identity::to_der(&c)).ok_or_else(|| Error::NotFound("Add this certificate again first.".into()))?;
+        write_atomic(&a.path, &der)
+    });
     r.json("sign.create_identity", |app, a: CreateIdentity| {
         write_atomic(&a.path, &identity::create(&a.new, &a.password)?)?;
         remember(app, &a.path, &a.password)
@@ -113,39 +178,65 @@ pub fn register(r: &mut Registry) {
     r.json("sign.timestamp", |app, a: Stamp| {
         let s = app.session(a.doc)?;
         s.require(Permission::Modify)?;
-        store_signed(app, &s, a.path, |w| security_engine::timestamp_document(w, &a.url))
+        store_signed(app, &s, a.path, |w| cerberus_engine::timestamp_document(w, &a.url))
+    });
+    r.json("sign.preserve", |app, a: Stamp| {
+        let s = app.session(a.doc)?;
+        s.require(Permission::Modify)?;
+        store_signed(app, &s, a.path, |w| cerberus_engine::preserve(w, &a.url, trust::system().as_ref()))
     });
     r.json("sign.list", |app, a: Doc| {
         let (bytes, password) = app.session(a.doc)?.work(|w| match w.security().map(|s| s.password.clone()) {
             Some(password) => Ok((Arc::new(protect::seal(w, SaveStyle::Incremental)?), Some(password))),
             None => Ok((w.bytes(), None)),
         })?;
-        security_engine::list(&bytes, password.as_deref(), trust::system().as_ref())
+        cerberus_engine::list(&bytes, password.as_deref(), trust::system().as_ref())
     });
     r.json("sign.clear", |app, a: Field| {
-        app.session(a.doc)?.edit(Permission::Modify, &format!("Clear Signature {}", a.field), |tx| security_engine::clear(tx, &a.field))
+        app.session(a.doc)?.edit(Permission::Modify, &format!("Clear Signature {}", a.field), |tx| cerberus_engine::clear(tx, &a.field))
     });
 
     r.json("redact.apply", |app, a: Apply| {
         let color = Color::parse(a.color.as_deref().unwrap_or("#000000"))?;
-        app.session(a.doc)?.with_work(Permission::Modify, |w| redaction_engine::apply(w, &app.engine, color))
+        app.session(a.doc)?.with_work(Permission::Modify, |w| lethe_engine::apply(w, &app.engine, color))
     });
     r.json("redact.effect", |app, a: Cover| {
         let strength = a.strength.unwrap_or(50);
         app.session(a.doc)?
-            .with_work(Permission::Modify, |w| redaction_engine::effect(w, &app.engine, a.page, a.rect, a.effect, strength))
+            .with_work(Permission::Modify, |w| lethe_engine::effect(w, &app.engine, a.page, a.rect, a.effect, strength))
     });
-    r.json("redact.patterns", |_, _: serde_json::Value| Ok(redaction_engine::patterns()));
+    r.json("redact.patterns", |_, _: serde_json::Value| Ok(lethe_engine::patterns()));
     r.json("redact.find", |app, a: Find| {
         let view = app.session(a.doc)?.view();
         let pages = a.from.unwrap_or(0)..a.to.unwrap_or(usize::MAX).min(view.page_count());
-        let (match_case, whole_word, regex) = (a.match_case, a.whole_word, a.regex);
-        let own: Vec<_> = a.custom.into_iter().flatten().map(|text| SearchQuery { text, match_case, whole_word, regex }).collect();
-        redaction_engine::find(&view, &a.patterns, &own, pages, MAX_HITS)
+        a.wanted.find(&view, pages, MAX_HITS)
     });
+    r.json("redact.matches", redact_matches);
     r.json("sanitize.inspect", |app, a: Doc| app.session(a.doc)?.work(|w| sanitize::inspect(w, &app.engine)));
     r.json("sanitize.apply", clean);
 
+}
+
+fn redact_matches(app: &Arc<App>, a: Matches) -> Result<serde_json::Value> {
+    let s = app.session(a.doc)?;
+    s.require(Permission::Modify)?;
+    let view = s.view();
+    let hits = a.wanted.find(&view, 0..view.page_count(), usize::MAX)?;
+    let wordless = (0..view.page_count()).filter(|p| super::folder::wordless(&view, *p)).count();
+    let marks: Vec<Props> = hits
+        .iter()
+        .filter(|h| !h.rects.is_empty())
+        .map(|h| Props { page: Some(h.page), kind: Some(Kind::Redact), quads: Some(h.rects.iter().map(Rect::quad).collect()), ..a.look.clone() })
+        .collect();
+    if marks.is_empty() {
+        return Ok(json!({ "matches": 0, "wordless": wordless }));
+    }
+    let matches = marks.len();
+    s.with_work(Permission::Modify, |w| {
+        w.edit("Mark for Redaction", |tx| siren_engine::add(tx, marks))?;
+        lethe_engine::apply(w, &app.engine, Color::BLACK)
+    })?;
+    Ok(json!({ "matches": matches, "wordless": wordless }))
 }
 
 fn known(app: &App) -> Vec<Identity> {
@@ -155,7 +246,7 @@ fn known(app: &App) -> Vec<Identity> {
 fn identities(app: &App) -> Vec<Identity> {
     let mut list = known(app);
     #[cfg(windows)]
-    match security_engine::windows::identities() {
+    match cerberus_engine::windows::identities() {
         Ok(system) => list.extend(system),
         Err(e) => log::warn!("{e}"),
     }
@@ -186,9 +277,26 @@ fn signer(app: &App, id: &str, password: Option<&str>) -> Result<Box<dyn Signer>
             Ok(Box::new(file))
         }
         #[cfg(windows)]
-        (Source::Windows, _) => Ok(Box::new(security_engine::windows::SystemIdentity::find(id)?)),
+        (Source::Windows, _) => Ok(Box::new(cerberus_engine::windows::SystemIdentity::find(id)?)),
         _ => Err(Error::Unsupported("This digital ID cannot be used on this computer.".into())),
     }
+}
+
+/// What opens these bytes: the password as it was given, or the key that a certificate on this PC unlocks.
+pub(super) fn unlock(app: &App, bytes: &[u8], password: Option<&str>) -> Result<Option<String>> {
+    let Some(locked) = Locked::read(bytes)? else { return Ok(password.map(Into::into)) };
+    let fits = |i: &Identity| i.certificate().is_some_and(|c| locked.opens_for(&c));
+    let mine: Vec<Identity> = identities(app).into_iter().filter(fits).collect();
+    let mut trouble = Error::Unsupported("This document is locked to certain people, and no certificate on this PC opens it.".into());
+    for i in mine.iter().filter(|i| i.source == Source::Windows) {
+        match signer(app, &i.id, None).and_then(|s| locked.unlock(s.as_ref())) {
+            Ok(key) => return Ok(Some(key)),
+            Err(e) => trouble = Error::Unsupported(e.to_string()),
+        }
+    }
+    let Some(i) = mine.iter().find(|i| i.source == Source::File) else { return Err(trouble) };
+    let password = password.ok_or_else(|| Error::CertificatePassword(i.name.clone()))?;
+    locked.unlock(signer(app, &i.id, Some(password))?.as_ref()).map(Some)
 }
 
 fn sign(app: &Arc<App>, a: Sign) -> Result<State> {
@@ -206,7 +314,7 @@ fn sign(app: &Arc<App>, a: Sign) -> Result<State> {
         lock: a.lock.unwrap_or(false),
         appearance: a.appearance.unwrap_or_default(),
     };
-    store_signed(app, &s, a.path, |w| security_engine::sign(w, signer.as_ref(), &options))
+    store_signed(app, &s, a.path, |w| cerberus_engine::sign(w, signer.as_ref(), &options))
 }
 
 fn store_signed(
@@ -240,7 +348,7 @@ fn clean(app: &Arc<App>, a: Sanitize) -> Result<serde_json::Value> {
 
 fn flattened(w: &WorkingDoc) -> Option<(Document, usize)> {
     let mut scratch = WorkingDoc::open(w.bytes().to_vec(), None).ok()?;
-    let count = scratch.edit("Flatten Form", |tx| form_engine::flatten(tx, None)).ok()?;
+    let count = scratch.edit("Flatten Form", |tx| sphinx_engine::flatten(tx, None)).ok()?;
     Some((scratch.doc().ok()?.clone(), count))
 }
 
@@ -259,10 +367,10 @@ mod tests {
     impl Desk {
         fn new(name: &str) -> Desk {
             let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-            let dir = std::env::temp_dir().join(format!("security_engine-{name}-{}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("cerberus_engine-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             let sub = if cfg!(windows) { "win-x64/bin" } else { "linux-x64/lib" };
-            let library = root.join("vendor/pdfium").join(sub).join(render_engine::library_name());
+            let library = root.join("vendor/pdfium").join(sub).join(apollo_engine::library_name());
             let app = App::new(Paths { library, copies: std::env::current_exe().unwrap().with_file_name("engine"), folder: dir.clone(), fonts: root.join("apps/desktop/src-tauri/fonts") }, Box::new(|_, _| {})).unwrap();
             for f in ["form.pdf", "secret.pdf"] {
                 std::fs::copy(root.join("tests/fixtures").join(f), dir.join(f)).unwrap();
@@ -375,7 +483,7 @@ mod tests {
         assert_eq!(d.read("secret.pdf").windows(9).filter(|w| w == b"startxref").count(), 1);
         for password in ["in", "own"] {
             let doc = d.call("doc.open", json!({ "path": d.path("secret.pdf"), "password": password }))["id"].clone();
-            let text = render_engine::PageText::string(&d.app.session(doc.as_u64().unwrap() as u32).unwrap().view().text(0).unwrap());
+            let text = apollo_engine::PageText::string(&d.app.session(doc.as_u64().unwrap() as u32).unwrap().view().text(0).unwrap());
             assert!(!text.contains("SECRETNAME") && text.contains("Public line"), "{text}");
             d.call("doc.close", json!({ "doc": doc }));
         }
@@ -459,9 +567,9 @@ mod tests {
     #[test]
     fn answers_nobody_has_drawn_yet_stay_when_the_form_goes() {
         let d = Desk::new("answers");
-        let mut w = document_engine::WorkingDoc::open(d.read("form.pdf"), None).unwrap();
+        let mut w = atlas_engine::WorkingDoc::open(d.read("form.pdf"), None).unwrap();
         w.edit("Undrawn", |tx| {
-            use document_engine::{structure as st, text};
+            use atlas_engine::{structure as st, text};
             let id = *tx.objects.iter().find(|(_, o)| o.as_dict().is_ok_and(|f| f.has(b"T") && f.has(b"Rect") && st::name(tx, f, "FT").as_deref() == Some("Tx"))).unwrap().0;
             let f = tx.dict_mut(id)?;
             f.set("V", text::string("Undrawn answer"));

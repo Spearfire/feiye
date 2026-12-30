@@ -4,7 +4,7 @@ use crate::session::{Stamp, State};
 use crate::{write_atomic, App, Origin, Registry, Session};
 use serde::{Deserialize, Serialize};
 use core_engine::{Error, Result};
-use document_engine::SaveStyle;
+use atlas_engine::SaveStyle;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -108,7 +108,8 @@ fn open(app: &Arc<App>, a: Open) -> Result<State> {
     let name = e.path.as_deref().map_or(e.name, file_name);
     let origin = Origin { path: e.path, name };
     let seen = e.seen;
-    let s = app.add_session(|id| Session::open(id, app.engine.clone(), origin, bytes, a.password.as_deref()))?;
+    let password = super::security::unlock(app, &bytes, a.password.as_deref())?;
+    let s = app.add_session(|id| Session::open(id, app.engine.clone(), origin, bytes, password.as_deref()))?;
     if seen.is_some() {
         s.set_seen(seen);
     }

@@ -1,10 +1,13 @@
 import { create } from "zustand"
 import { roughGeometry } from "./geometry"
 import type { Update } from "./host"
+import type { Count } from "./counts"
+import type { Details } from "./details"
 import type { PasswordStyle } from "./passwords"
 import type {
-  Align, Annot, AnnotKind, Color, DocState, Field, Font, Geometry, LineEnd, Point, RecentFile, SearchHit,
+  Align, Annot, AnnotKind, Color, DocState, Field, Font, Geometry, LineEnd, Point, RecentFile, SearchHit, SearchOptions,
 } from "./types"
+import type { Recipe } from "@/dialogs/batch-dialog"
 
 export type LeftPanel = "pages" | "outline" | "search" | "comments" | "attachments" | "layers" | "signatures"
 export type RightPanel = "comment" | "sign" | "form" | "edit" | "pages" | "redact" | "measure" | "protect" | "export" | "compare"
@@ -12,7 +15,7 @@ export type PageMode = "single" | "continuous" | "double" | "double-continuous"
 export type Fit = "width" | "page" | "none"
 export type Tool =
   | "select" | "hand" | "snapshot" | "zoom" | "eraser" | "link" | "add-text" | "add-image" | "edit-content" | "crop"
-  | "blur" | "pixelate" | "blackout" | "whiteout" | "signature-field" | "calibrate" | "check" | "cross" | "dot" | "signature" | "initials" | "date"
+  | "blur" | "pixelate" | "blackout" | "whiteout" | "signature-field" | "calibrate" | "check" | "cross" | "dot" | "signature" | "initials" | "date" | "detail" | "count"
   | `field-${Field["kind"]}`
   | AnnotKind
 
@@ -90,11 +93,15 @@ export interface Prefs {
   styles: Partial<Record<string, Partial<Style>>>
   measure: { scale: number; unit: string; precision: number }
   snap: boolean
+  counts: Count[]
+  voice: string
+  voice_speed: number
   snap_fill: boolean
   fill_across: Align
   fill_down: "center" | "line"
   date_format: string
   center_signature: boolean
+  details: Details
   password: PasswordStyle
   hide_annots: boolean
   sticky: boolean
@@ -111,6 +118,21 @@ export interface Prefs {
   hidden_tools: RightPanel[]
   timestamp_server: string
   comments: "written" | "all"
+  redact_code: Code
+  recipes: Recipe[]
+  /** The settings that an organization has fixed. */
+  managed: (keyof Prefs)[]
+}
+/** What is written on the box that a redaction leaves. */
+export interface Code {
+  set: "none" | "foia" | "privacy" | "own"
+  text: string
+}
+/** What a search for things to redact looks for. */
+export interface Wanted {
+  patterns: string[]
+  words: string
+  how: SearchOptions
 }
 export interface Colors {
   text: Color
@@ -120,6 +142,7 @@ export interface Colors {
 }
 export const defaultColors: Colors = { text: "#a7d8cd", frame: "#155dfc", fields: "#8fc7ff", hits: "#fff085" }
 export const defaultPrefs: Prefs = {
+  managed: [],
   theme: "system",
   paper: "normal",
   author: "",
@@ -138,11 +161,15 @@ export const defaultPrefs: Prefs = {
   styles: {},
   measure: { scale: 25.4 / 72, unit: "mm", precision: 1 },
   snap: true,
+  counts: [],
+  voice: "",
+  voice_speed: 1,
   snap_fill: true,
   fill_across: "left",
   fill_down: "center",
   date_format: "system",
   center_signature: true,
+  details: {},
   password: { length: 20, upper: true, lower: true, numbers: true, symbols: true, clear: true },
   hide_annots: false,
   sticky: false,
@@ -159,6 +186,8 @@ export const defaultPrefs: Prefs = {
   hidden_tools: [],
   timestamp_server: "http://timestamp.digicert.com",
   comments: "written",
+  redact_code: { set: "none", text: "" },
+  recipes: [],
 }
 
 const base: Style = {
@@ -198,7 +227,7 @@ const toolDefaults: Partial<Record<string, Partial<Style>>> = {
   signature: { color: "#1e3a8a" },
 }
 /** Text that is typed or filled in anywhere lines up the same way. */
-export const FILLS_IN = ["typewriter", "add-text", "date"]
+export const FILLS_IN = ["typewriter", "add-text", "date", "detail"]
 export const styleFor = (prefs: Prefs, tool: string): Style => ({ ...base, ...toolDefaults[tool], ...prefs.styles[tool], ...(FILLS_IN.includes(tool) && { align: prefs.fill_across }) })
 
 interface JobInfo {
@@ -211,7 +240,7 @@ interface JobInfo {
 }
 export type DialogState =
   | null
-  | { kind: "print" | "settings" | "shortcuts" | "about" | "properties" | "palette" | "goto" | "protect" | "timestamp" | "sanitize" | "optimize" | "merge" | "ocr" | "sign-pad" | "insert" | "labels" | "crop" | "resize" | "replace" | "zoom" }
+  | { kind: "print" | "settings" | "shortcuts" | "about" | "properties" | "palette" | "goto" | "folder" | "collect" | "details" | "contents" | "scan" | "lock" | "share" | "preserve" | "protect" | "timestamp" | "sanitize" | "optimize" | "inks" | "merge" | "ocr" | "sign-pad" | "insert" | "labels" | "crop" | "resize" | "replace" | "zoom" }
   | { kind: "batch"; bates?: boolean }
   | { kind: "extract"; split?: boolean }
   | { kind: "export"; format?: string; protect?: boolean }
@@ -224,7 +253,7 @@ export type DialogState =
   | { kind: "update"; update: Update }
 
 export type AskState =
-  | { kind: "password"; path: string; wrong: boolean; resolve: (pw: string | null) => void }
+  | { kind: "password"; path: string; note?: string; wrong: boolean; resolve: (pw: string | null) => void }
   | { kind: "unsaved"; names: string[]; resolve: (r: "save" | "discard" | "cancel") => void }
   | { kind: "confirm"; title: string; body: string; action: string; danger?: boolean; resolve: (ok: boolean) => void }
   | { kind: "redactions"; name: string; count: number; resolve: (r: "apply" | "keep" | "cancel") => void }
@@ -241,6 +270,10 @@ interface State {
   ask: AskState | null
   typing: boolean
   date: Date | null
+  /** The saved detail that is placed with the next click. */
+  detail: string
+  counting: string
+  replacing: boolean
   clip: { doc: number; ids: string[]; at: string; times: number } | null
   jobs: JobInfo[]
   reading: boolean
@@ -259,6 +292,9 @@ export const useStore = create<State>(() => ({
   ask: null,
   typing: false,
   date: null,
+  detail: "",
+  counting: "",
+  replacing: false,
   clip: null,
   jobs: [],
   reading: false,

@@ -1,8 +1,8 @@
 use crate::canvas::{x_name, Canvas};
 use crate::lexer;
 use core_engine::{Matrix, Result};
-use document_engine::lopdf::{Dictionary, Document, Object, ObjectId, Stream};
-use document_engine::{structure as st, Tx};
+use atlas_engine::lopdf::{Dictionary, Document, Object, ObjectId, Stream};
+use atlas_engine::{structure as st, Tx};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Layer {

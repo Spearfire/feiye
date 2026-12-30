@@ -4,7 +4,7 @@ members = ["crates/*", "apps/devserver", "apps/desktop/src-tauri", "apps/setup"]
 default-members = ["crates/*", "apps/devserver"]
 
 [workspace.package]
-version = "0.6.4"
+version = "0.7.0"
 edition = "2021"
 license = "GPL-3.0-only"
 
@@ -20,17 +20,17 @@ flate2 = "1.1"
 log = "0.4"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff", "bmp", "gif", "webp"] }
 core_engine = { path = "crates/core_engine" }
-document_engine = { path = "crates/document_engine" }
+atlas_engine = { path = "crates/atlas_engine" }
 content_engine = { path = "crates/content_engine" }
-render_engine = { path = "crates/render_engine" }
-annotation_engine = { path = "crates/annotation_engine" }
-form_engine = { path = "crates/form_engine" }
-edit_engine = { path = "crates/edit_engine" }
-redaction_engine = { path = "crates/redaction_engine" }
-security_engine = { path = "crates/security_engine" }
-export_engine = { path = "crates/export_engine" }
-print_engine = { path = "crates/print_engine" }
-accuracy_engine = { path = "crates/accuracy_engine" }
+apollo_engine = { path = "crates/apollo_engine" }
+siren_engine = { path = "crates/siren_engine" }
+sphinx_engine = { path = "crates/sphinx_engine" }
+vulcan_engine = { path = "crates/vulcan_engine" }
+lethe_engine = { path = "crates/lethe_engine" }
+cerberus_engine = { path = "crates/cerberus_engine" }
+mercury_engine = { path = "crates/mercury_engine" }
+phoenix_engine = { path = "crates/phoenix_engine" }
+argus_engine = { path = "crates/argus_engine" }
 platform_engine = { path = "crates/platform_engine" }
 app_engine = { path = "crates/app_engine" }
 

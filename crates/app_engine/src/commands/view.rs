@@ -2,8 +2,8 @@ use super::document::Doc;
 use crate::{App, Permission, Registry};
 use serde::{Deserialize, Serialize};
 use core_engine::{PageGeometry, Result};
-use document_engine::structure as st;
-use render_engine::{RenderOptions, SearchHit, SearchQuery, Tile};
+use atlas_engine::structure as st;
+use apollo_engine::{RenderOptions, SearchHit, SearchQuery, Tile};
 use std::sync::Arc;
 
 #[derive(Deserialize)]

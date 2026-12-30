@@ -14,7 +14,7 @@ export const FormLayer = memo(function FormLayer({ tab, page, t, designing, show
   const fields = tab.fields?.filter((f) => f.page === page) ?? []
   return (
     <div className="contents" inert={!["select", "hand"].includes(tool)}>
-      {fields.map((f) => (designing ? <Designer key={f.id} tab={tab} f={f} t={t} shown={shown} /> : <Control key={f.id} f={f} t={t} tint={tint} page={page} />))}
+      {fields.map((f) => (designing ? <Designer key={f.id} tab={tab} f={f} t={t} shown={shown} /> : <Control key={f.id} doc={tab.id} f={f} t={t} tint={tint} page={page} />))}
     </div>
   )
 })
@@ -30,14 +30,17 @@ function stepRadio(e: React.KeyboardEvent<HTMLElement>) {
   next.click()
 }
 
-function Control({ f, t, tint, page }: { f: Field; t: PageTransform; tint: boolean; page: number }) {
+function Control({ doc, f, t, tint, page }: { doc: number; f: Field; t: PageTransform; tint: boolean; page: number }) {
   const box = t.box(f.rect)
   const name = f.label || f.name
   const wanted = useRef(f.value)
-  useEffect(() => void (wanted.current = f.value), [f.value])
-  const toggle = () => {
+  const pending = useRef(0)
+  useEffect(() => void (pending.current || (wanted.current = f.value)), [f.value])
+  const toggle = async () => {
     wanted.current = wanted.current === f.on_value ? null : f.on_value!
-    void setValue(f, wanted.current)
+    pending.current++
+    await setValue(f, wanted.current)
+    if (!--pending.current) wanted.current = tabById(doc)?.fields?.find((x) => x.id === f.id)?.value ?? null
   }
   const common = {
     "data-interactive": true,
@@ -55,7 +58,7 @@ function Control({ f, t, tint, page }: { f: Field; t: PageTransform; tint: boole
   if (f.read_only && f.kind !== "signature") return null
   switch (f.kind) {
     case "checkbox":
-      return <button {...common} role="checkbox" aria-checked={f.value === f.on_value} onClick={toggle} />
+      return <button {...common} role="checkbox" aria-checked={f.value === f.on_value} onClick={() => void toggle()} />
     case "radio":
       return <button {...common} role="radio" aria-checked={f.value === f.on_value} onClick={() => void setValue(f, f.on_value!)} onKeyDown={stepRadio} />
     case "signature":

@@ -83,6 +83,13 @@ export async function start(files, port = process.env.PORT ?? "4397") {
       await settled()
     },
     settled,
+    /** A closed list takes the focus back a moment later, which nobody is quick enough to get in the way of. */
+    async pick(box, option) {
+      await box.click()
+      await page.getByRole("option", option).click()
+      await page.waitForFunction(() => document.activeElement?.matches("[role=combobox]"))
+      await settled()
+    },
     async test(name, run) {
       if (process.env.ONLY && !name.includes(process.env.ONLY)) return
       problems.length = 0

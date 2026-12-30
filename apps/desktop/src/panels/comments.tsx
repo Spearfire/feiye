@@ -12,6 +12,7 @@ import { Item, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
+import { countOf } from "@/lib/counts"
 import { attempt, change, setPrefs } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import { get, patchTab, set, useStore, type Tab } from "@/lib/store"
@@ -31,7 +32,7 @@ const KIND: Record<AnnotKind, [string, LucideIcon]> = {
 const FILLED: Record<string, [string, LucideIcon]> = {
   "Check Mark": ["Check Mark", CheckIcon], "Cross Mark": ["Cross Mark", X], Dot: ["Dot", CircleDot], Date: ["Date", CalendarDays], Signature: ["Signature", Signature], Initials: ["Initials", Signature],
 }
-export const kindOf = (a: Annot) => FILLED[a.subject] ?? KIND[a.kind]
+export const kindOf = (a: Annot): [string, LucideIcon] => (countOf(a) ? [countOf(a)!, CircleDot] : (FILLED[a.subject] ?? KIND[a.kind]))
 const PAGE_TEXT: AnnotKind[] = ["textbox", "typewriter", "stamp"]
 const REMARKS: AnnotKind[] = ["note", "caret", "replace", "callout"]
 const written = (a: Annot, replies: Annot[]) =>

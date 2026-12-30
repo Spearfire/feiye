@@ -1,8 +1,8 @@
 use crate::catalogue;
 use crate::metrics as m;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use document_engine::lopdf::{dictionary, Object, ObjectId, Stream};
-use document_engine::Tx;
+use atlas_engine::lopdf::{dictionary, Object, ObjectId, Stream};
+use atlas_engine::Tx;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -592,7 +592,7 @@ pub(crate) fn embed(tx: &mut Tx, face: &Face, glyphs: &BTreeMap<u16, String>) ->
     Some((font, map))
 }
 
-pub(crate) fn compressed(dict: document_engine::lopdf::Dictionary, data: Vec<u8>) -> Stream {
+pub(crate) fn compressed(dict: atlas_engine::lopdf::Dictionary, data: Vec<u8>) -> Stream {
     let mut s = Stream::new(dict, data);
     let _ = s.compress();
     s

@@ -14,7 +14,18 @@ export interface Permissions {
   copy: boolean
   accessibility: boolean
 }
-const EVERYTHING: Permissions = { print: "high", change: "any", copy: true, accessibility: true }
+export const EVERYTHING: Permissions = { print: "high", change: "any", copy: true, accessibility: true }
+
+export function Limits({ value, onChange }: { value: Permissions; onChange: (p: Permissions) => void }) {
+  return (
+    <>
+      <Row label="Printing"><Choice label="Printing" value={value.print} onChange={(print) => onChange({ ...value, print })} options={[["high", "Allowed"], ["low", "Low Resolution Only"], ["none", "Not Allowed"]]} /></Row>
+      <Row label="Changes"><Choice label="Changes" value={value.change} onChange={(change) => onChange({ ...value, change })} options={[["any", "Anything Except Extracting"], ["comment", "Comments and Form Filling"], ["fill", "Form Filling and Signing"], ["assemble", "Page Organizing"], ["none", "None"]]} /></Row>
+      <Check label="Allow Copying Text and Images" checked={value.copy} onChange={(copy) => onChange({ ...value, copy })} />
+      <Check label="Allow Screen Readers" checked={value.accessibility} onChange={(accessibility) => onChange({ ...value, accessibility })} />
+    </>
+  )
+}
 
 function PasswordOptions({ style, onChange }: { style: PasswordStyle; onChange: (s: PasswordStyle) => void }) {
   const least = shortest(style)
@@ -89,10 +100,7 @@ export function useProtection() {
         <>
           {secret("Permissions Password", owner, setOwner, undefined, same)}
           {same && <FieldError>Use a different password for permissions than for opening.</FieldError>}
-          <Row label="Printing"><Choice label="Printing" value={perms.print} onChange={(print) => setPerms({ ...perms, print })} options={[["high", "Allowed"], ["low", "Low Resolution Only"], ["none", "Not Allowed"]]} /></Row>
-          <Row label="Changes"><Choice label="Changes" value={perms.change} onChange={(change) => setPerms({ ...perms, change })} options={[["any", "Anything Except Extracting"], ["comment", "Comments and Form Filling"], ["fill", "Form Filling and Signing"], ["assemble", "Page Organizing"], ["none", "None"]]} /></Row>
-          <Check label="Allow Copying Text and Images" checked={perms.copy} onChange={(copy) => setPerms({ ...perms, copy })} />
-          <Check label="Allow Screen Readers" checked={perms.accessibility} onChange={(accessibility) => setPerms({ ...perms, accessibility })} />
+          <Limits value={perms} onChange={setPerms} />
           <FieldDescription>Limits rely on the other app respecting them. Only a password to open truly locks the content.</FieldDescription>
         </>
       )}

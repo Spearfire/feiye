@@ -1,10 +1,10 @@
 use super::named;
 use crate::{write_atomic, App, Permission, Registry, Session};
 use serde::Deserialize;
-use annotation_engine::{self as annot, Annot, ExchangeFormat, Kind, Props, Sort, Status, SummaryFormat, SummaryOptions};
+use siren_engine::{self as annot, Annot, ExchangeFormat, Kind, Props, Sort, Status, SummaryFormat, SummaryOptions};
 use core_engine::{Color, Point, Rect, Result};
-use document_engine::Tx;
-use render_engine::RenderDoc;
+use atlas_engine::Tx;
+use apollo_engine::RenderDoc;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -143,7 +143,7 @@ fn add(app: &App, a: Add) -> Result<Vec<Annot>> {
         let what = annot::name(&made.iter().map(|m| (Some(m.kind), m.subject.clone())).collect::<Vec<_>>());
         let label = named::on(&format!("Add {what}"), &made.iter().map(|m| m.page).collect::<Vec<_>>());
         let detail = match &made[..] {
-            [one] => one.measure.as_ref().and_then(|m| m.label.as_deref()).or(one.file_name.as_deref()).unwrap_or(&one.contents),
+            [one] => one.measure.as_ref().and_then(|m| m.label.as_deref()).or(one.file_name.as_deref()).or(one.subject.strip_prefix(annot::COUNT)).unwrap_or(&one.contents),
             _ => "",
         };
         if !made.is_empty() {
@@ -192,7 +192,7 @@ pub fn register(r: &mut Registry) {
         let pages = a.pages.as_deref();
         let label = named::on(if a.forms { "Flatten Comments and Fields" } else { "Flatten Comments" }, pages.unwrap_or_default());
         app.session(a.doc)?.edit(Permission::Modify, &label, |tx| {
-            let fields = if a.forms { form_engine::flatten(tx, pages)? } else { 0 };
+            let fields = if a.forms { sphinx_engine::flatten(tx, pages)? } else { 0 };
             Ok(fields + annot::flatten(tx, pages, a.forms)?)
         })
     });

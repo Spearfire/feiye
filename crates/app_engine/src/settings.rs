@@ -25,41 +25,65 @@ const MAX_RECENT: usize = 50;
 
 const SECTIONS: &[(&str, &[&str])] = &[
     ("appearance", &["theme", "theme_button", "colors", "palette", "status_bar", "selection_bar", "hidden_tools"]),
-    ("viewing", &["mode", "fit", "paper", "left", "right", "drag_pages", "highlight_fields", "hide_annots", "single_keys", "shortcuts"]),
+    ("viewing", &["mode", "fit", "paper", "left", "right", "drag_pages", "highlight_fields", "hide_annots", "single_keys", "shortcuts", "voice", "voice_speed"]),
     ("commenting", &["author", "comments", "sticky", "stamps_at_cursor", "styles"]),
-    ("filling", &["snap_fill", "fill_across", "fill_down", "date_format", "center_signature"]),
-    ("measuring", &["units", "measure", "snap"]),
+    ("filling", &["snap_fill", "fill_across", "fill_down", "date_format", "center_signature", "details"]),
+    ("measuring", &["units", "measure", "snap", "counts"]),
     ("history", &["history", "history_side", "history_folded"]),
     ("internet", &["lockdown", "update_check", "timestamp_server"]),
     ("files", &["restore", "reopen", "asked_default", RECENT]),
     ("printing", &["print", PRINTERS]),
+    ("redacting", &["redact_code"]),
+    ("batch", &["recipes"]),
     ("passwords", &["password"]),
     ("signing", &["signatures", CERTIFICATES]),
 ];
 const OTHER: &str = "other";
+/// The names of the settings that somebody else has fixed. The interface reads it, nothing stores it.
+const MANAGED: &str = "managed";
+const SWITCHES: [&str; 4] = ["lockdown", "update_check", "restore", "asked_default"];
+const TEXTS: [&str; 2] = ["timestamp_server", "author"];
+
+/// What the organization that looks after this PC has decided.
+pub(crate) fn fixed() -> Settings {
+    use platform_engine::policy::{switch, text};
+    let switches = SWITCHES.iter().filter_map(|k| Some((k.to_string(), switch(k)?.into())));
+    let texts = TEXTS.iter().filter_map(|k| Some((k.to_string(), text(k)?.into())));
+    switches.chain(texts).collect()
+}
 
 pub struct Store {
     file: PathBuf,
     all: Mutex<Settings>,
+    fixed: Settings,
 }
 
 impl Store {
-    pub(crate) fn load(folder: &Path) -> Store {
+    pub(crate) fn load(folder: &Path, fixed: Settings) -> Store {
         let all = open(folder);
-        obey(&all);
-        Store { file: folder.join(FILE), all: Mutex::new(all) }
+        let store = Store { file: folder.join(FILE), all: Mutex::new(all), fixed };
+        store.obey(&store.all.lock());
+        store
+    }
+    fn obey(&self, s: &Settings) {
+        let lockdown = self.fixed.get("lockdown").or_else(|| s.get("lockdown"));
+        core_engine::net::set_lockdown(lockdown == Some(&Value::Bool(true)));
     }
     pub fn settings(&self) -> Settings {
         let mut s = self.all.lock().clone();
         s.retain(|k, _| ![RECENT, PRINTERS, CERTIFICATES].contains(&k.as_str()));
+        s.extend(self.fixed.clone());
+        if !self.fixed.is_empty() {
+            s.insert(MANAGED.into(), self.fixed.keys().cloned().collect());
+        }
         s
     }
     pub fn update_settings(&self, patch: Settings) -> Result<Settings> {
         let mut s = self.all.lock();
-        for (k, v) in patch {
+        for (k, v) in patch.into_iter().filter(|(k, _)| k != MANAGED && !self.fixed.contains_key(k)) {
             if v.is_null() { s.remove(&k) } else { s.insert(k, v) };
         }
-        obey(&s);
+        self.obey(&s);
         write(&self.file, &s)?;
         drop(s);
         Ok(self.settings())
@@ -88,10 +112,6 @@ impl Store {
 
 fn pick<T: DeserializeOwned + Default>(s: &Settings, name: &str) -> T {
     s.get(name).and_then(|v| T::deserialize(v).ok()).unwrap_or_default()
-}
-
-fn obey(s: &Settings) {
-    core_engine::net::set_lockdown(s.get("lockdown") == Some(&Value::Bool(true)));
 }
 
 fn open(folder: &Path) -> Settings {
@@ -198,4 +218,26 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
         let _ = std::fs::remove_file(&tmp);
     }
     Ok(result?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_an_organization_fixed_stays_as_it_is() {
+        let dir = std::env::temp_dir().join(format!("feiye-fixed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let set = |list: &[(&str, Value)]| list.iter().map(|(k, v)| (k.to_string(), v.clone())).collect::<Settings>();
+        Store::load(&dir, Settings::new()).update_settings(set(&[("author", "Ada".into())])).unwrap();
+
+        let s = Store::load(&dir, set(&[("update_check", false.into()), ("author", "The Office".into())]));
+        let now = s.update_settings(set(&[("update_check", true.into()), ("units", "in".into()), (MANAGED, Value::Null)])).unwrap();
+        assert_eq!((&now["update_check"], &now["author"], &now["units"]), (&false.into(), &"The Office".into(), &"in".into()));
+        assert_eq!(now[MANAGED], serde_json::json!(["author", "update_check"]));
+
+        let free = Store::load(&dir, Settings::new()).settings();
+        assert_eq!((&free["author"], &free["units"], free.contains_key("update_check")), (&"Ada".into(), &"in".into(), false));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

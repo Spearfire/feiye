@@ -6,6 +6,8 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 pub enum Error {
     #[error("This document is protected. Enter its password to open it.")]
     PasswordRequired,
+    #[error("This document is locked to certain people. Enter the password of the certificate \"{0}\" to open it.")]
+    CertificatePassword(String),
     #[error("That password is not correct.")]
     BadPassword,
     #[error("The document's security settings do not allow this: {0}")]
@@ -36,6 +38,7 @@ impl Error {
     pub fn code(&self) -> &'static str {
         match self {
             Error::PasswordRequired => "password_required",
+            Error::CertificatePassword(_) => "certificate_password",
             Error::BadPassword => "bad_password",
             Error::NotPermitted(_) => "not_permitted",
             Error::NotFound(_) => "not_found",

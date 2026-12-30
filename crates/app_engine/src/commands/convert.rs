@@ -2,13 +2,13 @@ use super::document::Doc;
 use crate::session::State;
 use crate::{App, Job, Origin, Permission, Registry, Session};
 use serde::{Deserialize, Serialize};
-use export_engine::export::{self, Format};
-use export_engine::{compare, create, optimize, ImageColor, ImageExport, ImageFormat};
+use mercury_engine::export::{self, Format};
+use mercury_engine::{compare, create, optimize, ImageColor, ImageExport, ImageFormat};
 use core_engine::{Error, Result};
-use document_engine::lopdf::Document;
-use document_engine::{structure as st, WorkingDoc};
-use render_engine::RenderDoc;
-use security_engine::protect;
+use atlas_engine::lopdf::Document;
+use atlas_engine::{structure as st, WorkingDoc};
+use apollo_engine::RenderDoc;
+use cerberus_engine::protect;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -180,11 +180,11 @@ fn images(app: &Arc<App>, a: Images) -> Result<Vec<PathBuf>> {
         transparent: a.transparent,
         annotations: a.annotations,
     };
-    export_engine::export_images(&view, &a.dir, &pages, &o, &track(app, &a.job))
+    mercury_engine::export_images(&view, &a.dir, &pages, &o, &track(app, &a.job))
 }
 
-fn subset(doc: &Document, pages: &[usize]) -> Result<Document> {
-    let mut part = edit_engine::new_doc::extract(&edit_engine::Source::new(doc), pages)?.doc()?.clone();
+pub(super) fn subset(doc: &Document, pages: &[usize]) -> Result<Document> {
+    let mut part = vulcan_engine::new_doc::extract(&vulcan_engine::Source::new(doc), pages)?.doc()?.clone();
     part.version = doc.version.clone();
     Ok(part)
 }
@@ -195,6 +195,10 @@ fn file(app: &Arc<App>, a: File) -> Result<Vec<PathBuf>> {
     super::not_open(app, &a.path)?;
     let (mut doc, mut view) = snapshot(&s)?;
     let mut pages = chosen(a.pages, view.page_count())?;
+    let mut options = a.options.unwrap_or_default();
+    if a.format == Format::Pdfx4 {
+        options.intended = mercury_engine::inks::intended(&doc);
+    }
     if a.format.is_pdf_copy() {
         if !every_page(&pages, view.page_count()) {
             doc = subset(&doc, &pages)?;
@@ -202,13 +206,12 @@ fn file(app: &Arc<App>, a: File) -> Result<Vec<PathBuf>> {
         }
     } else if a.format != Format::PdfImage && doc.catalog().is_ok_and(|c| c.has(b"AcroForm")) {
         let mut scratch = WorkingDoc::open(s.work(|w| Ok(w.bytes()))?.to_vec(), None)?;
-        scratch.edit("Flatten Form", |tx| form_engine::flatten(tx, None).map(|_| ()))?;
+        scratch.edit("Flatten Form", |tx| sphinx_engine::flatten(tx, None).map(|_| ()))?;
         doc = scratch.doc()?.clone();
         view = Arc::new(app.engine.open(scratch.bytes(), None)?);
     }
     let name = base_name(&s);
     let source = export::Source { engine: &app.engine, view: &view, doc: &doc, name: &name };
-    let options = a.options.unwrap_or_default();
     export::export_file(&source, &a.path, a.format, &pages, &options, &track(app, &a.job))
 }
 
@@ -229,20 +232,20 @@ fn pdf(app: &Arc<App>, a: Pdf) -> Result<Vec<PathBuf>> {
     }
     let all = every_page(&pages, st::pages(&doc).len());
     let mut scratch = WorkingDoc::open(bytes.to_vec(), None)?;
-    let mut out = if st::is_signed(&doc) { bytes.to_vec() } else { scratch.export(document_engine::SaveStyle::Compact)? };
+    let mut out = if st::is_signed(&doc) { bytes.to_vec() } else { scratch.export(atlas_engine::SaveStyle::Compact)? };
     if a.flatten {
         scratch.edit("Flatten", |tx| {
-            form_engine::flatten(tx, None)?;
-            annotation_engine::flatten(tx, None, true).map(|_| ())
+            sphinx_engine::flatten(tx, None)?;
+            siren_engine::flatten(tx, None, true).map(|_| ())
         })?;
     }
     if a.sanitize {
         let items: Vec<String> = HIDDEN.map(String::from).to_vec();
-        redaction_engine::sanitize::apply(&mut scratch, &app.engine, &items, |_| Ok(0))?;
+        lethe_engine::sanitize::apply(&mut scratch, &app.engine, &items, |_| Ok(0))?;
     }
     if a.flatten || a.sanitize {
         doc = scratch.doc()?.clone();
-        out = scratch.export(document_engine::SaveStyle::Compact)?;
+        out = scratch.export(atlas_engine::SaveStyle::Compact)?;
     }
     if !all {
         doc = subset(&doc, &pages)?;
@@ -253,12 +256,12 @@ fn pdf(app: &Arc<App>, a: Pdf) -> Result<Vec<PathBuf>> {
     }
     if !all && !a.reduce || version.is_some() {
         let v = version.map_or_else(|| doc.version.clone(), String::from);
-        out = export_engine::write_version(&mut doc, &v)?;
+        out = mercury_engine::write_version(&mut doc, &v)?;
     }
     if let Some(p) = a.protect {
         let mut w = WorkingDoc::open(out, None)?;
         protect::set(&mut w, p)?;
-        out = protect::seal(&mut w, document_engine::SaveStyle::Compact)?;
+        out = protect::seal(&mut w, atlas_engine::SaveStyle::Compact)?;
     }
     crate::write_atomic(&a.path, &out)?;
     progress(1, 1)?;
@@ -271,7 +274,7 @@ fn extract(app: &Arc<App>, a: Extract) -> Result<Vec<PathBuf>> {
     let (doc, view) = snapshot(&s)?;
     let pages = chosen(a.pages, view.page_count())?;
     let min = a.min_size.unwrap_or(16);
-    export_engine::extract_images(&app.engine, &doc, &a.dir, &base_name(&s), &pages, min, &track(app, &a.job))
+    mercury_engine::extract_images(&app.engine, &doc, &a.dir, &base_name(&s), &pages, min, &track(app, &a.job))
 }
 
 fn run_optimizer(app: &Arc<App>, a: Optimize) -> Result<Sizes> {
@@ -286,7 +289,7 @@ fn run_optimizer(app: &Arc<App>, a: Optimize) -> Result<Sizes> {
     }
     if a.flatten_forms {
         let mut scratch = WorkingDoc::open(bytes.to_vec(), None)?;
-        scratch.edit("Flatten Form", |tx| form_engine::flatten(tx, None).map(|_| ()))?;
+        scratch.edit("Flatten Form", |tx| sphinx_engine::flatten(tx, None).map(|_| ()))?;
         doc = scratch.doc()?.clone();
     }
     let mut settings = optimize::Settings::from(a.preset.unwrap_or_default());
@@ -311,7 +314,7 @@ fn run_optimizer(app: &Arc<App>, a: Optimize) -> Result<Sizes> {
     Ok(Sizes { before, after })
 }
 
-fn open_new(app: &Arc<App>, from: Option<&PathBuf>, bytes: Vec<u8>) -> Result<State> {
+pub(super) fn open_new(app: &Arc<App>, from: Option<&PathBuf>, bytes: Vec<u8>) -> Result<State> {
     let stem = from.and_then(|p| p.file_stem()).map_or("Untitled".into(), |s| s.to_string_lossy().into_owned());
     let origin = Origin { path: None, name: format!("{stem}.pdf") };
     let s = app.add_session(|id| {

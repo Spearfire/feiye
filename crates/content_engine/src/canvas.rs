@@ -1,8 +1,8 @@
 use crate::font::{compressed, embed, segments, Align, Face, Font, Glyph, Segment};
 use core_engine::{Color, Matrix, Point, Rect};
-use document_engine::lopdf::{dictionary, Dictionary, ObjectId};
-use document_engine::structure as st;
-use document_engine::Tx;
+use atlas_engine::lopdf::{dictionary, Dictionary, ObjectId};
+use atlas_engine::structure as st;
+use atlas_engine::Tx;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::sync::Arc;

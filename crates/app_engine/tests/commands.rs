@@ -1,5 +1,5 @@
 use app_engine::{App, Paths, Reply};
-use document_engine::lopdf::{dictionary, Dictionary, Document, Object, Stream};
+use atlas_engine::lopdf::{dictionary, Dictionary, Document, Object, Stream};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -15,7 +15,7 @@ impl Desk {
         let dir = std::env::temp_dir().join(format!("desk-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let sub = if cfg!(windows) { "win-x64/bin" } else { "linux-x64/lib" };
-        let library = root.join("vendor/pdfium").join(sub).join(render_engine::library_name());
+        let library = root.join("vendor/pdfium").join(sub).join(apollo_engine::library_name());
         let app = App::new(Paths { library, copies: Path::new(env!("CARGO_TARGET_TMPDIR")).join("engine"), folder: dir.clone(), fonts: root.join("apps/desktop/src-tauri/fonts") }, Box::new(|_, _| {})).unwrap();
         for f in ["report.pdf", "form.pdf"] {
             std::fs::copy(root.join("tests/fixtures").join(f), dir.join(f)).unwrap();
@@ -43,7 +43,7 @@ impl Desk {
     }
     fn picture(&self, doc: u64, page: usize) -> (u32, Vec<u8>) {
         let v = self.app.session(doc as u32).unwrap().view();
-        let b = v.render(page, &render_engine::RenderOptions::default()).unwrap();
+        let b = v.render(page, &apollo_engine::RenderOptions::default()).unwrap();
         (b.width, b.data)
     }
 }
@@ -51,6 +51,178 @@ impl Drop for Desk {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.dir);
     }
+}
+
+#[test]
+fn a_whole_folder_is_searched_with_everything_below_it() {
+    let d = Desk::new("folder");
+    std::fs::create_dir_all(d.dir.join("pile/deep")).unwrap();
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures");
+    for (from, to) in [("report", "a.pdf"), ("report", "deep/b.PDF"), ("rotated", "c.pdf")] {
+        std::fs::copy(fixtures.join(format!("{from}.pdf")), d.dir.join("pile").join(to)).unwrap();
+    }
+    std::fs::write(d.dir.join("pile/broken.pdf"), b"%PDF-1.4 and then nothing").unwrap();
+    std::fs::write(d.dir.join("pile/notes.txt"), b"Feiye").unwrap();
+    let pile = d.path("pile");
+    let look = |deep: bool, text: &str| d.call("search.folder", json!({ "dir": pile, "deep": deep, "query": { "text": text } }));
+
+    let alone = d.open("report.pdf");
+    let expected = d.call("search.pages", json!({ "doc": alone, "query": { "text": "Feiye" }, "from": 0, "to": 99 })).as_array().unwrap().len();
+    assert!(expected > 0);
+    let all = look(true, "Feiye");
+    let files = all["files"].as_array().unwrap();
+    assert_eq!(files.iter().map(|f| f["name"].as_str().unwrap()).collect::<Vec<_>>(), ["a.pdf", "b.PDF"], "the folder itself comes before what is in it");
+    assert_eq!(files[1]["folder"], "deep");
+    assert!(files.iter().all(|f| f["hits"].as_array().unwrap().len() == expected));
+    assert_eq!((all["searched"].as_u64(), all["total"].as_u64(), all["stopped"].as_bool()), (Some(4), Some(4), Some(false)));
+    assert_eq!(all["unread"][0]["name"], "broken.pdf", "a damaged file is named, not passed over");
+    assert_eq!(look(false, "Feiye")["files"].as_array().unwrap().len(), 1);
+    assert_eq!(look(true, "nowhere to be found")["files"].as_array().unwrap().len(), 0);
+    assert!(d.try_call("search.folder", json!({ "dir": pile, "query": { "text": "(", "regex": true } })).is_err());
+    assert!(d.try_call("search.folder", json!({ "dir": d.path("missing"), "query": { "text": "a" } })).is_err());
+}
+
+#[test]
+fn a_batch_redacts_what_it_finds_and_writes_the_code_on_the_box() {
+    let d = Desk::new("codes");
+    let step = json!({ "command": "redact.matches", "args": { "patterns": ["email"], "custom": ["Feiye"], "look": { "overlay_text": "(b)(6)", "align": "center" } } });
+    let out = d.call("batch.run", json!({ "files": [{ "path": d.path("report.pdf") }, { "path": d.path("form.pdf") }], "steps": [step], "dir": d.path("out") }));
+    assert!(out[0]["error"].is_null(), "{out}");
+    assert!(out[0]["redacted"].as_u64().unwrap() > 1);
+    assert_eq!(out[1]["redacted"], 0, "nothing to find is not a failure: {out}");
+    let doc = d.call("doc.open", json!({ "path": out[0]["files"][0] }))["id"].as_u64().unwrap();
+    let text = d.text(doc, 0);
+    assert!(!text.contains("Feiye") && !text.contains('@'), "{text}");
+    assert!(text.replace(char::is_whitespace, "").contains("(b)(6)"), "{text}");
+    let first = d.open("report.pdf");
+    assert!(d.text(first, 0).contains("Feiye"), "the original stays as it is");
+}
+
+#[test]
+fn answers_from_many_forms_become_one_table() {
+    let d = Desk::new("answers");
+    let form = d.open("form.pdf");
+    let fields = d.call("form.list", json!({ "doc": form }));
+    let texts: Vec<&str> = fields.as_array().unwrap().iter().filter(|f| f["kind"] == "text" && f["read_only"] == false && f["calculate"].is_null() && f["format"].is_null()).map(|f| f["name"].as_str().unwrap()).collect();
+    let n = d.call("form.fill", json!({ "doc": form, "label": "Fill In My Details", "values": [[texts[0], "=1+1"], ["nowhere", "x"]] }));
+    assert_eq!(n, 1);
+    assert_eq!(d.call("doc.history", json!({ "doc": form }))["steps"], json!(["Fill In My Details"]), "one step for all of it");
+    std::fs::write(d.dir.join("broken.pdf"), b"%PDF-1.4 and then nothing").unwrap();
+    std::fs::copy(d.dir.join("form.pdf"), d.dir.join("second.pdf")).unwrap();
+    let files = json!((["form.pdf", "second.pdf", "report.pdf", "broken.pdf"].map(|f| json!({ "path": d.path(f) }))));
+    let out = d.call("form.collect", json!({ "files": files, "path": d.path("all.csv"), "format": "csv" }));
+    assert_eq!((out["forms"].as_u64(), out["left"][0]["name"].as_str(), out["left"][1]["name"].as_str()), (Some(2), Some("report.pdf"), Some("broken.pdf")), "{out}");
+    let csv = std::fs::read_to_string(d.dir.join("all.csv")).unwrap();
+    let head = csv.trim_start_matches('\u{FEFF}').lines().next().unwrap();
+    assert!(head.starts_with("File,") && head.contains(texts[0]), "{head}");
+    assert!(csv.contains("\r\nform.pdf,") && csv.contains("\r\nsecond.pdf,"), "what is open counts as it is on screen: {csv}");
+    assert!(csv.contains("'=1+1"), "an answer is never a formula: {csv}");
+    d.call("form.collect", json!({ "files": files, "path": d.path("all.xlsx"), "format": "xlsx" }));
+    assert!(std::fs::read(d.dir.join("all.xlsx")).unwrap().starts_with(b"PK"));
+    assert!(d.try_call("form.collect", json!({ "files": [{ "path": d.path("report.pdf") }], "path": d.path("none.csv"), "format": "csv" })).is_err());
+    assert!(!d.dir.join("none.csv").exists());
+}
+
+/// Pages of plain lines: text, size, x, y and whether it is bold.
+fn typed(path: &Path, pages: &[&[(&str, f64, f64, f64, bool)]]) {
+    let mut doc = Document::with_version("1.7");
+    let tree = doc.new_object_id();
+    let font = |name: &str| dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => name, "Encoding" => "WinAnsiEncoding" };
+    let (plain, bold) = (doc.add_object(font("Helvetica")), doc.add_object(font("Helvetica-Bold")));
+    let kids: Vec<Object> = pages
+        .iter()
+        .map(|lines| {
+            let show = |l: &(&str, f64, f64, f64, bool)| format!("BT /{} {} Tf 1 0 0 1 {} {} Tm ({}) Tj ET\n", if l.4 { "B" } else { "R" }, l.1, l.2, l.3, l.0);
+            let content = doc.add_object(Stream::new(Dictionary::new(), lines.iter().map(show).collect::<String>().into_bytes()));
+            let fonts = dictionary! { "R" => plain, "B" => bold };
+            doc.add_object(dictionary! { "Type" => "Page", "Parent" => tree, "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()], "Contents" => content, "Resources" => dictionary! { "Font" => fonts } }).into()
+        })
+        .collect();
+    let count = kids.len() as i64;
+    doc.objects.insert(tree, dictionary! { "Type" => "Pages", "Kids" => kids, "Count" => count }.into());
+    let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => tree });
+    doc.trailer.set("Root", catalog);
+    doc.save(path).unwrap();
+}
+
+#[test]
+fn text_is_replaced_and_the_rest_of_the_line_moves_along() {
+    let d = Desk::new("replace");
+    let line = |text, x, y, bold| (text, 12.0, x, y, bold);
+    // Helvetica at 12 pt: "The cat " is 43.35 wide.
+    let first = [line("The cat ", 72.0, 700.0, false), line("sat", 115.35, 700.0, true), line("Column", 300.0, 700.0, false), line("Cat and concat", 72.0, 660.0, false), line("a wide line that sets the edge of the page", 72.0, 620.0, false)];
+    typed(&d.dir.join("cats.pdf"), &[&first, &[line("no match", 72.0, 700.0, false), line("cat", 72.0, 600.0, false)]]);
+    let doc = d.open("cats.pdf");
+    let find = |text: &str| d.call("search.pages", json!({ "doc": doc, "query": { "text": text }, "from": 0, "to": 9 })).as_array().unwrap().clone();
+    let at = |text: &str| find(text)[0]["rects"][0].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect::<Vec<_>>();
+    let before = (at("sat"), at("Column"));
+    let whole = json!({ "text": "cat", "whole_word": true });
+
+    let start = find("cat")[1]["start"].clone();
+    let one = d.call("content.replace", json!({ "doc": doc, "query": whole, "with": "Dog", "only": [0, start] }));
+    assert_eq!(one, json!({ "replaced": 1, "missed": 0, "long": [] }));
+    assert!(d.text(doc, 0).contains("The cat") && d.text(doc, 0).contains("Dog and concat"), "{}", d.text(doc, 0));
+    d.call("doc.undo", json!({ "doc": doc }));
+
+    let all = d.call("content.replace", json!({ "doc": doc, "query": whole, "with": "elephant" }));
+    assert_eq!(all, json!({ "replaced": 3, "missed": 0, "long": [] }));
+    assert!(d.text(doc, 0).contains("The elephant sat") && d.text(doc, 0).contains("elephant and concat"), "{}", d.text(doc, 0));
+    let moved = at("sat")[0] - before.0[0];
+    assert!((moved - 30.024).abs() < 0.05, "the bold word after it moves by what the line has grown: {moved}");
+    assert_eq!(at("Column"), before.1, "another column stays");
+    assert_eq!(d.call("doc.history", json!({ "doc": doc }))["steps"], json!(["Replace Text: cat → elephant"]));
+    d.call("doc.undo", json!({ "doc": doc }));
+    assert_eq!(at("sat"), before.0);
+
+    let long = d.call("content.replace", json!({ "doc": doc, "query": { "text": "Column" }, "with": "a very much longer heading than there was before" }));
+    assert_eq!(long["long"], json!([0]));
+    let swapped = d.call("content.replace", json!({ "doc": doc, "query": { "text": "(sets) (the)", "regex": true }, "with": "$2 $1" }));
+    assert!(swapped["replaced"] == 1 && d.text(doc, 0).contains("that the sets edge"));
+    assert!(d.try_call("content.replace", json!({ "doc": doc, "query": { "text": "unicorn" }, "with": "x" })).is_err());
+    let gone = d.call("content.replace", json!({ "doc": doc, "query": { "text": "concat" }, "with": "" }));
+    assert!(gone["replaced"] == 1 && !d.text(doc, 0).contains("concat"));
+}
+
+#[test]
+fn headings_become_bookmarks_and_a_contents_page() {
+    let d = Desk::new("headings");
+    let body = |y| ("Plain words that make up most of the text on this page, line after line.", 11.0, 72.0, y, false);
+    let top = |text| (text, 20.0, 72.0, 720.0, true);
+    let sub = |text, y| (text, 14.0, 72.0, y, true);
+    typed(&d.dir.join("book.pdf"), &[
+        &[top("One"), body(690.0), body(676.0), sub("First part", 640.0), body(620.0), body(606.0)],
+        &[body(700.0), sub("Second part", 640.0), body(620.0)],
+        &[top("Two"), body(690.0), body(676.0)],
+    ]);
+    let doc = d.open("book.pdf");
+    assert_eq!(d.call("outline.from_headings", json!({ "doc": doc })), 4);
+    let items = d.call("outline.get", json!({ "doc": doc }));
+    let titles = |i: &Value| i.as_array().unwrap().iter().map(|i| i["title"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    assert_eq!((titles(&items), titles(&items[0]["children"])), (vec!["One".into(), "Two".into()], vec!["First part".into(), "Second part".into()]));
+    let y = items[0]["children"][1]["y"].as_f64().unwrap();
+    assert!(items[0]["children"][1]["page"] == 1 && (640.0..665.0).contains(&y), "{y}");
+
+    assert_eq!(d.call("outline.contents", json!({ "doc": doc, "title": "Contents", "levels": 2 })), 1);
+    let text = d.text(doc, 0);
+    assert!(text.contains("Contents") && text.contains("Second part"), "{text}");
+    let links = d.call("link.list", json!({ "doc": doc, "page": 0 }));
+    let pages: Vec<u64> = links.as_array().unwrap().iter().map(|l| l["target"]["page"].as_u64().unwrap()).collect();
+    assert_eq!(pages, [1, 1, 2, 3], "the pages have moved back by one");
+    assert_eq!(d.call("outline.get", json!({ "doc": doc }))[1]["page"], 3);
+    d.call("doc.undo", json!({ "doc": doc }));
+    assert_eq!(d.call("outline.contents", json!({ "doc": doc, "levels": 1, "at": 3 })), 1);
+    let links = d.call("link.list", json!({ "doc": doc, "page": 3 }));
+    assert_eq!(links.as_array().unwrap().iter().map(|l| l["target"]["page"].clone()).collect::<Vec<_>>(), [0, 2]);
+
+    let many: Vec<(String, f64)> = (0..60).map(|n| (format!("Chapter number {n}"), 780.0 - n as f64 * 11.0)).collect();
+    let lines: Vec<_> = many.iter().map(|(t, y)| (t.as_str(), 8.0, 72.0, *y, false)).collect();
+    typed(&d.dir.join("plain.pdf"), &[&lines]);
+    let plain = d.open("plain.pdf");
+    assert!(d.try_call("outline.contents", json!({ "doc": plain, "levels": 2 })).is_err(), "no headings and no bookmarks");
+    let items: Vec<Value> = many.iter().map(|(t, _)| json!({ "title": t, "page": 0, "children": [] })).collect();
+    d.call("outline.set", json!({ "doc": plain, "items": items }));
+    assert_eq!(d.call("outline.contents", json!({ "doc": plain, "title": "Contents", "levels": 2 })), 2);
+    assert!(d.text(plain, 1).contains("Chapter number 59"));
 }
 
 fn colourful(path: &Path) {
@@ -196,7 +368,7 @@ fn tags_describe_the_page_without_changing_it() {
         }
         assert!(d.try_call("access.tag", json!({ "doc": doc, "language": "en" })).is_err(), "not twice by accident");
         d.app.session(doc as u32).unwrap().read(|pdf| {
-            for page in document_engine::structure::pages(pdf) {
+            for page in atlas_engine::structure::pages(pdf) {
                 let content = String::from_utf8_lossy(&pdf.get_page_content(page)).into_owned();
                 assert_eq!(content.matches("BDC").count() + content.matches("BMC").count(), content.matches("EMC").count());
                 assert!(content.contains("/MCID"));

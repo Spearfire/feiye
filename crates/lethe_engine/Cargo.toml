@@ -1,0 +1,18 @@
+[package]
+name = "lethe_engine"
+description = "Permanent removal of content: redaction, blur/pixelate, sanitising."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+core_engine.workspace = true
+atlas_engine.workspace = true
+content_engine.workspace = true
+apollo_engine.workspace = true
+serde.workspace = true
+image.workspace = true
+getrandom = "0.4"
+
+[dev-dependencies]
+regex.workspace = true

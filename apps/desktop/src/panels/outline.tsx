@@ -1,10 +1,11 @@
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { BookmarkPlus, ChevronRight, MoreHorizontal } from "lucide-react"
+import { BookmarkPlus, ChevronRight, Heading, ListOrdered, MoreHorizontal } from "lucide-react"
 import { useEffect, useState } from "react"
 import { EmptyNote, TextInput } from "@/components/parts"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { runAction } from "@/lib/actions"
 import { attempt, change } from "@/lib/docs"
 import { call } from "@/lib/host"
 import { bookmarkTitle } from "@/lib/pages"
@@ -52,10 +53,19 @@ export function OutlinePanel({ tab }: { tab: Tab }) {
   return (
     <>
       <ScrollArea className="flex-1"><div className="p-2">
-        {items && !items.length && <EmptyNote>No bookmarks yet. Add one for the page you are on.</EmptyNote>}
+        {items && !items.length && <EmptyNote>No bookmarks yet. Add one for the page you are on, or make them from the headings.</EmptyNote>}
         <ul>{items?.map((it, i) => <Node key={`${i}${it.title}`} it={it} siblings={items.length} path={[i]} {...shared} />)}</ul>
       </div></ScrollArea>
-      <PanelFooter><Button variant="outline" className="w-full" onClick={() => void add()}><BookmarkPlus />Add Bookmark</Button></PanelFooter>
+      <PanelFooter>
+        <Button variant="outline" className="flex-1" onClick={() => void add()}><BookmarkPlus />Add Bookmark</Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="More Ways to Add"><MoreHorizontal /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem onSelect={() => runAction("doc.headings")}><Heading />Make from Headings</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => runAction("doc.contents")}><ListOrdered />Add a Contents Page</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </PanelFooter>
     </>
   )
 }

@@ -1,0 +1,18 @@
+[package]
+name = "phoenix_engine"
+description = "Print layout, ink saving and the print job, independent of the OS."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+core_engine.workspace = true
+atlas_engine.workspace = true
+content_engine.workspace = true
+apollo_engine.workspace = true
+platform_engine.workspace = true
+serde.workspace = true
+image.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

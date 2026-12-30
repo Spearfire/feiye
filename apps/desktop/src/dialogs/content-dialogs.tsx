@@ -4,36 +4,30 @@ import { ColorPicker } from "@/components/color-picker"
 import { FontChoice } from "@/components/font-choice"
 import { Check, Choice, IconButton, NumberInput, Row, TextInput } from "@/components/parts"
 import { Button } from "@/components/ui/button"
+import { FieldDescription } from "@/components/ui/field"
 import { Opacity } from "@/panels/style-editor"
 import { attempt, change, IMAGES } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import type { Tab } from "@/lib/store"
 import type { Color, Link, Rect } from "@/lib/types"
 import { fileName } from "@/lib/utils"
-import { closeIf, Labelled, Modal, usePageRange } from "./modal"
+import { goTo } from "@/viewer/api"
+import { close, closeIf, Labelled, Modal, usePageRange } from "./modal"
 
 const POSITIONS = [["tl", "Top Left"], ["tc", "Top Center"], ["tr", "Top Right"], ["cl", "Middle Left"], ["center", "Center"], ["cr", "Middle Right"], ["bl", "Bottom Left"], ["bc", "Bottom Center"], ["br", "Bottom Right"]] as const
 type Position = (typeof POSITIONS)[number][0]
 
-type Decor = "header_footer" | "watermark" | "background" | "bates"
+export type Decor = "header_footer" | "watermark" | "background" | "bates"
+const decorDefaults = (what: Decor) => ({
+  font: "Inter", size: what === "watermark" ? 0 : 9, color: (what === "watermark" ? "#94a3b8" : what === "background" ? "#fef9c3" : "#111827") as Color,
+  texts: { tl: "", tc: "", tr: "", bl: "", bc: "", br: "" }, text: "CONFIDENTIAL", image: null as string | null, opacity: what === "watermark" ? 0.3 : 1, angle: 45, scale: 50,
+  position: (what === "bates" ? "br" : "center") as Position, behind: false, tile: false, margin: 28, prefix: "", suffix: "", digits: 6, start: 1,
+})
+export type DecorState = ReturnType<typeof decorDefaults>
 export function useDecor(what: Decor) {
-  const [font, setFont] = useState("Inter")
-  const [size, setSize] = useState(what === "watermark" ? 0 : 9)
-  const [color, setColor] = useState<Color>(what === "watermark" ? "#94a3b8" : what === "background" ? "#fef9c3" : "#111827")
-  const [texts, setTexts] = useState({ tl: "", tc: "", tr: "", bl: "", bc: "", br: "" })
-  const [text, setText] = useState("CONFIDENTIAL")
-  const [image, setImage] = useState<string | null>(null)
-  const [opacity, setOpacity] = useState(what === "watermark" ? 0.3 : 1)
-  const [angle, setAngle] = useState(45)
-  const [scale, setScale] = useState(50)
-  const [position, setPosition] = useState<Position>(what === "bates" ? "br" : "center")
-  const [behind, setBehind] = useState(false)
-  const [tile, setTile] = useState(false)
-  const [margin, setMargin] = useState(28)
-  const [prefix, setPrefix] = useState("")
-  const [suffix, setSuffix] = useState("")
-  const [digits, setDigits] = useState(6)
-  const [start, setStart] = useState(1)
+  const [state, setState] = useState(() => decorDefaults(what))
+  const { font, size, color, texts, text, image, opacity, angle, scale, position, behind, tile, margin, prefix, suffix, digits, start } = state
+  const put = (patch: Partial<DecorState>) => setState((s) => ({ ...s, ...patch }))
   const [last, setLast] = useState<keyof typeof texts>("bc")
   const style = { font: { family: font, bold: false, italic: false }, size, color }
   const spec = {
@@ -42,19 +36,19 @@ export function useDecor(what: Decor) {
     background: { title: "Background", ok: true, args: { ...(image ? { image_path: image } : { color }), opacity } },
     bates: { title: "Bates Numbering", ok: true, args: { prefix, suffix, digits, start, position, ...style } },
   }[what]
-  const pickImage = async () => setImage((await host.pickOpen({ title: "Choose an Image", filters: IMAGES }))[0] ?? null)
+  const pickImage = async () => put({ image: (await host.pickOpen({ title: "Choose an Image", filters: IMAGES }))[0] ?? null })
   const imageRow = (
     <Row label="Image">
       <Button type="button" variant="outline" className="flex-1 justify-start text-xs/relaxed font-normal" onClick={() => void pickImage()}><span className="truncate">{image ? fileName(image) : "Choose an Image"}</span></Button>
-      {image && <Button type="button" variant="outline" onClick={() => setImage(null)}>Remove</Button>}
+      {image && <Button type="button" variant="outline" onClick={() => put({ image: null })}>Remove</Button>}
     </Row>
   )
   const fontRows = (
     <>
-      <Row label="Font"><FontChoice value={font} onChange={setFont} /></Row>
-      <Row label="Size"><NumberInput label="Font Size" unit="pt" min={what === "watermark" ? 0 : 4} max={400} value={size} onChange={setSize} /></Row>
+      <Row label="Font"><FontChoice value={font} onChange={(font) => put({ font })} /></Row>
+      <Row label="Size"><NumberInput label="Font Size" unit="pt" min={what === "watermark" ? 0 : 4} max={400} value={size} onChange={(size) => put({ size })} /></Row>
       {what === "watermark" && !size && <p className="text-muted-foreground -mt-2 text-right text-xs">0 fits the text to the page</p>}
-      <Row label="Color"><ColorPicker label="Color" value={color} onChange={setColor} /></Row>
+      <Row label="Color"><ColorPicker label="Color" value={color} onChange={(color) => put({ color })} /></Row>
     </>
   )
   const ui = (
@@ -64,53 +58,53 @@ export function useDecor(what: Decor) {
           {([["Header", ["tl", "tc", "tr"]], ["Footer", ["bl", "bc", "br"]]] as const).map(([l, keys]) => (
             <Labelled key={l} label={l}>
               <div className="grid grid-cols-3 gap-2">
-                {keys.map((k, i) => <TextInput key={k} aria-label={`${l} ${["left", "center", "right"][i]}`} placeholder={["Left", "Center", "Right"][i]} className={["text-left", "text-center", "text-right"][i]} value={texts[k]} onFocus={() => setLast(k)} onChange={(e) => setTexts({ ...texts, [k]: e.target.value })} />)}
+                {keys.map((k, i) => <TextInput key={k} aria-label={`${l} ${["left", "center", "right"][i]}`} placeholder={["Left", "Center", "Right"][i]} className={["text-left", "text-center", "text-right"][i]} value={texts[k]} onFocus={() => setLast(k)} onChange={(e) => put({ texts: { ...texts, [k]: e.target.value } })} />)}
               </div>
             </Labelled>
           ))}
           <div className="grid grid-cols-5 gap-3">
             {[["{page}", "Page"], ["{pages}", "Page Count"], ["{date}", "Date"], ["{title}", "Title"], ["{file}", "File Name"]].map(([t, l]) => (
-              <Button key={t} type="button" variant="outline" className="px-0 text-xs font-normal" onClick={() => setTexts({ ...texts, [last]: texts[last] + t })}>{l}</Button>
+              <Button key={t} type="button" variant="outline" className="px-0 text-xs font-normal" onClick={() => put({ texts: { ...texts, [last]: texts[last] + t } })}>{l}</Button>
             ))}
           </div>
           {fontRows}
-          <Row label="Margin"><NumberInput label="Margin" unit="pt" min={0} max={300} value={margin} onChange={setMargin} /></Row>
-          <Row label="First Page Number"><NumberInput label="First Page Number" min={0} value={start} onChange={(v) => setStart(Math.round(v))} /></Row>
+          <Row label="Margin"><NumberInput label="Margin" unit="pt" min={0} max={300} value={margin} onChange={(margin) => put({ margin })} /></Row>
+          <Row label="First Page Number"><NumberInput label="First Page Number" min={0} value={start} onChange={(v) => put({ start: Math.round(v) })} /></Row>
         </>
       )}
       {what === "watermark" && (
         <>
-          {!image && <Row label="Text"><TextInput aria-label="Text" value={text} onChange={(e) => setText(e.target.value)} /></Row>}
+          {!image && <Row label="Text"><TextInput aria-label="Text" value={text} onChange={(e) => put({ text: e.target.value })} /></Row>}
           {imageRow}
-          {image ? <Row label="Size"><NumberInput label="Image Size" unit="%" min={1} max={400} value={scale} onChange={setScale} /></Row> : fontRows}
-          <Opacity value={opacity} onChange={setOpacity} />
-          <Row label="Angle"><NumberInput label="Angle" unit="°" min={-360} max={360} step={15} value={angle} onChange={setAngle} /></Row>
-          <Row label="Position"><Choice label="Position" disabled={tile} value={position} onChange={setPosition} options={POSITIONS} /></Row>
-          <Check label="Repeat Across the Page" checked={tile} onChange={setTile} />
-          <Check label="Place Behind the Page Content" checked={behind} onChange={setBehind} />
+          {image ? <Row label="Size"><NumberInput label="Image Size" unit="%" min={1} max={400} value={scale} onChange={(scale) => put({ scale })} /></Row> : fontRows}
+          <Opacity value={opacity} onChange={(opacity) => put({ opacity })} />
+          <Row label="Angle"><NumberInput label="Angle" unit="°" min={-360} max={360} step={15} value={angle} onChange={(angle) => put({ angle })} /></Row>
+          <Row label="Position"><Choice label="Position" disabled={tile} value={position} onChange={(position) => put({ position })} options={POSITIONS} /></Row>
+          <Check label="Repeat Across the Page" checked={tile} onChange={(tile) => put({ tile })} />
+          <Check label="Place Behind the Page Content" checked={behind} onChange={(behind) => put({ behind })} />
         </>
       )}
       {what === "background" && (
         <>
-          {!image && <Row label="Color"><ColorPicker label="Color" value={color} onChange={setColor} /></Row>}
+          {!image && <Row label="Color"><ColorPicker label="Color" value={color} onChange={(color) => put({ color })} /></Row>}
           {imageRow}
-          <Opacity value={opacity} onChange={setOpacity} />
+          <Opacity value={opacity} onChange={(opacity) => put({ opacity })} />
         </>
       )}
       {what === "bates" && (
         <>
-          <Row label="Prefix"><TextInput aria-label="Prefix" value={prefix} onChange={(e) => setPrefix(e.target.value)} /></Row>
-          <Row label="Suffix"><TextInput aria-label="Suffix" value={suffix} onChange={(e) => setSuffix(e.target.value)} /></Row>
-          <Row label="Digits"><NumberInput label="Digits" min={1} max={15} value={digits} onChange={(v) => setDigits(Math.round(v))} /></Row>
-          <Row label="Start At"><NumberInput label="Start At" min={0} value={start} onChange={(v) => setStart(Math.round(v))} /></Row>
-          <Row label="Position"><Choice label="Position" value={position} onChange={setPosition} options={POSITIONS.filter(([p]) => /^[tb]/.test(p))} /></Row>
+          <Row label="Prefix"><TextInput aria-label="Prefix" value={prefix} onChange={(e) => put({ prefix: e.target.value })} /></Row>
+          <Row label="Suffix"><TextInput aria-label="Suffix" value={suffix} onChange={(e) => put({ suffix: e.target.value })} /></Row>
+          <Row label="Digits"><NumberInput label="Digits" min={1} max={15} value={digits} onChange={(v) => put({ digits: Math.round(v) })} /></Row>
+          <Row label="Start At"><NumberInput label="Start At" min={0} value={start} onChange={(v) => put({ start: Math.round(v) })} /></Row>
+          <Row label="Position"><Choice label="Position" value={position} onChange={(position) => put({ position })} options={POSITIONS.filter(([p]) => /^[tb]/.test(p))} /></Row>
           {fontRows}
           <p className="text-muted-foreground text-xs tabular-nums">First Number: {prefix}{String(start).padStart(digits, "0")}{suffix}</p>
         </>
       )}
     </>
   )
-  return { ...spec, ui }
+  return { ...spec, ui, state, load: (saved?: Partial<DecorState>) => setState({ ...decorDefaults(what), ...saved }) }
 }
 export function DecorDialog({ tab, what }: { tab: Tab; what: Decor }) {
   const range = usePageRange(tab)
@@ -125,6 +119,25 @@ export function DecorDialog({ tab, what }: { tab: Tab; what: Decor }) {
 }
 
 interface LabelRange { from: number; style: "decimal" | "roman" | "ROMAN" | "alpha" | "ALPHA" | "none"; prefix: string | null; start: number | null }
+export function ContentsDialog({ tab }: { tab: Tab }) {
+  const [title, setTitle] = useState("Contents")
+  const [levels, setLevels] = useState(2)
+  const [before, setBefore] = useState(1)
+  return (
+    <Modal title="Add a Contents Page" width={480} action="Add" onAction={async () => {
+      const added = await change<number>("outline.contents", { title, levels, at: before - 1 })
+      if (added === undefined) return
+      close()
+      goTo(before - 1)
+    }}>
+      <FieldDescription>Lists the bookmarks, or the headings if there are none, with links to their pages. It does not follow when you move pages later.</FieldDescription>
+      <Row label="Title"><TextInput aria-label="Title" placeholder="None" value={title} onChange={(e) => setTitle(e.target.value)} /></Row>
+      <Row label="Show"><Choice label="Show" value={levels} onChange={setLevels} options={[[1, "Main Headings Only"], [2, "Two Levels"], [3, "Three Levels"], [99, "All Levels"]]} /></Row>
+      <Row label="Insert Before Page"><NumberInput label="Insert Before Page" min={1} max={tab.doc.page_count} value={before} onChange={(n) => setBefore(Math.round(n))} /></Row>
+    </Modal>
+  )
+}
+
 export function LabelsDialog({ tab }: { tab: Tab }) {
   const n = tab.doc.page_count
   const [parts, setParts] = useState<LabelRange[]>([{ from: 0, style: "decimal", prefix: null, start: 1 }])

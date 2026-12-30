@@ -1,0 +1,10 @@
+[package]
+name = "argus_engine"
+description = "Lengths, areas and angles on a drawing. The only place where anything is measured."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+core_engine.workspace = true
+serde.workspace = true

@@ -1,0 +1,21 @@
+[package]
+name = "siren_engine"
+description = "Comments and markup: read, write, appearances, FDF/XFDF, summaries."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+core_engine.workspace = true
+atlas_engine.workspace = true
+argus_engine.workspace = true
+content_engine.workspace = true
+serde.workspace = true
+image.workspace = true
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+quick-xml = "0.38"
+
+[dev-dependencies]
+apollo_engine.workspace = true
+serde_json.workspace = true

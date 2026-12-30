@@ -1,9 +1,9 @@
 use super::document::Doc;
 use crate::{App, Permission, Registry};
-use export_engine::tagging;
+use mercury_engine::tagging;
 use core_engine::{Error, Result};
-use document_engine::{structure as st, Tx};
-use edit_engine::info;
+use atlas_engine::{structure as st, Tx};
+use vulcan_engine::info;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -52,8 +52,8 @@ pub fn register(r: &mut Registry) {
             set_title(tx, a.title)?;
             a.alt.iter().try_for_each(|(id, alt)| tagging::describe(tx, id, alt))?;
             for (id, label) in a.labels {
-                let patch = form_engine::Patch { label: Some(label), ..Default::default() };
-                form_engine::update(tx, &id, &patch)?;
+                let patch = sphinx_engine::Patch { label: Some(label), ..Default::default() };
+                sphinx_engine::update(tx, &id, &patch)?;
             }
             Ok(())
         })

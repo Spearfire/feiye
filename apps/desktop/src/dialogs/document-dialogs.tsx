@@ -14,6 +14,7 @@ import { get, type Tab } from "@/lib/store"
 import type { DocState } from "@/lib/types"
 import { fileName, formatBytes, formatDate, parsePages, plural, stem } from "@/lib/utils"
 import { selectedPages } from "@/tools/page-selection"
+import { usePress } from "./ink-dialog"
 import { close, closeIf, Labelled, Modal, Radios, usePageRange } from "./modal"
 import { useProtection } from "./protection"
 
@@ -79,7 +80,7 @@ export function PropertiesDialog({ tab }: { tab: Tab }) {
 }
 
 export const GROUPS = [
-  ["PDF", [["pdf", "PDF"], ["pdfa2b", "PDF/A, for Archiving"], ["pdf_image", "PDF with Pages as Images"]]],
+  ["PDF", [["pdf", "PDF"], ["pdfa2b", "PDF/A, for Archiving"], ["pdfx4", "PDF/X, for Print Shops"], ["pdf_image", "PDF with Pages as Images"]]],
   ["Documents", [["docx", "Word"], ["rtf", "Rich Text"], ["html", "Web Page"], ["md", "Markdown"], ["txt", "Plain Text"], ["csv", "Tables as CSV"]]],
   ["Images", [["png", "PNG"], ["jpg", "JPEG"], ["tiff", "TIFF"], ["webp", "WebP"], ["bmp", "BMP"], ["svg", "SVG"]]],
 ] as const
@@ -104,6 +105,7 @@ export function ExportDialog({ tab, format: first, protect: locked }: { tab: Tab
   const [protect, setProtect] = useState(!!locked)
   const protection = useProtection()
   const range = usePageRange(tab)
+  const press = usePress(tab, format === "pdfx4")
   const image = IMAGE.includes(format)
   const pdf = format === "pdf"
   const tone = color === "mono" && format !== "tiff" ? "gray" : color
@@ -124,13 +126,14 @@ export function ExportDialog({ tab, format: first, protect: locked }: { tab: Tab
       close()
       files = pdf
         ? await runJob("Exporting", "export.pdf", { doc: tab.id, path, pages: range.pages, version: version === "keep" ? undefined : version, flatten, sanitize, reduce, protect: protect ? protection.value : undefined })
-        : await runJob("Exporting", "export.file", { doc: tab.id, path, format, pages: range.pages, options: { dpi, layout, page_breaks: true } })
+        : await runJob("Exporting", "export.file", { doc: tab.id, path, format, pages: range.pages, options: { dpi, layout, page_breaks: true, profile: format === "pdfx4" ? press.path : null } })
     }
     if (files?.length) toast.success(files.length === 1 ? `Exported ${fileName(files[0])}` : `Exported ${plural(files.length, "file")}`, openAction(files[0]))
   }
   return (
-    <Modal title="Export" width={480} action="Export" disabled={!range.ok || (pdf && protect && !protection.ok)} onAction={go}>
+    <Modal title="Export" width={480} action="Export" disabled={!range.ok || (pdf && protect && !protection.ok) || (format === "pdfx4" && !(press.ready && press.exact))} onAction={go}>
       <Row label="Format"><GroupedChoice label="Format" value={format} onChange={setFormat} groups={GROUPS} /></Row>
+      {format === "pdfx4" && <Row label="Press Profile">{press.ui}</Row>}
       {pdf && <Row label="Compatibility"><Choice label="Compatibility" value={version} onChange={setVersion} options={VERSIONS} /></Row>}
       {range.ui && <Labelled label="Pages">{range.ui}</Labelled>}
       {pdf && (
@@ -161,6 +164,7 @@ export function ExportDialog({ tab, format: first, protect: locked }: { tab: Tab
       )}
       {["txt", "html"].includes(format) && <Check label="Keep the Page Layout" checked={layout} onChange={setLayout} />}
       {format === "pdfa2b" && <FieldDescription>Keeps the document readable for decades. All fonts must be embedded in it.</FieldDescription>}
+      {format === "pdfx4" && <FieldDescription>Ask the print shop which color profile its press uses. All fonts must be embedded in the document, and comments and fields have to be flattened first.</FieldDescription>}
     </Modal>
   )
 }
@@ -241,7 +245,7 @@ export function MergeDialog() {
       </ItemGroup>
       <div className="flex gap-2">
         <Button type="button" variant="outline" className="flex-1" onClick={() => void add()}><Plus />Add Files</Button>
-        {others.length > 0 && <Button type="button" variant="outline" className="flex-1" onClick={() => setParts([...parts, ...others.map(fromTab)])}><Plus />Add Open Documents</Button>}
+        {others.length > 0 && <Button type="button" variant="outline" className="flex-1" onClick={() => setParts([...parts, ...others.map(fromTab)])}><Plus />Add Open Files</Button>}
       </div>
       <Check label="Add a Bookmark for Each File" checked={bookmarks} onChange={setBookmarks} />
     </Modal>
@@ -250,19 +254,19 @@ export function MergeDialog() {
 
 export function useOcrLanguage(wanted = true) {
   const [languages, setLanguages] = useState<{ id: string; name: string }[] | null>(null)
-  const [language, setLanguage] = useState("")
+  const [chosen, setLanguage] = useState("")
   useEffect(() => {
     if (!wanted || languages) return
     void attempt(async () => {
       const l = await call<{ id: string; name: string }[]>("ocr.languages")
       setLanguages(l)
-      setLanguage(l[0]?.id ?? "")
     })
   }, [wanted, languages])
   const none = languages?.length === 0
+  const language = (languages?.find((l) => l.id === chosen) ?? languages?.[0])?.id ?? ""
   const ui = none ? <FieldDescription>Windows has no text recognition language installed. Add one under Settings, Time and language, Language and region.</FieldDescription>
     : <Row label="Language"><Choice label="Language" value={language} onChange={setLanguage} options={(languages ?? []).map((l) => [l.id, l.name] as const)} /></Row>
-  return { language, none, ui }
+  return { language, setLanguage, none, ui }
 }
 export function OcrDialog({ tab }: { tab: Tab }) {
   const { language, none, ui } = useOcrLanguage()

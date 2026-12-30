@@ -1,6 +1,6 @@
 use content_engine::*;
 use core_engine::Rect;
-use document_engine::{structure as st, SaveStyle, WorkingDoc};
+use atlas_engine::{structure as st, SaveStyle, WorkingDoc};
 use std::path::PathBuf;
 
 const ALL: [&str; 22] = [

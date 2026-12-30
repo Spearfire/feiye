@@ -314,6 +314,7 @@ try {
       const drawn = asked.filter((a) => a.page === 0 && a.tile && a.packed).map((a) => a.tile[2] / a.tile[3])
       if (how !== "the view") assert.ok(drawn.length && Math.abs(drawn[0] - now) < 0.02, `${how}: drawn as ${drawn}`)
     }
+    await quiet()
     await page.unroute("**/cmd/page.*")
   })
   await test("drawing tools stay on the page", async () => {
@@ -374,7 +375,7 @@ try {
     await open("rotated.pdf")
     await command("Merge PDFs and Files")
     const box = page.getByRole("dialog", { name: "Merge PDFs and Files" })
-    await box.getByRole("button", { name: "Add Open Documents" }).click()
+    await box.getByRole("button", { name: "Add Open Files" }).click()
     await box.getByRole("button", { name: "Merge", exact: true }).click()
     await page.getByRole("tab", { name: "Merged.pdf" }).waitFor()
   })

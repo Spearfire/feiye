@@ -1,11 +1,11 @@
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
-  Accessibility, Replace, Scaling, Archive, Clock, FileImage, FileLock, FileText, Globe, LockOpen, Table, Baseline, Droplets, FileDown, FileStack, Hash, ImagePlus, Images, Link2, ListChecks, ListTree, Lock, MousePointerClick, PaintBucket, PanelTop, ScanText, Scissors, SquareCheck,
+  Accessibility, AlignJustify, Printer, Replace, Scaling, ScanLine, IdCard, Users, Archive, Clock, FileImage, FileLock, FileText, Globe, LockOpen, Table, Baseline, Droplets, FileDown, FileStack, Hash, ImagePlus, Images, Link2, ListChecks, ListTree, Lock, MousePointerClick, PaintBucket, PanelTop, ScanText, Scissors, SquareCheck,
   CircleDot, SquareDashed, SquarePen, Shrink, Signature, Stamp, TextCursorInput, Type, FileOutput, FileInput, Eraser, EyeOff, Grid2x2, Crop, Trash2, Upload, Download, RotateCcw, FileSearch, PenLine, ShieldCheck, type LucideIcon,
 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
-import { Check, Row, Section, TextInput } from "@/components/parts"
+import { Check, Row, Section } from "@/components/parts"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { FieldDescription } from "@/components/ui/field"
@@ -13,8 +13,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { byId, isEnabled, openDialog, runAction } from "@/lib/actions"
 import { attempt, change, confirm, IMAGES, runJob, setPrefs, work } from "@/lib/docs"
 import { call, host } from "@/lib/host"
-import { patchTab, set, useStore, type Tab } from "@/lib/store"
-import type { SearchHit, SearchOptions } from "@/lib/types"
+import { patchTab, set, useStore, type Code, type Tab } from "@/lib/store"
+import type { SearchHit } from "@/lib/types"
 import { plural, stem } from "@/lib/utils"
 import { imageAspect } from "@/tools/signatures"
 import { reveal } from "@/viewer/api"
@@ -22,7 +22,7 @@ import { removeProtection } from "@/dialogs/security-dialogs"
 import { useDocData } from "./document-parts"
 import { ToolGrid } from "./markup-tools"
 import { markMatches, Matches, type Match } from "./matches"
-import { SearchToggles } from "./search"
+import { CodeFields, codeOf, nothingWanted, redactLook, WantedFields, wantedArgs, wantsAnything } from "./redaction"
 import { Opacity, StyleEditor } from "./style-editor"
 
 function Command({ icon: Icon, children, onClick, id, disabled }: { icon: LucideIcon; children: React.ReactNode; onClick?: () => unknown; id?: string; disabled?: boolean }) {
@@ -72,6 +72,7 @@ export function PagesTools() {
       <Section title="Add">
         <div className="grid">
           <Command icon={FileInput} id="doc.insert">Insert Pages</Command>
+          <Command icon={ScanLine} id="file.scan">Scan to PDF</Command>
           <Command icon={Replace} id="doc.replace">Replace Pages</Command>
           <Command icon={FileStack} id="file.merge">Merge PDFs and Files</Command>
         </div>
@@ -80,6 +81,7 @@ export function PagesTools() {
         <div className="grid">
           <Command icon={Crop} id="doc.crop">Crop Pages</Command>
           <Command icon={Scaling} id="doc.resize">Change Page Size</Command>
+          <Command icon={AlignJustify} id="doc.straighten">Straighten Scanned Pages</Command>
         </div>
       </Section>
       <Section title="Take Out">
@@ -132,6 +134,7 @@ export function FormTools({ tab }: { tab: Tab }) {
               if (n != null) toast.success(`${plural(n, "field")} filled in`)
             }
           }}>Import Data</Command>
+          <Command icon={Table} id="file.collect">Answers to a Spreadsheet</Command>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" disabled={!list.length} className="-mx-2 justify-start gap-2 font-normal"><Upload className="text-muted-foreground" />Export Data</Button>
@@ -150,17 +153,20 @@ export function FormTools({ tab }: { tab: Tab }) {
 }
 
 export function RedactTools({ tab }: { tab: Tab }) {
-  const [patterns, setPatterns] = useState<{ id: string; label: string }[]>([])
-  const [on, setOn] = useState<string[]>([])
-  const [custom, setCustom] = useState("")
-  const [how, setHow] = useState<SearchOptions>({ match_case: false, whole_word: false, regex: false })
+  const [wanted, setWanted] = useState(nothingWanted)
+  const code = useStore((s) => s.prefs.redact_code)
   const [found, setFound] = useState<Match[] | null>(null)
   const strength = useStore((s) => s.prefs.styles.blur?.opacity ?? 0.5)
-  useEffect(() => void attempt(async () => setPatterns(await call("redact.patterns"))), [])
   const marks = tab.annots?.filter((a) => a.kind === "redact").length ?? 0
+  const chosen = tab.annots?.filter((a) => a.kind === "redact" && tab.selected.includes(a.id)) ?? []
+  const written = chosen[0]?.overlay_text ?? code.text
+  const setCode = async (redact_code: Code) => {
+    setPrefs({ redact_code })
+    const ids = chosen.filter((a) => !a.locked && a.editable).map((a) => a.id)
+    if (ids.length) await change("annot.update", { ids, patch: { overlay_text: "", ...redactLook({ ...useStore.getState().prefs, redact_code }) } })
+  }
   const search = async () => {
-    const words = (how.regex ? [custom] : custom.split(",")).map((s) => s.trim()).filter(Boolean)
-    const hits = await attempt(() => work<SearchHit[]>("redact.find", { doc: tab.id, patterns: on, custom: words, ...how }))
+    const hits = await attempt(() => work<SearchHit[]>("redact.find", { doc: tab.id, ...wantedArgs(wanted) }))
     if (hits) setFound(await markMatches(tab, hits))
   }
   const apply = async () => {
@@ -174,16 +180,12 @@ export function RedactTools({ tab }: { tab: Tab }) {
     <>
       <Section title="Redact">
         <ToolGrid items={[["redact", "Mark", SquareDashed], ["blackout", "Black Out", PaintBucket], ["whiteout", "White Out", Eraser]]} />
+        <CodeFields value={written === code.text ? code : codeOf(written)} onChange={(c) => void setCode(c)} />
         <Button disabled={!marks} onClick={() => void apply()}>{marks ? `Apply ${plural(marks, "Redaction")}` : "Apply Redactions"}</Button>
         <FieldDescription>Mark draws a red outline and removes nothing until you apply it. Black Out and White Out remove the content right away and leave a black or a white box.</FieldDescription>
       </Section>
       <Section title="Find and Mark">
-        <div className="grid gap-2">{patterns.map((p) => <Check key={p.id} label={p.label} checked={on.includes(p.id)} onChange={(v) => setOn(v ? [...on, p.id] : on.filter((x) => x !== p.id))} />)}</div>
-        <TextInput placeholder={how.regex ? "Regular expression" : "Words, separated by commas"} aria-label="Words to Find" value={custom} onChange={(e) => setCustom(e.target.value)} />
-        <div className="flex gap-2">
-          <SearchToggles value={how} onToggle={(k) => setHow({ ...how, [k]: !how[k] })} />
-          <Button variant="outline" className="flex-1" disabled={!on.length && !custom.trim()} onClick={() => void search()}><FileSearch />Mark Matches</Button>
-        </div>
+        <WantedFields value={wanted} onChange={setWanted} action={<Button variant="outline" className="flex-1" disabled={!wantsAnything(wanted)} onClick={() => void search()}><FileSearch />Mark Matches</Button>} />
         {found && <Matches tab={tab} list={found} onChange={setFound} />}
       </Section>
       <Section title="Blur and Pixelate">
@@ -198,19 +200,20 @@ export function RedactTools({ tab }: { tab: Tab }) {
 
 const CIPHERS: Record<string, string> = { aes256: "AES-256", aes128: "AES-128", rc4_128: "RC4, 128-bit (Outdated)", rc4_40: "RC4, 40-bit (Outdated)" }
 export function ProtectTools({ tab }: { tab: Tab }) {
-  const now = useDocData<{ protected: boolean; has_open_password: boolean; has_owner_password: boolean; algorithm: string | null; pending: boolean }>(tab, "security.get")
+  const now = useDocData<{ protected: boolean; has_open_password: boolean; has_owner_password: boolean; algorithm: string | null; pending: boolean; people: number | null }>(tab, "security.get")
   const fact = (label: string, value: string) => <Row label={label}><span className="w-full text-right text-xs/relaxed">{value}</span></Row>
   return (
     <>
       <Section title="This Document">
         {fact("Encryption", now?.protected ? (CIPHERS[now.algorithm ?? ""] ?? "Yes") : "None")}
-        {fact("Opens", now?.has_open_password ? "With a Password" : "For Anyone")}
+        {fact("Opens", now?.people != null ? `For ${plural(now.people, "Person", "People")}` : now?.has_open_password ? "With a Password" : "For Anyone")}
         {fact("Limits", now?.has_owner_password ? "Set by the Author" : "None")}
         {now?.pending && <FieldDescription>Takes effect when you save.</FieldDescription>}
       </Section>
       <Section title="Encryption">
         <div className="grid">
-          <Command icon={Lock} id="doc.protect">{now?.protected ? "Change Password or Limits" : "Protect with a Password"}</Command>
+          <Command icon={Lock} id="doc.protect">{now?.protected && now.people == null ? "Change Password or Limits" : "Protect with a Password"}</Command>
+          <Command icon={Users} id="doc.lock">{now?.people != null ? "Change Who Can Open It" : "Lock to Certain People"}</Command>
           {now?.protected && <Command icon={LockOpen} onClick={() => void removeProtection()}>Remove Protection</Command>}
           <Command icon={FileLock} id="doc.export_protected">Export a Protected Copy</Command>
         </div>
@@ -222,6 +225,8 @@ export function ProtectTools({ tab }: { tab: Tab }) {
           <Command icon={Signature} id="doc.sign">Sign Invisibly</Command>
           <Command icon={ShieldCheck} onClick={() => openDialog({ kind: "sign", certify: true })}>Certify and Limit Changes</Command>
           <Command icon={Clock} id="doc.timestamp">Add a Timestamp</Command>
+          <Command icon={Archive} id="doc.preserve">Keep Signatures Checkable</Command>
+          <Command icon={IdCard} id="doc.share_certificate">Share My Certificate</Command>
           <Command icon={ListChecks} disabled={tab.facts?.signed === false} onClick={() => setPrefs({ left: "signatures" })}>Check Signatures</Command>
         </div>
       </Section>
@@ -244,6 +249,8 @@ export function ExportTools({ tab }: { tab: Tab }) {
         <Command icon={FileText} onClick={as("pdf")}>PDF</Command>
         <Command icon={FileLock} id="doc.export_protected">Protected PDF</Command>
         <Command icon={Archive} onClick={as("pdfa2b")}>PDF/A for Archiving</Command>
+        <Command icon={Printer} onClick={as("pdfx4")}>PDF/X for Print Shops</Command>
+        <Command icon={Droplets} id="doc.inks">Ink Preview</Command>
         <Command icon={Images} onClick={as("pdf_image")}>PDF with Pages as Images</Command>
         <Command icon={Shrink} id="file.optimize">Reduce This File's Size</Command>
       </div></Section>

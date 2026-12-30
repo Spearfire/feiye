@@ -1,10 +1,10 @@
 use crate::{App, Registry};
-use annotation_engine::{self as annot, Props};
+use siren_engine::{self as annot, Props};
 use core_engine::{Error, PageGeometry, Rect, Result};
-use document_engine::lopdf::{Object, ObjectId};
-use document_engine::{alone, structure as st, WorkingDoc};
-use edit_engine::content;
-use render_engine::{Bitmap, RenderOptions, Tile};
+use atlas_engine::lopdf::{Object, ObjectId};
+use atlas_engine::{alone, structure as st, WorkingDoc};
+use vulcan_engine::content;
+use apollo_engine::{Bitmap, RenderOptions, Tile};
 use serde::Deserialize;
 use std::sync::Arc;
 
@@ -65,7 +65,7 @@ fn lift(app: &Arc<App>, a: Lift) -> Result<Vec<u8>> {
         return Ok(pack(&picture, &o, scale));
     }
 
-    let boxes = |d: &document_engine::lopdf::Document| {
+    let boxes = |d: &atlas_engine::lopdf::Document| {
         ids.iter().filter_map(|id| st::rect(d, d.get_dictionary(*id).ok()?, "Rect")).reduce(|a, b| a.union(&b)).ok_or_else(gone)
     };
     let (bytes, area) = match a.patch.as_ref().filter(|_| a.only) {

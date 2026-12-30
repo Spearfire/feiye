@@ -5,6 +5,7 @@ import { activeTab, get, patchTab, patchView, set, styleFor, useStore, type Tab 
 import type { NewAnnot, Quad, Rect } from "@/lib/types"
 import { clamp } from "@/lib/utils"
 import { addAnnots, attempt } from "@/lib/docs"
+import { redactLook } from "@/panels/redaction"
 import { loadText, rangeRects, ranges } from "./text"
 import { rows } from "./layout"
 
@@ -125,7 +126,7 @@ export async function markSelection(kind: NewAnnot["kind"], extra: Partial<NewAn
     const text = await loadText(t.id, t.doc.revision, page)
     const quads: Quad[] = rangeRects(text, from, to).map((r) => quadOf(r, t.geometry[page].rotate))
     if (quads.length)
-      list.push({ page, kind, quads, color: style.color, opacity: style.opacity, ...(kind === "redact" && { fill: style.fill }), ...extra })
+      list.push({ page, kind, quads, color: style.color, opacity: style.opacity, ...(kind === "redact" && redactLook(get().prefs)), ...extra })
   }
   patchTab(t.id, { selection: null })
   if (list.length) await addAnnots(list, kind === "replace")

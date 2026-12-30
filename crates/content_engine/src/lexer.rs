@@ -1,5 +1,5 @@
-use document_engine::lopdf::{Dictionary, Object, StringFormat};
-use document_engine::structure as st;
+use atlas_engine::lopdf::{Dictionary, Object, StringFormat};
+use atlas_engine::structure as st;
 use std::ops::Range;
 
 #[derive(Debug, Clone)]

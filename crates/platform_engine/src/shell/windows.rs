@@ -20,7 +20,7 @@ const DEEP_LINK_BUILD: u32 = 22621;
 
 pub struct Explorer;
 
-fn with_com<T: Send>(f: impl FnOnce() -> T + Send) -> T {
+pub(crate) fn with_com<T: Send>(f: impl FnOnce() -> T + Send) -> T {
     std::thread::scope(|s| {
         let work = s.spawn(|| {
             // SAFETY: paired with CoUninitialize on the same fresh thread.

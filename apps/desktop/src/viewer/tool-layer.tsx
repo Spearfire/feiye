@@ -6,9 +6,11 @@ import { boundsOf, normRect, quadOf, type PageTransform } from "@/lib/geometry"
 import { host } from "@/lib/host"
 import { drawPicture } from "@/lib/pixels"
 import { get, patchTab, set, styleFor, tabById, useStore, type Style, type Tab, type Tool } from "@/lib/store"
+import { redactLook } from "@/panels/redaction"
 import type { NewAnnot, PageText, Point, Rect } from "@/lib/types"
 import { endEditing, markSelection, viewer, zoomStep } from "./api"
 import { clamp } from "@/lib/utils"
+import { counting, subjectOf } from "@/lib/counts"
 import { writeDate } from "@/lib/dates"
 import { boxCenter, boxShape, placeAt, signatureRect, textStart } from "./placing"
 import { SelectionMenu } from "./selection-menu"
@@ -27,7 +29,7 @@ const POLYS: Tool[] = ["polygon", "polyline", "perimeter", "area", "angle"]
 const MEASURES: Tool[] = ["distance", "perimeter", "area", "angle", "calibrate"]
 /** Shapes that take the size of a printed box. */
 const FRAMES: Tool[] = ["square", "circle", "cloud", "textbox"]
-const CLICKS: Tool[] = ["note", "file", "caret", "typewriter", "add-text", "check", "cross", "dot", "date"]
+const CLICKS: Tool[] = ["note", "file", "caret", "typewriter", "add-text", "check", "cross", "dot", "date", "detail", "count"]
 
 const CLICK_SIZE: Partial<Record<Tool, [number, number]>> = {
   stamp: [150, 48], signature: [150, 50], initials: [60, 36], textbox: [160, 60], "field-text": [160, 22], "field-checkbox": [16, 16],
@@ -362,6 +364,12 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
       if (get().editing === editing && (place?.inside || place?.line)) set({ editing: { page, at: textStart(place, t, u, style, tool === "typewriter" ? TYPED_PADDING : 0) } })
       return
     }
+    if (tool === "count") {
+      const { name, color } = counting()
+      const { width, height } = tab.geometry[page]
+      const r = Math.max(5, Math.min(width, height) / 120) * t.scale
+      return void (await addAnnots([{ page, kind: "circle", rect: t.userRect([p[0] - r, p[1] - r], [p[0] + r, p[1] + r]), color, fill: color, width: 0, opacity: 0.75, subject: subjectOf(name) }]))
+    }
     if (tool === "note") {
       await addAnnots([{ page, kind: "note", rect: normRect(u, [u[0] + 20, u[1] - 20]), color: style.color, icon: "Comment", contents: "" }], true)
       setPrefs({ left: "comments" })
@@ -369,10 +377,10 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
       const [file] = await host.pickOpen({ title: "Attach a File" })
       if (file) await addAnnots([{ page, kind: "file", rect: normRect(u, [u[0] + 20, u[1] - 20]), color: style.color, icon: "PushPin", file_path: file }], true)
     } else if (tool === "caret") await addAnnots([{ page, kind: "caret", rect: around(10, 12), color: style.color, contents: "" }], true)
-    else if (tool === "date") {
+    else if (tool === "date" || tool === "detail") {
       const place = free ? null : await placeAt(tab, page, u, style)
       const [x, y] = place?.inside || place?.line ? textStart(place, t, u, style, TYPED_PADDING) : t.toUser([p[0], p[1] - style.font_size * t.scale * 0.6])
-      await addAnnots([{ page, kind: "typewriter", rect: [x, y, x, y], contents: writeDate(get().date ?? new Date(), prefs.date_format), width: 0, color: null, ...textLook, subject: "Date" }], true)
+      await addAnnots([{ page, kind: "typewriter", rect: [x, y, x, y], width: 0, color: null, ...textLook, ...(tool === "date" ? { contents: writeDate(get().date ?? new Date(), prefs.date_format), subject: "Date" } : { contents: get().detail }) }], true)
     } else {
       const box = free ? null : boxCenter(await placeAt(tab, page, u, style), t, style.font_size)
       const s = style.font_size * (box?.fit ?? 1)
@@ -408,7 +416,7 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
       await change("redact.effect", { page, rect, effect: tool, strength: Math.round((prefs.styles.blur?.opacity ?? 0.5) * 100) })
       return
     }
-    if (tool === "redact") return void (await addAnnots([{ page, kind: "redact", quads: [quadOf(rect, t.geo.rotate)], rect, color: style.color, fill: style.fill }]))
+    if (tool === "redact") return void (await addAnnots([{ page, kind: "redact", quads: [quadOf(rect, t.geo.rotate)], rect, ...redactLook(prefs) }]))
     if (tool === "link") {
       void openDialog({ kind: "link", page, rect })
       return finished()

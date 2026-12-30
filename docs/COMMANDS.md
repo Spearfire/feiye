@@ -26,7 +26,7 @@ page.lift {doc,page,scale,turns?=0,ids? | content?,only?:bool=false,patch?} -> f
   What is dragged: the page without it, or with `only` the thing alone on nothing. `ids` are comments or fields, `content` is text or a picture of the page.
 ```
 
-## annot (crate annotation_engine)
+## annot (crate siren_engine)
 ```
 Annot = { id, page, kind, rect, quads?:Quad[], points?:Point[], strokes?:Point[][],
   color, fill, text_color, opacity, width, dash:"solid"|"dashed"|"dotted",
@@ -57,14 +57,14 @@ annot.stamps  {}                                   -> { id, label, category:"sta
 annot.save_attachment {doc, id, path}
 ```
 
-## measure (crate accuracy_engine)
+## measure (crate argus_engine)
 Every value comes from here, shown while drawing or written on the page.
 ```
 measure.label {kind:"distance"|"perimeter"|"area"|"angle", points:Point[], measure:Measure, unit} -> "12.50 m²"   (`unit` from page.geometry; an angle is end, corner, end)
 measure.snap  {doc, page, at:Point, reach}  -> {at:Point, kind:"corner"|"crossing"|"middle"|"line"} | null   (the best place of the drawing within `reach`)
 ```
 
-## fill, font (crates accuracy_engine and content_engine)
+## fill, font (crates argus_engine and content_engine)
 ```
 fill.place {doc, page, at:Point, reach, font?:Font} -> {inside:Rect|null, line:Rect|null, capitals}
   What is printed around a point: the inside of the box, or the upper edge of the line to write on, at most `reach` below. `capitals` is the height of capital letters at size 1.
@@ -72,7 +72,7 @@ font.list  {} -> {name, bundled, bold, italic}[]   (the fonts that come with the
 font.file  {name, bold, italic} -> bytes   (only fonts that come with the app)
 ```
 
-## form (crate form_engine)
+## form (crate sphinx_engine)
 ```
 Field = { id (widget), name, label, kind:"text"|"checkbox"|"radio"|"combo"|"list"|"button"|"signature", page, rect,
   value: string | string[] | null (checkbox/radio: selected on-value or null), on_value?, options:{value,label}[],
@@ -87,17 +87,21 @@ form.list    {doc} -> Field[] (tab order)
 form.set     {doc, name, value} -> Field[]  (all widgets that changed incl. calculated ones; validates + formats; error `invalid` explains what is expected)
 form.reset   {doc, names?}
 form.export  {doc, path, format:"fdf"|"xfdf"|"csv"|"json"|"txt"} ; form.import {doc, path} -> count
+form.fill    {doc, label, values:[name,value][]} -> count  (one step; what does not fit is left alone)
+form.collect {files:{path?,doc?,password?}[], path, format:"xlsx"|"csv", job?} -> {forms, fields, left:{name,reason}[]}  (one row for every file)
 form.create  {doc, fields:Partial<Field>[] (name,kind,page,rect required)} -> Field[]
 form.update  {doc, id, patch} -> Field ; form.delete {doc, ids}
 form.flatten {doc, pages?} -> count
 ```
 
-## edit (crate edit_engine)
+## edit (crate vulcan_engine)
 ```
 page.rotate {doc,pages?,degrees} page.delete {doc,pages} page.move {doc,pages,to} page.duplicate {doc,pages}
 page.insert_blank {doc,at,width,height,count?} page.insert_file {doc,at,path,password?,pages?}  (PDF or image) -> count
 page.replace {doc,pages,path,password?,from?} page.extract {doc,pages,path,separate?,delete_after?} -> string[] paths
 page.split {doc,dir,prefix?,mode:{every:n}|{max_mb:n}|{bookmarks:true}|{ranges:[a,b][]}} -> string[]
+page.straighten {doc,pages?,job?} -> number of pages that leaned
+scan.run {doc?,at?,straighten?,job?} -> {pages, doc?:DocState}  (Windows' own scan dialog; no pages when it is called off)
 page.crop {doc,pages?,rect?:Rect|null (null resets),margins?:[top,right,bottom,left]} (margins as displayed)
 page.resize {doc,pages?,width,height,scale_content?}
 page.labels {doc} -> string[] ; page.label_ranges {doc} -> the ranges of page.set_labels, or null ; page.set_labels {doc,ranges:{from,style:"decimal"|"roman"|"ROMAN"|"alpha"|"ALPHA"|"none",prefix?,start?}[]}
@@ -111,6 +115,7 @@ decor.background {doc,pages?,color?,image_path?,opacity?}
 decor.bates {doc,pages?,prefix?,suffix?,digits?=6,start?=1,position?="br",font?,size?,color?}
 decor.list {doc} -> ("header_footer"|"watermark"|"background"|"bates")[] ; decor.remove {doc,kind}
 outline.get {doc} -> Item[] ; outline.set {doc,items:Item[]}
+outline.from_headings {doc,job?} -> count  (replaces the bookmarks) ; outline.contents {doc,title?,levels,at?=0,job?} -> pages added  (from the bookmarks, or from the headings when there are none)
   Item = {title,page?:number,y?:number,url?,bold?,italic?,color?,open?,children:Item[]}
 attach.list {doc} -> {id,name,description,size,modified}[] ; attach.add {doc,path,description?} attach.save {doc,id,path} attach.delete {doc,id}
 layer.list {doc} -> {id,name,visible,locked,group?}[] ; layer.set {doc,id,visible}
@@ -122,43 +127,52 @@ info.set {doc,title?,author?,subject?,keywords?,open_page?,layout?,mode?}
 content.objects {doc,page} -> {id,kind:"text"|"image"|"path",rect,text?,font?,size?,color?,editable,reason?}[]
 content.add_text {doc,page,rect,text,font?,size?,color?,align?} content.add_image {doc,page,rect,path}
 content.edit_text {doc,page,id,text,font?,size?,color?} content.move {doc,page,id,rect} content.delete {doc,page,ids} content.replace_image {doc,page,id,path}
+content.replace {doc,query,with,only?:[page,start],job?} -> {replaced, missed, long:page[]}  (one step; `missed` runs over two lines or cannot be edited, `long` pages have a line that became too long)
 ```
 
-## security (crates security_engine, redaction_engine)
+## security (crates cerberus_engine, lethe_engine)
 ```
 Permissions = {print:"none"|"low"|"high", change:"none"|"assemble"|"fill"|"comment"|"any", copy:bool, accessibility:bool}
-security.get {doc} -> {protected, has_open_password, has_owner_password, algorithm, permissions, pending:bool}
+security.get {doc} -> {protected, has_open_password, has_owner_password, algorithm, permissions, pending:bool, people:number|null (how many it is locked to)}
 security.set {doc, open_password? ("" removes the one the document has; leaving it out then fails), owner_password?, permissions, algorithm?:"aes256"|"aes128", encrypt_metadata?=true}  (applied on save)
+security.lock {doc, owners:certificate[], others:certificate[], permissions}  (applied on save; only the holders of these certificates can open it, and the permissions limit the others)
 security.remove {doc}
-sign.identities {} -> {id,name,issuer,email,expires,source:"file"|"windows",path?,expired}[]
+sign.identities {} -> {id,name,issuer,email,expires,source:"file"|"windows",path?,expired,receives:bool (documents can be locked to it),certificate}[]
+sign.people {} -> identity[]   (other people's certificates that Windows keeps)
+sign.read_people {paths (.cer, .crt, .pem)} -> identity[]
+sign.share {identity:id, path}   (writes the public certificate)
 sign.create_identity {name,organization?,unit?,email?,country?,path (.p12),password,bits?=2048,years?=5} -> identity
 sign.add_identity {path,password} -> identity (path remembered, password never stored)
 sign.apply {doc, identity:id, password?, path (output file), page?, rect?, field?, reason?, location?,
   certify?:1|2|3, timestamp_url?, lock?:bool, appearance?:{show_name,show_date,show_reason,show_location,show_dn,show_labels:bool,image_path?,image_data?}} -> State
 sign.timestamp {doc, path (output file), url} -> State   (document timestamp, RFC 3161; sends only a checksum)
+sign.preserve {doc, path (output file), url} -> State   (keeps certificates and revocation proofs for every signature in the file and seals them with a timestamp; asks the issuers named in the certificates)
 sign.list {doc} -> Signature[]
   Signature = {field,page?,rect?,signer,issuer,email,time,time_source:"timestamp"|"claimed",reason,location,certified?:1|2|3,
    status:"valid"|"unknown"|"invalid", trust:"trusted"|"self_signed"|"untrusted"|"expired"|"revoked", covers_whole_file:bool, changes:string[], message, algorithm, chain:{subject,issuer,from,to}[]}
 sign.clear {doc, field}
 redact.apply {doc, color?="#000000"} -> {regions,pages}          (applies all `redact` annotations; purges old revisions)
 redact.effect {doc,page,rect,effect:"blur"|"pixelate"|"blackout"|"whiteout",strength?:1..100=50}   (real destruction of the content below)
+redact.matches {doc, patterns, custom?, match_case?, whole_word?, regex?, look?: {overlay_text?, fill?, text_color?, align?}} -> {matches, wordless}   (marks everything found and applies it in one step; wordless: pages with no text to search)
 redact.patterns {} -> {id,label}[] ; redact.find {doc,patterns:string[],custom?:string[] (words),match_case?,whole_word?,regex?:bool (for the words),from?,to?} -> SearchHit[]
 sanitize.inspect {doc} -> {id,label,count,detail}[] ; sanitize.apply {doc,items:string[]} -> {removed}
 ```
 
-## convert (crate export_engine)
+## convert (crate mercury_engine)
 ```
 export.images {doc,dir,name (pattern with {name} {page}),format:"png"|"jpg"|"tiff"|"webp"|"bmp",pages?,dpi?=150,color?:"rgb"|"gray"|"mono" (one bit, shades become dots),
    quality?=85,multipage?:bool (tiff),transparent?:bool (png/webp),annotations?=true,job?} -> string[]
-export.file {doc,path,format:"txt"|"html"|"docx"|"rtf"|"md"|"csv"|"svg"|"pdf_image"|"pdf_17"|"pdfa2b",pages?,options?:{dpi?,layout?:bool,page_breaks?:bool},job?} -> string[]
+export.file {doc,path,format:"txt"|"html"|"docx"|"rtf"|"md"|"csv"|"svg"|"pdf_image"|"pdf_17"|"pdfa2b"|"pdfx4",pages?,options?:{dpi?,layout?:bool,page_breaks?:bool,profile?:path of the press's ICC profile (pdfx4; default: the document's own)},job?} -> string[]
 export.pdf {doc,path,pages?,version?:"1.4"|"1.5"|"1.6"|"1.7"|"2.0" (default: as is),flatten?,sanitize?,reduce?:bool,protect?:the fields of security.set,job?} -> string[]   (a new file; the open document stays as it is)
 export.extract_images {doc,dir,pages?,min_size?=16,job?} -> string[]
 optimize.audit {doc} -> {category,bytes}[] ; optimize.run {doc,preset?:"light"|"balanced"|"strong",image_dpi?,image_quality?,gray?,remove_thumbnails?,remove_unused?,flatten_forms?,job?} -> {before,after}
+inks.profiles {doc} -> {own?:name of the press profile inside the document,installed:{name,path}[]} ; inks.profile {path} -> {name,path}   (refuses files that are not for a CMYK press)
+inks.render {doc,page,width,profile?:path} -> bytes: u32 length of the JSON {inks:{name,color}[],width,height,complete:bool}, the JSON, then width*height bytes for every ink, 0 none to 255 full
 create.from_images {paths,page?:"image"|"a4"|"letter",orientation?:"auto"|"portrait"|"landscape",margin?=0,fit?:"fit"|"fill"|"actual",job?} -> State
 compare.run {a,b,mode:"text"|"visual",job?} -> {summary:{added,removed,changed,pages_added,pages_removed},pages:{a?:number,b?:number,changes:{kind:"added"|"removed"|"changed",a_rects:Rect[],b_rects:Rect[],a_text?,b_text?}[]}[]}
 ```
 
-## access (crate export_engine, module tagging)
+## access (crate mercury_engine, module tagging)
 ```
 access.check {doc} -> { tagged, language, headings, figures: { id, page|null, rect|null (page space), alt }[], silent_pages: number[], signed }
 access.tag   {doc, language, title?, replace?:bool=false, job?} -> { elements }
@@ -169,13 +183,15 @@ access.set   {doc, language?, title?, alt?: {figure id: text}, labels?: {field i
 
 ## batch (crate app_engine)
 ```
+search.folder {dir, query, deep?=true, job?} -> {files:{path,name,folder,hits,more}[], unread:{path,name,reason}[], searched, total, stopped}   (stopping it returns what was found so far)
+folder.list {dir, deep?=true} -> path[]   (every PDF in it)
 batch.run {files:{path?, doc?, password?}[], steps:{command, args}[], dir, name, format, options, job?}
   -> { name, files: string[], bates: [first, last]|null, note, error }[]
   Runs the same document commands on copies of every file and exports each to `dir`. `name` may hold {name} and {bates}.
   Bates numbers go on from file to file. The originals and existing files are never changed.
 ```
 
-## print (crates print_engine, platform_engine)
+## print (crates phoenix_engine, platform_engine)
 ```
 print.printers {} -> {id,name,default,status,location}[]     (the last entry is always {id:"pdf"}: "Save as PDF")
 print.capabilities {printer} -> {papers:{id,name,width,height,margins:[t,r,b,l]}[] (points),bins:{id,name}[],duplex,color,collate,max_copies,dpis:number[],default_paper,default_dpi}

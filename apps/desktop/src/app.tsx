@@ -14,6 +14,7 @@ import { useDark } from "@/lib/theme"
 import { LeftPanel } from "@/panels/left"
 import { RightPanel } from "@/panels/right"
 import { LeftRail, RightRail } from "@/shell/rails"
+import { SpeechBar } from "@/shell/speech-bar"
 import { StatusBar } from "@/shell/status-bar"
 import { TabBar } from "@/shell/tab-bar"
 import { TitleBar } from "@/shell/title-bar"
@@ -47,6 +48,7 @@ function Desk() {
   return (
     <>
       {!reading && <Toolbar tab={tab} />}
+      <SpeechBar />
       <div className="flex min-h-0 flex-1">
         {!reading && <LeftRail />}
         {!reading && left && <LeftPanel tab={tab} panel={left} />}

@@ -12,7 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { attempt, change, PDF, refresh, setPrefs, work } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import { defaultPrefs, get, useStore, type Tab } from "@/lib/store"
-import type { DocState, Identity, Rect } from "@/lib/types"
+import type { DocState, Identity, Rect, Signature } from "@/lib/types"
 import { fileName, formatDate, plural, stem } from "@/lib/utils"
 import { addSignature, centered, curvesOf, loadSignatures, trimmed, type SavedSignature } from "@/tools/signatures"
 import { close, Modal, Radios } from "./modal"
@@ -47,21 +47,36 @@ export function ProtectDialog({ tab }: { tab: Tab }) {
   )
 }
 
-export function TimestampDialog({ tab }: { tab: Tab }) {
+export const TimestampDialog = ({ tab }: { tab: Tab }) => (
+  <Stamp tab={tab} title="Add a Timestamp" action="Add Timestamp" ending="timestamped" command="sign.timestamp" done={() => toast.success("Timestamp added")}>
+    The server confirms the date and that nothing changed since. It receives a checksum, never the document.
+  </Stamp>
+)
+export const PreserveDialog = ({ tab }: { tab: Tab }) => (
+  <Stamp tab={tab} title="Keep Signatures Checkable" action="Save" ending="long-term" command="sign.preserve" done={async () => {
+    const list = await attempt(() => call<Signature[]>("sign.list", { doc: tab.id }))
+    if (list?.every((s) => s.lasting)) toast.success("The signatures can be checked for years")
+    else toast.info("Saved, but this PC does not trust every signer's issuer")
+  }}>
+    Certificates expire, and issuers stop answering. This asks the issuers of every signature now, keeps their answers in the document and seals them with a timestamp. The issuers learn that a certificate is being checked, and the timestamp server receives a checksum. Neither sees the document. Repeat it every few years.
+  </Stamp>
+)
+
+function Stamp({ tab, title, action, ending, command, done, children }: { tab: Tab; title: string; action: string; ending: string; command: string; done: () => unknown; children: React.ReactNode }) {
   const [url, setUrl] = useState(get().prefs.timestamp_server || defaultPrefs.timestamp_server)
   return (
-    <Modal title="Add a Timestamp" width={480} action="Add Timestamp" disabled={!/^https?:\/\/./i.test(url.trim())} onAction={async () => {
-      const path = await host.pickSave({ title: "Save Timestamped Document As", name: `${stem(tab.doc.name)} (timestamped).pdf`, filters: PDF })
+    <Modal title={title} width={480} action={action} disabled={!/^https?:\/\/./i.test(url.trim())} onAction={async () => {
+      const path = await host.pickSave({ title: "Save As", name: `${stem(tab.doc.name)} (${ending}).pdf`, filters: PDF })
       if (!path) return
-      const state = await attempt(() => work<DocState>("sign.timestamp", { doc: tab.id, path, url: url.trim() }))
+      const state = await attempt(() => work<DocState>(command, { doc: tab.id, path, url: url.trim() }))
       if (!state) return
       await refresh(tab.id, state)
       close()
       setPrefs({ left: "signatures", ...(get().prefs.timestamp_server && { timestamp_server: url.trim() }) })
-      toast.success("Timestamp added")
+      await done()
     }}>
       <Row label="Timestamp Server"><TextInput aria-label="Timestamp Server" placeholder="Web Address" value={url} onChange={(e) => setUrl(e.target.value)} /></Row>
-      <FieldDescription>The server confirms the date and that nothing changed since. It receives a checksum, never the document.</FieldDescription>
+      <FieldDescription>{children}</FieldDescription>
     </Modal>
   )
 }
@@ -308,7 +323,7 @@ export function SignDialog({ tab, page, rect, field, certify }: { tab: Tab; page
   )
 }
 
-function NewIdentity({ onDone }: { onDone: (i?: Identity) => void }) {
+export function NewIdentity({ onDone }: { onDone: (i?: Identity) => void }) {
   const [how, setHow] = useState<"file" | "new">("file")
   const [path, setPath] = useState("")
   const [password, setPassword] = useState("")

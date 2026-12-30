@@ -92,6 +92,7 @@ export function PageMenu({ tab, children }: { tab: Tab; children: React.ReactNod
         <>
           <ActionItem id="edit.copy" />
           <Item run={findSelected}>Find in Document</Item>
+          <ActionItem id="view.read_aloud" />
           <ContextMenuSeparator />
           <Item run={() => markSelection("highlight")}>Highlight</Item>
           <Item run={() => markSelection("underline")}>Underline</Item>

@@ -9,6 +9,7 @@ import { FormLayer } from "./form-layer"
 import { InlineEditor } from "./inline-editor"
 import { LinkLayer } from "./link-layer"
 import { PageCanvas } from "./page-canvas"
+import { useSpeech } from "./speech"
 import { loadText, ordered, rangeRects } from "./text"
 import { ToolLayer } from "./tool-layer"
 
@@ -94,6 +95,8 @@ function hitsOn(hits: SearchHit[], page: number) {
 }
 const TextHighlights = memo(function TextHighlights({ tab, page, t, text }: { tab: Tab; page: number; t: PageTransform; text: PageText | null }) {
   const { hits, current } = tab.search
+  const reading = useSpeech((s) => (s.now?.doc === tab.id && s.now.page === page ? s.now.range : null))
+  const spoken = reading && text ? rangeRects(text, ...reading) : []
   let selected: Rect[] = []
   if (tab.selection && text) {
     const [a, b] = ordered(tab.selection)
@@ -106,6 +109,9 @@ const TextHighlights = memo(function TextHighlights({ tab, page, t, text }: { ta
           <div key={`${i}-${k}`} className={cn("absolute rounded-[2px]", i === current ? "bg-orange-400" : "bg-(--hit-mark)")} style={t.box(r)} />
         )),
       )}
+      {spoken.map((r, i) => (
+        <div key={i} data-testid="spoken" className="absolute bg-(--text-mark)" style={t.box(r)} />
+      ))}
       {selected.map((r, i) => (
         <div key={i} data-testid="selection" className="absolute bg-(--text-mark)" style={t.box(r)} />
       ))}

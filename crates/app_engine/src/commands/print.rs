@@ -4,11 +4,11 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use core_engine::{Color, Error, Result};
-use document_engine::{structure as st, text, SaveStyle, WorkingDoc};
+use atlas_engine::{structure as st, text, SaveStyle, WorkingDoc};
 use platform_engine::{self as platform, Capabilities, Margins, Media, OcrImage, PrintBackend, Printer, Ticket};
-use export_engine::recolor::{self, Recolor, Use};
-use print_engine::{ColorMode, Context, Document, Effects, Job, LayoutKind, PrintSettings, Running, SaveInk, PDF_PRINTER};
-use render_engine::RenderOptions;
+use mercury_engine::recolor::{self, Recolor, Use};
+use phoenix_engine::{ColorMode, Context, Document, Effects, Job, LayoutKind, PrintSettings, Running, SaveInk, PDF_PRINTER};
+use apollo_engine::RenderOptions;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -187,7 +187,7 @@ impl Desk {
             return Ok(c.clone());
         }
         let c = Arc::new(if printer == PDF_PRINTER {
-            print_engine::pdf_capabilities()
+            phoenix_engine::pdf_capabilities()
         } else {
             self.backend.capabilities(printer, driver_settings(app, printer).as_deref())?
         });
@@ -212,7 +212,7 @@ impl Desk {
         let (key, doc, filter) = s.work(|w| {
             let key = format!("{} {} {:?}", s.id, w.revision(), settings.content);
             let doc = Document { engine: app.engine.clone(), view: s.view(), bytes: w.bytes() };
-            Ok((key, doc, print_engine::needs_filter(w.doc()?, settings.content)))
+            Ok((key, doc, phoenix_engine::needs_filter(w.doc()?, settings.content)))
         })?;
         if !filter {
             return Ok((key, doc));
@@ -284,7 +284,7 @@ impl Desk {
             return Ok(None);
         }
         let version = doc.version.clone();
-        let bytes = Arc::new(export_engine::write_version(&mut doc, &version)?);
+        let bytes = Arc::new(mercury_engine::write_version(&mut doc, &version)?);
         let view = Arc::new(app.engine.open(bytes.clone(), None)?);
         let document = Document { engine: app.engine.clone(), view, bytes };
         let settings = PrintSettings { color: ColorMode::Color, save_ink: SaveInk::Off, ..job.settings.clone() };
@@ -376,7 +376,7 @@ fn recognise(app: &Arc<App>, a: OcrArg) -> Result<Value> {
         }
         let (w, h) = view.page_size(page)?;
         let fit = engine.max_side() as f64 / w.max(h);
-        let pixels = (render_engine::MAX_PIXELS as f64 / 2.0 / (w * h)).sqrt();
+        let pixels = (apollo_engine::MAX_PIXELS as f64 / 2.0 / (w * h)).sqrt();
         let scale = (OCR_DPI / 72.0).min(fit * 0.999).min(pixels);
         let b = view.render(page, &RenderOptions { scale, annotations: false, grayscale: true, ..Default::default() })?;
         let gray: Vec<u8> = b.data.chunks_exact(4).map(|p| p[0]).collect();
@@ -401,7 +401,7 @@ fn recognise(app: &Arc<App>, a: OcrArg) -> Result<Value> {
             let mut added = 0;
             for (page, words, size) in &found {
                 let id = st::page(tx, *page)?;
-                added += print_engine::add_words(tx, id, words, *size)? as usize;
+                added += phoenix_engine::add_words(tx, id, words, *size)? as usize;
             }
             Ok(added)
         })
