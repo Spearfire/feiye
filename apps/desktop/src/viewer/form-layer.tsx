@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react"
-import { change, setPrefs } from "@/lib/docs"
+import { change } from "@/lib/docs"
 import { normRect, type PageTransform } from "@/lib/geometry"
+import { showPanel } from "@/lib/sides"
 import { patchTab, set, tabById, useStore, type Tab } from "@/lib/store"
 import type { Field, Point } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -63,7 +64,7 @@ function Control({ doc, f, t, tint, page }: { doc: number; f: Field; t: PageTran
       return <button {...common} role="radio" aria-checked={f.value === f.on_value} onClick={() => void setValue(f, f.on_value!)} onKeyDown={stepRadio} />
     case "signature":
       return f.signed ? (
-        <button {...common} className="absolute" onClick={() => setPrefs({ left: "signatures" })} />
+        <button {...common} className="absolute" onClick={() => showPanel("signatures")} />
       ) : (
         <button {...common} className={cn(common.className, "text-marker border-marker/60 border border-dashed text-xs font-medium")}
           onClick={() => set({ dialog: { kind: "sign", field: f.name, page, rect: f.rect } })}>

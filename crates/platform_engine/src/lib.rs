@@ -2,6 +2,7 @@
 
 mod ocr;
 pub mod color;
+pub mod guard;
 pub mod policy;
 mod print;
 mod scan;

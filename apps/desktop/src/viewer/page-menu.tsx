@@ -2,16 +2,17 @@ import { useState } from "react"
 import { toast } from "sonner"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { byId, deleteSelected, findSelected, isEnabled, openDialog, runAction } from "@/lib/actions"
-import { copyItems, duplicateItems, pasteItems } from "@/lib/clipboard"
-import { addAnnots, change, IMAGES, setPrefs } from "@/lib/docs"
+import { copyItems, copyText, duplicateItems, pasteItems } from "@/lib/clipboard"
+import { addAnnots, change, IMAGES } from "@/lib/docs"
 import { boundsOf, normRect } from "@/lib/geometry"
 import { host } from "@/lib/host"
 import { firstKey } from "@/lib/shortcuts"
 import { addBookmark, deletePages, duplicatePages, rotatePages } from "@/lib/pages"
+import { isOpen, showPanel } from "@/lib/sides"
 import { patchTab, set, styleFor, useStore, get, type Tab } from "@/lib/store"
 import type { ContentObject, Link, Point } from "@/lib/types"
 import { goTo, markSelection, selectedRanges, viewer } from "./api"
-import { describeTarget, followTarget } from "./link-layer"
+import { describeTarget, followLink } from "./link-layer"
 import { loadText, rangeRects } from "./text"
 
 type Under =
@@ -71,7 +72,7 @@ export function PageMenu({ tab, children }: { tab: Tab; children: React.ReactNod
     const page = spot?.page ?? tab.view.page
     const select = (id: string) => !tab.selected.includes(id) && patchTab(tab.id, { selected: [id] })
     const annot = find("data-annot") ?? find("data-handles-of")
-    const field = get().prefs.right === "form" && tab.fields?.find((f) => f.id === find("data-field-id"))
+    const field = isOpen("form") && tab.fields?.find((f) => f.id === find("data-field-id"))
     const content = find("data-content-item")
     const link = find("data-link")
     if (annot) return select(annot), setUnder({ kind: "annot", id: annot })
@@ -110,7 +111,7 @@ export function PageMenu({ tab, children }: { tab: Tab; children: React.ReactNod
       return (
         <>
           {a && ["textbox", "typewriter", "callout"].includes(a.kind) && <Item disabled={locked} run={() => set({ editing: { page: a.page, annot: a.id } })}>Edit Text</Item>}
-          <Item run={() => setPrefs({ left: "comments" })}>Show in Comments and Markup</Item>
+          <Item run={() => showPanel("comments")}>Show in Comments and Markup</Item>
           <ContextMenuSeparator />
           <Item keys={firstKey("edit.copy")} run={copyItems}>Copy</Item>
           <Item run={duplicateItems}>Duplicate</Item>
@@ -144,8 +145,8 @@ export function PageMenu({ tab, children }: { tab: Tab; children: React.ReactNod
       const found = link.id.startsWith("web-")
       return (
         <>
-          <Item run={() => followTarget(link.target)}>Open Link</Item>
-          {"url" in link.target && <Item run={() => navigator.clipboard.writeText(describeTarget(link.target)).then(() => void toast.success("Link copied"))}>Copy Link</Item>}
+          <Item run={() => followLink(link, get().active!, page)}>Open Link</Item>
+          {"url" in link.target && <Item run={() => copyText(describeTarget(link.target)).then(() => void toast.success("Link copied"))}>Copy Link</Item>}
           {!found && (
             <>
               <ContextMenuSeparator />
@@ -160,7 +161,7 @@ export function PageMenu({ tab, children }: { tab: Tab; children: React.ReactNod
     return (
       <>
         <Item keys={firstKey("edit.paste")} disabled={clip?.doc !== tab.id} run={() => pasteItems({ page, at })}>Paste</Item>
-        <Item run={() => addAnnots([{ page, kind: "note", rect: normRect(at, [at[0] + 20, at[1] - 20]), color: styleFor(get().prefs, "note").color, icon: "Comment", contents: "" }], true).then(() => setPrefs({ left: "comments" }))}>Add a Note Here</Item>
+        <Item run={() => addAnnots([{ page, kind: "note", rect: normRect(at, [at[0] + 20, at[1] - 20]), color: styleFor(get().prefs, "note").color, icon: "Comment", contents: "" }], true).then(() => showPanel("comments"))}>Add a Note Here</Item>
         <Item run={() => set({ tool: "typewriter", editing: { page, at } })}>Type Here</Item>
         <ContextMenuSeparator />
         <ViewItems />

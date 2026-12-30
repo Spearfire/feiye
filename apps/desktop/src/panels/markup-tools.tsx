@@ -13,12 +13,13 @@ import { openDialog, pickTool, runAction } from "@/lib/actions"
 import { attempt, IMAGES, setPrefs } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import { firstKey } from "@/lib/shortcuts"
-import { set, useStore, type Tab, type Tool } from "@/lib/store"
+import { set, useStore, type Prefs, type Style, type Tab, type Tool } from "@/lib/store"
 import { imageAspect, loadSignatures, removeSignature, placeSignature, type SavedSignature } from "@/tools/signatures"
+import { restyle } from "@/viewer/placing"
 import { Counter } from "./counter"
 import { DateEditor } from "./date-editor"
 import { MyDetails } from "./my-details"
-import { StyleEditor } from "./style-editor"
+import { Percent, StyleEditor } from "./style-editor"
 
 type ToolItem = [Tool, string, LucideIcon]
 export function ToolGrid({ items }: { items: ToolItem[] }) {
@@ -97,7 +98,8 @@ export function SignTools({ tab }: { tab: Tab }) {
   const [saved, setSaved] = useState<SavedSignature[]>([])
   const pending = useStore((s) => s.pending)
   const dialog = useStore((s) => s.dialog)
-  const { snap_fill, fill_across, fill_down } = useStore((s) => s.prefs)
+  const { snap_fill, fill_across, fill_down, fill_height } = useStore((s) => s.prefs)
+  const line = (prefs: Partial<Prefs>, look: Partial<Style> = {}) => (setPrefs(prefs), void restyle(tab, look, true))
   useEffect(() => void loadSignatures().then(setSaved), [dialog])
   return (
     <>
@@ -108,8 +110,9 @@ export function SignTools({ tab }: { tab: Tab }) {
         ]} />
         <Sticky />
         <CheckBox label="Snap to Boxes and Lines" checked={snap_fill} onChange={(snap_fill) => setPrefs({ snap_fill })} />
-        <Row label="Align Text"><Choice label="Align Text" value={fill_across} onChange={(fill_across) => setPrefs({ fill_across })} options={[["left", "Left"], ["center", "Center"], ["right", "Right"]]} /></Row>
-        <Row label="Text in Boxes"><Choice label="Text in Boxes" value={fill_down} disabled={!snap_fill} onChange={(fill_down) => setPrefs({ fill_down })} options={[["center", "In the Middle"], ["line", "On the Bottom Line"]]} /></Row>
+        <Row label="Align Text"><Choice label="Align Text" value={fill_across} onChange={(fill_across) => line({ fill_across }, { align: fill_across })} options={[["left", "Left"], ["center", "Center"], ["right", "Right"]]} /></Row>
+        <Row label="Text in Boxes"><Choice label="Text in Boxes" value={fill_down} disabled={!snap_fill} onChange={(fill_down) => line({ fill_down })} options={[["center", "In the Middle"], ["line", "On the Bottom Line"], ["custom", "Custom"]]} /></Row>
+        {fill_down === "custom" && <Percent label="Height" min={0} step={0.01} value={fill_height} disabled={!snap_fill} onChange={(fill_height) => line({ fill_height })} />}
       </Section>
       <DateEditor tab={tab} />
       <StyleEditor tab={tab} />

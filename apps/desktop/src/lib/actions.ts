@@ -3,13 +3,15 @@ import { selectAllPages } from "@/tools/page-selection"
 import { copySelection, endEditing, goTo, selectAll, selectedText, travel, turnPage, viewer, zoomStep, zoomTo } from "@/viewer/api"
 import { readAloud, useSpeech } from "@/viewer/speech"
 import { canCopyItems, canPasteItems, copyItems, duplicateItems, pasteItems } from "./clipboard"
-import { adopt, attempt, change, closeTabs, confirm, openFiles, save, setLockdown, setPrefs, settle, showHistory, undo } from "./docs"
+import { adopt, attempt, change, closeTabs, confirm, openFiles, save, setLockdown, setPrefs, setPrivate, settle, undo } from "./docs"
 import { call, host } from "./host"
 import { matchDetails } from "./details"
 import { addBookmark, bookmarksFromHeadings, deletePages, duplicatePages, rotatePages, straightenPages } from "./pages"
 import { startSearch, stepHit } from "./search"
-import { activeTab, get, patchTab, patchView, set, splitWith, swapPanes, type DialogState, type LeftPanel, type PageMode, type RightPanel, type Tool } from "./store"
+import { activeTab, get, patchTab, patchView, set, splitWith, swapPanes, type DialogState, type PageMode, type Panel, type Tool } from "./store"
 import type { DocState } from "./types"
+import { checkHidden } from "./hidden"
+import { actionOf, isOpen, shownIcons, showHistory, showPanel, togglePanel } from "./sides"
 import { isDark } from "./theme"
 import { checkForUpdate } from "./updates"
 import { plural } from "./utils"
@@ -31,12 +33,6 @@ export async function openDialog(dialog: DialogState) {
   await settle()
   set({ dialog })
 }
-export const toggleLeft = (p: LeftPanel) => setPrefs({ left: get().prefs.left === p ? null : p })
-export function toggleRight(p: RightPanel) {
-  const right = get().prefs.right === p ? null : p
-  setPrefs({ right })
-  set({ tool: "select", pending: null, editing: null, ...((right === "pages" || right === "compare") && { split: null }) })
-}
 export const pickTool = (tool: Tool) => set((s) => ({ tool: s.tool === tool && tool !== "select" ? "select" : tool, editing: null }))
 
 export async function setFullscreen(on: boolean) {
@@ -49,7 +45,7 @@ export async function leaveReading() {
 }
 async function openFind(replacing = get().replacing) {
   await leaveReading()
-  setPrefs({ left: "search" })
+  showPanel("search")
   set({ replacing })
   requestAnimationFrame(() => document.querySelector<HTMLInputElement>("#find")?.select())
 }
@@ -65,7 +61,7 @@ async function fillDetails() {
 export async function findSelected() {
   const words = (await selectedText()).replace(/\s+/g, " ").trim()
   await leaveReading()
-  setPrefs({ left: "search" })
+  showPanel("search")
   await startSearch({ text: words.slice(0, 200) })
 }
 const findStep = (dir: 1 | -1) => (activeTab()!.search.hits.length ? stepHit(dir) : openFind())
@@ -102,12 +98,7 @@ const mode = (id: string, label: string, m: PageMode): Action => ({
 const tool = (t: Tool, label: string, key?: string, words?: string): Action => ({
   id: `tool.${t}`, label, group: "Tools", keys: key ? [key] : undefined, words, checked: () => get().tool === t, run: () => pickTool(t),
 })
-const left = (p: LeftPanel, label: string): Action => ({
-  id: `panel.${p}`, label, group: "View", checked: () => get().prefs.left === p, run: () => toggleLeft(p),
-})
-const right = (p: RightPanel, label: string): Action => ({
-  id: `open.${p}`, label, group: "Tools", checked: () => get().prefs.right === p, run: () => toggleRight(p),
-})
+const panel = (group: Action["group"], p: Panel, label: string): Action => ({ id: actionOf(p), label, group, checked: () => isOpen(p), run: () => togglePanel(p) })
 const dialog = (id: string, label: string, d: DialogState, group: Action["group"] = "Document", more: Partial<Action> = {}): Action => ({
   id, label, group, run: () => openDialog(d), ...more,
 })
@@ -142,7 +133,7 @@ export const actions: Action[] = [
   { id: "edit.copy", label: "Copy", group: "Edit", keys: ["Ctrl+C"], enabled: () => !!activeTab()?.selection || canCopyItems(), run: () => (canCopyItems() ? copyItems() : copySelection()) },
   { id: "edit.paste", label: "Paste", group: "Edit", keys: ["Ctrl+V"], enabled: canPasteItems, run: () => pasteItems() },
   { id: "edit.duplicate", label: "Duplicate", group: "Edit", keys: ["Ctrl+Shift+V"], enabled: canCopyItems, run: duplicateItems },
-  { id: "edit.select_all", label: "Select All Text", group: "Edit", keys: ["Ctrl+A"], run: () => (get().prefs.right === "pages" ? selectAllPages() : selectAll()) },
+  { id: "edit.select_all", label: "Select All Text", group: "Edit", keys: ["Ctrl+A"], run: () => (isOpen("pages") ? selectAllPages() : selectAll()) },
   { id: "edit.delete", label: "Delete Selected Item", group: "Edit", keys: ["Delete", "Backspace"], enabled: () => !!activeTab()?.selected.length, run: deleteSelected },
   { id: "edit.find", label: "Find…", group: "Edit", keys: ["Ctrl+F"], run: () => openFind() },
   { id: "edit.replace", label: "Find and Replace…", group: "Edit", keys: ["Ctrl+Shift+H"], words: "change text words everywhere", run: () => openFind(true) },
@@ -174,18 +165,18 @@ export const actions: Action[] = [
   { id: "view.split", label: "Split View", group: "View", keys: ["Ctrl+\\"], words: "side by side two panes window compare", checked: () => !!get().split, run: () => splitWith(get().split ? null : get().active) },
   { id: "view.other_pane", label: "Go to the Other Pane", group: "View", keys: ["F6"], enabled: () => !!get().split, run: () => (endEditing(), swapPanes(), requestAnimationFrame(() => viewer()?.focus())) },
   { id: "view.annots", label: "Hide Comments and Fields", group: "View", checked: () => get().prefs.hide_annots, run: () => setPrefs({ hide_annots: !get().prefs.hide_annots }) },
-  { id: "view.side", label: "Side Panel", group: "View", keys: ["F4"], checked: () => !!get().prefs.left, run: () => toggleLeft(get().prefs.left ?? "pages") },
-  { id: "view.history", label: "History", group: "View", words: "undo steps edits changes go back", enabled: () => get().prefs.right !== "compare", checked: () => get().prefs.history && !!get().prefs[get().prefs.history_side],
+  { id: "view.side", label: "Side Panel", group: "View", keys: ["F4"], checked: () => !!get().prefs.left, run: () => togglePanel(get().prefs.left ?? shownIcons(get().prefs, "left")[0] ?? "thumbnails") },
+  { id: "view.history", label: "History", group: "View", words: "undo steps edits changes go back", enabled: () => !isOpen("compare"), checked: () => get().prefs.history && !!get().prefs[get().prefs.history_side],
     run: () => { const p = get().prefs; if (p.history && p[p.history_side]) setPrefs({ history: false }); else showHistory(p.history_side) } },
-  { id: "view.history_left", label: "History on the Left", group: "View", words: "move history side right", enabled: () => get().prefs.right !== "compare", checked: () => get().prefs.history_side === "left",
+  { id: "view.history_left", label: "History on the Left", group: "View", words: "move history side right", enabled: () => !isOpen("compare"), checked: () => get().prefs.history_side === "left",
     run: () => showHistory(get().prefs.history_side === "left" ? "right" : "left") },
-  left("pages", "Page Thumbnails"),
-  left("outline", "Bookmarks"),
-  left("search", "Search"),
-  left("comments", "Comments and Markup"),
-  left("attachments", "Attachments"),
-  left("layers", "Layers"),
-  left("signatures", "Signatures"),
+  panel("View", "thumbnails", "Page Thumbnails"),
+  panel("View", "outline", "Bookmarks"),
+  panel("View", "search", "Search"),
+  panel("View", "comments", "Comments and Markup"),
+  panel("View", "attachments", "Attachments"),
+  panel("View", "layers", "Layers"),
+  panel("View", "signatures", "Signatures"),
 
   { id: "go.next", label: "Next Page", group: "Go", keys: ["Ctrl+PageDown", "Ctrl+ArrowRight"], run: () => turnPage(1) },
   { id: "go.prev", label: "Previous Page", group: "Go", keys: ["Ctrl+PageUp", "Ctrl+ArrowLeft"], run: () => turnPage(-1) },
@@ -201,16 +192,16 @@ export const actions: Action[] = [
   tool("hand", "Hand", "H"),
   tool("zoom", "Zoom to Area", "Z"),
   tool("snapshot", "Copy an Area as an Image", "G"),
-  right("comment", "Comment and Draw"),
-  right("sign", "Fill and Sign"),
-  right("edit", "Edit Content"),
-  right("pages", "Organize Pages"),
-  right("form", "Prepare Form"),
-  right("redact", "Redact, Blur and Pixelate"),
-  right("measure", "Measure"),
-  right("protect", "Protect and Certify"),
-  right("export", "Convert"),
-  right("compare", "Compare Documents"),
+  panel("Tools", "comment", "Comment and Draw"),
+  panel("Tools", "sign", "Fill and Sign"),
+  panel("Tools", "edit", "Edit Content"),
+  panel("Tools", "pages", "Organize Pages"),
+  panel("Tools", "form", "Prepare Form"),
+  panel("Tools", "redact", "Redact, Blur and Pixelate"),
+  panel("Tools", "measure", "Measure"),
+  panel("Tools", "protect", "Protect and Certify"),
+  panel("Tools", "export", "Convert"),
+  panel("Tools", "compare", "Compare Documents"),
   tool("edit-content", "Edit Text and Pictures", undefined, "change replace fix typo move image"),
   tool("add-text", "Add Text to the Page", undefined, "insert write"),
   tool("link", "Add a Link", undefined, "hyperlink url web address"),
@@ -276,6 +267,7 @@ export const actions: Action[] = [
   dialog("doc.preserve", "Keep Signatures Checkable…", { kind: "preserve" }, "Document", { words: "long term validation ltv archive revocation proof", enabled: () => activeTab()?.facts?.signed !== false && !get().prefs.lockdown }),
   dialog("doc.sign", "Sign with a Certificate…", { kind: "sign" }),
   dialog("doc.sanitize", "Remove Metadata…", { kind: "sanitize" }, "Document", { words: "hidden information clean privacy", enabled: () => activeTab()?.facts?.hidden !== false }),
+  { id: "doc.hidden", label: "Check for Hidden Text", group: "Document", words: "prompt injection poisoned ai invisible white tiny fake security", run: () => checkHidden() },
   dialog("doc.inks", "Ink Preview…", { kind: "inks" }, "Document", { words: "separations cmyk plates spot color press print shop overprint coverage" }),
   dialog("doc.access", "Accessibility…", { kind: "access" }, "Document", { words: "tags screen reader alt text description structure language ua" }),
   dialog("doc.ocr", "Recognize Text (OCR)…", { kind: "ocr" }, "Document", { words: "scan searchable" }),
@@ -291,6 +283,8 @@ export const actions: Action[] = [
   { id: "settings.updates", label: "Get Updates Automatically", group: "Settings", always: true, words: "turn off disable stop automatic updates notifications",
     enabled: () => !get().prefs.lockdown && !get().prefs.managed.includes("update_check"), checked: () => get().prefs.update_check, run: () => setPrefs({ update_check: !get().prefs.update_check }) },
   { id: "settings.lockdown", label: "Lockdown Mode", group: "Settings", always: true, words: "offline air gap airgapped airplane internet network private security", enabled: () => !get().prefs.managed.includes("lockdown"), checked: () => get().prefs.lockdown, run: () => setLockdown(!get().prefs.lockdown) },
+  { id: "settings.private", label: "Private Mode", group: "Settings", always: true, words: "incognito traces recent files clipboard history privacy", enabled: () => !get().prefs.managed.includes("private"), checked: () => get().prefs.private, run: () => setPrivate(!get().prefs.private) },
+  { id: "settings.hide_screen", label: "Hide from Screen Sharing", group: "Settings", always: true, words: "screenshot recording capture meeting privacy", enabled: () => !get().prefs.managed.includes("hide_screen"), checked: () => get().prefs.hide_screen, run: () => setPrefs({ hide_screen: !get().prefs.hide_screen }) },
 
   dialog("help.palette", "Search Commands…", { kind: "palette" }, "Help", { keys: ["Ctrl+K", "Ctrl+Shift+P"], always: true, words: "find a command", enabled: () => get().prefs.palette }),
   dialog("help.shortcuts", "Keyboard Shortcuts", { kind: "shortcuts" }, "Help", { keys: ["F1"], always: true, words: "keybinds hotkeys keys change customize" }),

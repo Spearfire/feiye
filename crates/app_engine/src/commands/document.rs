@@ -1,5 +1,5 @@
 use crate::session::State;
-use crate::{write_atomic, App, Origin, RecentFile, Registry, Session, Settings};
+use crate::{write_from, App, Origin, RecentFile, Registry, Session, Settings};
 use serde::Deserialize;
 use core_engine::{Error, Result};
 use atlas_engine::{structure as st, SaveStyle, WorkingDoc};
@@ -81,7 +81,13 @@ pub fn register(r: &mut Registry) {
         Ok(serde_json::json!({ "width": width, "height": height }))
     });
     r.json("settings.get", |app, _: serde_json::Value| Ok(app.store.settings()));
-    r.json("settings.set", |app, s: Settings| app.store.update_settings(s));
+    r.json("settings.set", |app, s: Settings| {
+        let now = app.store.update_settings(s)?;
+        if app.store.private() {
+            app.sessions().iter().for_each(|s| super::recovery::forget(app, s.id));
+        }
+        Ok(now)
+    });
     r.json("recent.list", |app, _: serde_json::Value| Ok(app.store.recent()));
     r.json("recent.update", |app, p: RecentPatch| {
         app.store.update_recent(|list| {
@@ -163,7 +169,7 @@ fn save(app: &Arc<App>, a: Save) -> Result<State> {
         let signed = st::is_signed(w.doc()?);
         let style = if a.compact && !signed { SaveStyle::Compact } else { SaveStyle::Incremental };
         let bytes = super::finish_for_disk(w, style)?;
-        write_atomic(&target, &bytes)?;
+        write_from(s.origin.read().path.as_deref(), &target, &bytes)?;
         if !a.copy {
             w.mark_saved();
         }

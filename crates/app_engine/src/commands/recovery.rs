@@ -64,6 +64,10 @@ pub fn forget(app: &App, doc: u32) {
 
 fn write(app: &Arc<App>, a: Doc) -> Result<bool> {
     let s = app.session(a.doc)?;
+    if app.store.private() {
+        forget(app, a.doc);
+        return Ok(false);
+    }
     let bytes = s.work(|w| if w.is_dirty() { finish_for_disk(w, SaveStyle::Incremental).map(Some) } else { Ok(None) })?;
     let Some(bytes) = bytes else {
         forget(app, a.doc);
@@ -72,7 +76,7 @@ fn write(app: &Arc<App>, a: Doc) -> Result<bool> {
     std::fs::create_dir_all(folder(app))?;
     write_atomic(&folder(app).join(format!("{}.pdf", key(a.doc))), &bytes)?;
     note(app, &s)?;
-    if app.session(a.doc).is_err() {
+    if app.session(a.doc).is_err() || app.store.private() {
         forget(app, a.doc);
     }
     Ok(true)

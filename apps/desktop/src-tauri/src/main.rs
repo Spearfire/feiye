@@ -97,6 +97,7 @@ fn move_in(app: &tauri::App, folder: &Path) -> tauri::Result<()> {
 }
 
 fn main() {
+    platform_engine::guard::harden();
     let context = tauri::generate_context!();
     let updatable = updates::configured(context.config());
     let mut builder = tauri::Builder::default()

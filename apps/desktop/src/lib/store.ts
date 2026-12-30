@@ -9,8 +9,13 @@ import type {
 } from "./types"
 import type { Recipe } from "@/dialogs/batch-dialog"
 
-export type LeftPanel = "pages" | "outline" | "search" | "comments" | "attachments" | "layers" | "signatures"
-export type RightPanel = "comment" | "sign" | "form" | "edit" | "pages" | "redact" | "measure" | "protect" | "export" | "compare"
+/** What shows the document, and what works on it. The two are in this order until somebody moves an icon. */
+export const VIEWS = ["thumbnails", "outline", "search", "comments", "attachments", "layers", "signatures"] as const
+export const TOOLS = ["comment", "sign", "edit", "pages", "form", "redact", "measure", "protect", "export", "compare"] as const
+export type ViewPanel = (typeof VIEWS)[number]
+export type ToolPanel = (typeof TOOLS)[number]
+export type Panel = ViewPanel | ToolPanel
+export type Side = "left" | "right"
 export type PageMode = "single" | "continuous" | "double" | "double-continuous"
 export type Fit = "width" | "page" | "none"
 export type Tool =
@@ -80,12 +85,15 @@ export interface Prefs {
   author: string
   mode: PageMode
   fit: Fit
-  left: LeftPanel | null
-  right: RightPanel | null
+  left: Panel | null
+  right: Panel | null
+  sides: Record<Side, Panel[]>
   restore: boolean
   asked_default: boolean
   update_check: boolean
   lockdown: boolean
+  private: boolean
+  hide_screen: boolean
   highlight_fields: boolean
   single_keys: boolean
   shortcuts: Record<string, string[]>
@@ -98,7 +106,9 @@ export interface Prefs {
   voice_speed: number
   snap_fill: boolean
   fill_across: Align
-  fill_down: "center" | "line"
+  fill_down: "center" | "line" | "custom"
+  /** 0 puts text on the bottom of its box, 1 at the top. */
+  fill_height: number
   date_format: string
   center_signature: boolean
   details: Details
@@ -113,9 +123,9 @@ export interface Prefs {
   status_bar: boolean
   selection_bar: boolean
   history: boolean
-  history_side: "left" | "right"
+  history_side: Side
   history_folded: boolean
-  hidden_tools: RightPanel[]
+  hidden_tools: Panel[]
   timestamp_server: string
   comments: "written" | "all"
   redact_code: Code
@@ -148,12 +158,15 @@ export const defaultPrefs: Prefs = {
   author: "",
   mode: "continuous",
   fit: "width",
-  left: "pages",
+  left: "thumbnails",
   right: null,
+  sides: { left: [...VIEWS], right: [...TOOLS] },
   restore: true,
   asked_default: false,
   update_check: true,
   lockdown: false,
+  private: false,
+  hide_screen: false,
   highlight_fields: true,
   single_keys: true,
   shortcuts: {},
@@ -167,6 +180,7 @@ export const defaultPrefs: Prefs = {
   snap_fill: true,
   fill_across: "left",
   fill_down: "center",
+  fill_height: 0.35,
   date_format: "system",
   center_signature: true,
   details: {},
@@ -262,7 +276,7 @@ export type AskState =
 interface State {
   tabs: Tab[]
   active: number | null
-  split: { id: number; view: View; side: "left" | "right" } | null
+  split: { id: number; view: View; side: Side } | null
   tool: Tool
   prefs: Prefs
   recent: RecentFile[]
@@ -330,8 +344,8 @@ export function swapPanes() {
 export function splitWith(id: number | null) {
   set((s) => {
     const t = s.tabs.find((t) => t.id === id)
-    const right = s.prefs.right === "pages" || s.prefs.right === "compare" ? null : s.prefs.right
-    return t ? { split: { id: t.id, view: { ...t.view }, side: s.split?.side ?? "right" }, prefs: { ...s.prefs, right } } : { split: null }
+    const beside = (p: Panel | null) => (p === "pages" || p === "compare" ? null : p)
+    return t ? { split: { id: t.id, view: { ...t.view }, side: s.split?.side ?? "right" }, prefs: { ...s.prefs, left: beside(s.prefs.left), right: beside(s.prefs.right) } } : { split: null }
   })
 }
 export const emptySearch: Search = {

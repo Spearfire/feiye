@@ -2,7 +2,7 @@ import { createElement } from "react"
 import { toast } from "sonner"
 import { JobNotice } from "@/components/job-notice"
 import { call, CommandError, host } from "./host"
-import { activeTab, defaultPrefs, get, makeTab, patchTab, set, tabById, type AskState, type Prefs, type Tab } from "./store"
+import { activeTab, defaultPrefs, get, makeTab, patchTab, set, tabById, TOOLS, VIEWS, type AskState, type Panel, type Prefs, type Side, type Tab } from "./store"
 import { dropRenders } from "@/viewer/render-queue"
 import { startSearch } from "./search"
 import type { Annot, DocState, Field, Geometry, NewAnnot, RecentFile } from "./types"
@@ -61,12 +61,27 @@ export async function settle(ms = 15_000) {
   while (running.size && !late) await Promise.race([Promise.allSettled([...running.keys()]), patience])
 }
 
+/** Every icon once: where it was put, or where it belongs. */
+function tidySides(saved?: Partial<Prefs["sides"]>): Prefs["sides"] {
+  const all: Panel[] = [...VIEWS, ...TOOLS]
+  const [left, right] = [saved?.left, saved?.right].map((l) => (Array.isArray(l) ? all.filter((p) => l.includes(p)).sort((a, b) => l.indexOf(a) - l.indexOf(b)) : []))
+  const sides = { left, right: right.filter((p) => !left.includes(p)) }
+  const placed = [...sides.left, ...sides.right]
+  for (const [side, own] of Object.entries(defaultPrefs.sides) as [Side, Panel[]][]) sides[side].push(...own.filter((p) => !placed.includes(p)))
+  return sides
+}
 export async function loadPrefs() {
   const saved = await call<Partial<Prefs>>("settings.get")
-  if (saved.right === "pages" || saved.right === "compare") saved.right = null
+  // Before 0.7.1 the thumbnails on the left had the name of the tool that organizes pages.
+  if (!saved.sides && (saved.left as string) === "pages") saved.left = "thumbnails"
+  const sides = tidySides(saved.sides)
+  for (const side of ["left", "right"] as const) {
+    const p = saved[side]
+    if (p && (p === "pages" || p === "compare" || !sides[side].includes(p))) saved[side] = null
+  }
   if (saved.measure?.scale === 0.352778) saved.measure.scale = defaultPrefs.measure.scale
   const { timestamp_url } = saved as { timestamp_url?: string }
-  set({ prefs: { ...defaultPrefs, ...(timestamp_url && { timestamp_server: timestamp_url }), ...saved, colors: { ...defaultPrefs.colors, ...saved.colors } } })
+  set({ prefs: { ...defaultPrefs, ...(timestamp_url && { timestamp_server: timestamp_url }), ...saved, sides, colors: { ...defaultPrefs.colors, ...saved.colors } } })
   await refreshRecent()
 }
 export function setPrefs(wanted: Partial<Prefs>) {
@@ -75,10 +90,6 @@ export function setPrefs(wanted: Partial<Prefs>) {
   set((s) => ({ prefs: { ...s.prefs, ...patch } }))
   void attempt(() => call("settings.set", patch))
 }
-export function showHistory(history_side: Prefs["history_side"]) {
-  const { left, right } = get().prefs
-  setPrefs({ history: true, history_side, ...(history_side === "left" ? { left: left ?? "pages" } : { right: right ?? "comment" }) })
-}
 export async function setLockdown(lockdown: boolean) {
   if (!lockdown && !(await confirm("Turn Off Lockdown?", "Feiye can then go online for updates, timestamps and links you open.", "Turn Off"))) return
   if (!(await attempt(() => call<Partial<Prefs>>("settings.set", { lockdown })))) return
@@ -86,6 +97,13 @@ export async function setLockdown(lockdown: boolean) {
   if (!lockdown) return void toast.success("Lockdown is off")
   toast.dismiss("update")
   toast.success("Lockdown is on", { description: "Feiye makes no connections to the internet." })
+}
+export async function setPrivate(on: boolean) {
+  if (on && !(await confirm("Turn On Private Mode?", "Your list of recent files is cleared. Feiye also stops keeping copies of unsaved work, so nothing can be brought back after a crash.", "Turn On"))) return
+  if (!(await attempt(() => call<Partial<Prefs>>("settings.set", { private: on })))) return
+  set((s) => ({ prefs: { ...s.prefs, private: on } }))
+  await refreshRecent()
+  toast.success(on ? "Private Mode is on" : "Private Mode is off", on ? { description: "Feiye remembers nothing about the files you open." } : undefined)
 }
 export async function offerDefault() {
   if (get().prefs.asked_default) return

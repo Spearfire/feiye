@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { adopt, attempt, change, confirm, OPENABLE, openFiles, PDF, probe, refresh, runJob, work } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import { PAPERS } from "@/lib/pages"
+import { isOpen } from "@/lib/sides"
 import { get, type Tab } from "@/lib/store"
 import type { DocState } from "@/lib/types"
 import { fileName, formatBytes, formatDate, parsePages, plural, stem } from "@/lib/utils"
@@ -295,7 +296,7 @@ const SIZES = { same: ["Same as This Page", 0, 0], ...PAPERS } as const
 export function InsertDialog({ tab }: { tab: Tab }) {
   const [what, setWhat] = useState<"file" | "blank">("file")
   const [where, setWhere] = useState<"after" | "before" | "start" | "end">("after")
-  const [page, setPage] = useState(() => (get().prefs.right === "pages" ? (selectedPages(tab.id).at(-1) ?? tab.view.page) : tab.view.page) + 1)
+  const [page, setPage] = useState(() => (isOpen("pages") ? (selectedPages(tab.id).at(-1) ?? tab.view.page) : tab.view.page) + 1)
   const [size, setSize] = useState<keyof typeof SIZES>("same")
   const [count, setCount] = useState(1)
   const at = where === "start" ? 0 : where === "end" ? tab.doc.page_count : where === "before" ? page - 1 : page

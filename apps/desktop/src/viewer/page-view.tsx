@@ -1,5 +1,6 @@
 import { memo, useEffect, useState } from "react"
 import type { PageTransform } from "@/lib/geometry"
+import { isOpen } from "@/lib/sides"
 import { useStore, type Tab, type Tool } from "@/lib/store"
 import type { PageText, Rect, SearchHit } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -35,7 +36,7 @@ export const PageView = memo(function PageView({ tab, page, t, x, y, w, h, visib
   const hide = useStore((s) => s.prefs.hide_annots)
   const editing = useStore((s) => s.editing)
   const [shown, setShown] = useState(0)
-  const designing = useStore((s) => s.prefs.right === "form" && !s.reading)
+  const designing = useStore((s) => isOpen("form", s.prefs) && !s.reading)
   return (
     <section
       data-page={page}

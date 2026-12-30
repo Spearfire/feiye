@@ -7,9 +7,10 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { openOne, runJob, setPrefs } from "@/lib/docs"
+import { openOne, runJob } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import { show, startSearch } from "@/lib/search"
+import { showPanel } from "@/lib/sides"
 import { useStore } from "@/lib/store"
 import type { SearchHit, SearchOptions } from "@/lib/types"
 import { plural } from "@/lib/utils"
@@ -76,7 +77,7 @@ async function go(file: Hits, index: number, asked: Query) {
   const id = await openOne(file.path)
   if (id === undefined) return
   const hit = file.hits[index]
-  setPrefs({ left: "search" })
+  showPanel("search")
   if (hit.rects[0]) reveal(hit.page, hit.rects[0])
   await startSearch(asked, id, false)
   show(index, id)

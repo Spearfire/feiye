@@ -119,6 +119,7 @@ outline.from_headings {doc,job?} -> count  (replaces the bookmarks) ; outline.co
   Item = {title,page?:number,y?:number,url?,bold?,italic?,color?,open?,children:Item[]}
 attach.list {doc} -> {id,name,description,size,modified}[] ; attach.add {doc,path,description?} attach.save {doc,id,path} attach.delete {doc,id}
 layer.list {doc} -> {id,name,visible,locked,group?}[] ; layer.set {doc,id,visible}
+link.check {doc,page,rect,url} -> string|null   (why a link may be a trick, compared with the words it lies on)
 link.list {doc,page} -> {id,rect,target:{page,y?}|{url}|{file}|{action:string}|{blocked:string}}[]
 link.add {doc,page,rect,target} link.update {doc,id,rect?,target?} link.delete {doc,ids}
 info.get {doc} -> {title,author,subject,keywords,creator,producer,created,modified,version,file_size,page_sizes:{width,height,count}[],
@@ -130,7 +131,7 @@ content.edit_text {doc,page,id,text,font?,size?,color?} content.move {doc,page,i
 content.replace {doc,query,with,only?:[page,start],job?} -> {replaced, missed, long:page[]}  (one step; `missed` runs over two lines or cannot be edited, `long` pages have a line that became too long)
 ```
 
-## security (crates cerberus_engine, lethe_engine)
+## security (crates cerberus_engine, lethe_engine, veritas_engine)
 ```
 Permissions = {print:"none"|"low"|"high", change:"none"|"assemble"|"fill"|"comment"|"any", copy:bool, accessibility:bool}
 security.get {doc} -> {protected, has_open_password, has_owner_password, algorithm, permissions, pending:bool, people:number|null (how many it is locked to)}
@@ -155,6 +156,7 @@ redact.apply {doc, color?="#000000"} -> {regions,pages}          (applies all `r
 redact.effect {doc,page,rect,effect:"blur"|"pixelate"|"blackout"|"whiteout",strength?:1..100=50}   (real destruction of the content below)
 redact.matches {doc, patterns, custom?, match_case?, whole_word?, regex?, look?: {overlay_text?, fill?, text_color?, align?}} -> {matches, wordless}   (marks everything found and applies it in one step; wordless: pages with no text to search)
 redact.patterns {} -> {id,label}[] ; redact.find {doc,patterns:string[],custom?:string[] (words),match_case?,whole_word?,regex?:bool (for the words),from?,to?} -> SearchHit[]
+hidden.find {doc,job?} -> {suspects:{page:number|null (not on a page),start,end (as in page.text),rects,why:"invisible"|"same_color"|"covered"|"tiny"|"outside"|"different"|"link" (text is its address)|"instruction",text,shows:string|null (what the page shows instead),instruction:bool (speaks to an AI)}[],compared:bool}   (text that programs read but people do not see; compared: false without text recognition)
 sanitize.inspect {doc} -> {id,label,count,detail}[] ; sanitize.apply {doc,items:string[]} -> {removed}
 ```
 
@@ -207,12 +209,13 @@ print.layout {doc,settings} -> {sheets,sides,paper:{width,height},margins,scale?
 print.preview {doc,settings,side,width} -> bytes (u32 w, u32 h, RGBA)   exactly what will print, incl. save-ink and grayscale
 print.run {doc,settings,job?} -> {sides,pictures:bool (pages became pictures)} ; print.properties {printer} -> bool (opens the driver's own dialog and remembers the result)
 platform.info {} -> {os,version,default_pdf_app:bool,scale?} ; platform.reveal {path} ; platform.open_url {url} (http/https/mailto only, refused in lockdown)
+text.copy_quietly {text} ; page.copy_quietly {like page.render}   (to the clipboard, but not into its history or onto other devices; Windows only)
 platform.set_default_app {} ; ocr.languages {} -> {id,name}[] ; ocr.run {doc,pages?,language?,skip_text_pages?=true,job?} -> {pages} (adds an invisible, searchable text layer)
 ```
 
 ## recovery (crate app_engine)
 ```
-recovery.write {doc} -> bool   (keeps a copy of unsaved work; removed again by doc.save and doc.close)
+recovery.write {doc} -> bool   (keeps a copy of unsaved work, never in Private Mode; removed again by doc.save and doc.close)
 recovery.list {} -> {id,name,path?,time}[]   (left behind by an earlier run)
 recovery.open {id,password?} -> State   recovery.drop {ids}
 ```

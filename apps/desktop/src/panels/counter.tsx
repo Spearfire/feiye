@@ -5,6 +5,7 @@ import { ColorPicker } from "@/components/color-picker"
 import { IconButton, Row, Section, TextInput } from "@/components/parts"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { copyText } from "@/lib/clipboard"
 import { addCount, countsIn } from "@/lib/counts"
 import { attempt, change, setPrefs } from "@/lib/docs"
 import { set, useStore, type Tab } from "@/lib/store"
@@ -30,7 +31,7 @@ export function Counter({ tab }: { tab: Tab }) {
     if (now.ids.length) await change("annot.update", { ids: now.ids, patch: { color, fill: color } })
   }
   const copy = () => attempt(async () => {
-    await navigator.clipboard.writeText(all.map((c) => `${c.name}\t${c.ids.length}`).join("\n"))
+    await copyText(all.map((c) => `${c.name}\t${c.ids.length}`).join("\n"))
     toast.success("Totals copied")
   })
   return (

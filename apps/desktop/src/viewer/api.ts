@@ -1,9 +1,10 @@
 import { create } from "zustand"
 import { quadOf } from "@/lib/geometry"
 import { call } from "@/lib/host"
-import { activeTab, get, patchTab, patchView, set, styleFor, useStore, type Tab } from "@/lib/store"
+import { activeTab, get, patchTab, patchView, set, styleFor, useStore, type Side, type Tab } from "@/lib/store"
 import type { NewAnnot, Quad, Rect } from "@/lib/types"
 import { clamp } from "@/lib/utils"
+import { copyText } from "@/lib/clipboard"
 import { addAnnots, attempt } from "@/lib/docs"
 import { redactLook } from "@/panels/redaction"
 import { loadText, rangeRects, ranges } from "./text"
@@ -23,7 +24,6 @@ interface ViewerHandle {
   focus(): void
   size(): { width: number; height: number }
 }
-export type Side = "left" | "right"
 const handles = new Map<Side, ViewerHandle>()
 export const setViewer = (side: Side, h: ViewerHandle | null) => void (h ? handles.set(side, h) : handles.delete(side))
 const inUse = (split: { side: Side } | null): Side => (split?.side === "left" ? "right" : "left")
@@ -103,7 +103,7 @@ export async function copySelection() {
   if (!t) return
   const r = await selectedRanges(t)
   if (!r.length) return
-  await attempt(async () => navigator.clipboard.writeText(await call<string>("text.copy", { doc: t.id, ranges: r })))
+  await attempt(async () => copyText(await call<string>("text.copy", { doc: t.id, ranges: r })))
 }
 export async function selectedText() {
   const t = activeTab()

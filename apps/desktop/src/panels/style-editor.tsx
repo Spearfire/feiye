@@ -7,6 +7,7 @@ import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { call } from "@/lib/host"
 import { replacePicture } from "@/viewer/page-menu"
+import { restyle } from "@/viewer/placing"
 import { deleteSelected } from "@/lib/actions"
 import { firstKey } from "@/lib/shortcuts"
 import { attempt, change, setPrefs } from "@/lib/docs"
@@ -47,8 +48,7 @@ export function StyleEditor({ tab }: { tab: Tab }) {
     : fallback
   const apply = async (patch: Partial<Style>) => {
     setPrefs({ ...(patch.align && FILLS_IN.includes(kind) && { fill_across: patch.align }), styles: { ...get().prefs.styles, [kind]: { ...get().prefs.styles[kind], ...patch } } })
-    const ids = chosen.filter((a) => !a.locked && a.editable).map((a) => a.id)
-    if (ids.length) await change("annot.update", { ids, patch })
+    await restyle(tab, patch)
   }
   const has = (list: string[]) => list.includes(kind)
   const title = one ? (chosen.length > 1 ? `${chosen.length} items` : kindOf(one)[0]) : "Appearance"
@@ -88,16 +88,16 @@ export function StyleEditor({ tab }: { tab: Tab }) {
         <Row key={l} label={l}><Choice label={`Line ${l.toLowerCase()}`} value={style.line_ends[i]} onChange={(v) => void apply({ line_ends: i ? [style.line_ends[0], v] : [v, style.line_ends[1]] })} options={END_NAMES} /></Row>
       ))}
       {has(["stamp", "signature", "initials"]) && <Row label="Angle"><NumberInput label="Angle" unit="°" min={-360} max={360} step={15} value={style.rotation} onChange={(rotation) => void apply({ rotation })} /></Row>}
-      {!has(["select", "redact", "note", "file", "caret", "typewriter", "add-text", "edit-content", "add-image", "crop", "link", "date", "detail", "check", "cross", "dot"]) && <Opacity value={style.opacity} onChange={(opacity) => void apply({ opacity })} />}
+      {!has(["select", "redact", "note", "file", "caret", "typewriter", "add-text", "edit-content", "add-image", "crop", "link", "date", "detail", "check", "cross", "dot"]) && <Percent label="Opacity" value={style.opacity} onChange={(opacity) => void apply({ opacity })} />}
     </Section>
   )
 }
-export function Opacity({ value, onChange, label = "Opacity" }: { value: number; onChange: (v: number) => void; label?: string }) {
+export function Percent({ value, onChange, label, min = 0.05, step = 0.05, disabled }: { value: number; onChange: (v: number) => void; label: string; min?: number; step?: number; disabled?: boolean }) {
   const [live, setLive] = useState<number | null>(null)
   const v = live ?? value
   return (
     <Row label={label}>
-      <Slider aria-label={label} className="flex-1" min={0.05} max={1} step={0.05} value={[v]} onValueChange={([x]) => setLive(x)} onValueCommit={([x]) => (setLive(null), onChange(x))} />
+      <Slider aria-label={label} className="flex-1" min={min} max={1} step={step} disabled={disabled} value={[v]} onValueChange={([x]) => setLive(x)} onValueCommit={([x]) => (setLive(null), onChange(x))} />
       <span className="h-7 w-9 shrink-0 text-right text-xs leading-7 tabular-nums">{Math.round(v * 100)}%</span>
     </Row>
   )

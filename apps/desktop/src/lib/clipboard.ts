@@ -1,4 +1,5 @@
 import { beforeSettling, change } from "./docs"
+import { call, host } from "./host"
 import { activeTab, get, patchTab, set, tabById, type Tab } from "./store"
 import type { Annot, Point, Rect } from "./types"
 import { clamp } from "./utils"
@@ -8,6 +9,8 @@ export const SIGNED = ["Signature", "Initials"]
 const annotIds = (t: Tab) => t.selected.filter((s) => !/^(field|content):/.test(s))
 export const canCopyItems = () => !!activeTab() && annotIds(activeTab()!).length > 0
 export const canPasteItems = () => get().clip?.doc === get().active
+
+export const copyText = (text: string) => (get().prefs.private && host.kind === "app" ? call("text.copy_quietly", { text }) : navigator.clipboard.writeText(text))
 
 export function copyItems() {
   const t = activeTab()

@@ -4,7 +4,7 @@ members = ["crates/*", "apps/devserver", "apps/desktop/src-tauri", "apps/setup"]
 default-members = ["crates/*", "apps/devserver"]
 
 [workspace.package]
-version = "0.7.0"
+version = "0.7.1"
 edition = "2021"
 license = "GPL-3.0-only"
 
@@ -27,6 +27,7 @@ siren_engine = { path = "crates/siren_engine" }
 sphinx_engine = { path = "crates/sphinx_engine" }
 vulcan_engine = { path = "crates/vulcan_engine" }
 lethe_engine = { path = "crates/lethe_engine" }
+veritas_engine = { path = "crates/veritas_engine" }
 cerberus_engine = { path = "crates/cerberus_engine" }
 mercury_engine = { path = "crates/mercury_engine" }
 phoenix_engine = { path = "crates/phoenix_engine" }

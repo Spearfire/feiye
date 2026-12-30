@@ -1,10 +1,11 @@
 import { openDialog } from "@/lib/actions"
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { addAnnots, attempt, change, confirm, setPrefs } from "@/lib/docs"
+import { addAnnots, attempt, change, confirm } from "@/lib/docs"
 import { boundsOf, normRect, quadOf, type PageTransform } from "@/lib/geometry"
-import { host } from "@/lib/host"
+import { call, host } from "@/lib/host"
 import { drawPicture } from "@/lib/pixels"
+import { showPanel } from "@/lib/sides"
 import { get, patchTab, set, styleFor, tabById, useStore, type Style, type Tab, type Tool } from "@/lib/store"
 import { redactLook } from "@/panels/redaction"
 import type { NewAnnot, PageText, Point, Rect } from "@/lib/types"
@@ -12,7 +13,7 @@ import { endEditing, markSelection, viewer, zoomStep } from "./api"
 import { clamp } from "@/lib/utils"
 import { counting, subjectOf } from "@/lib/counts"
 import { writeDate } from "@/lib/dates"
-import { boxCenter, boxShape, placeAt, signatureRect, textStart } from "./placing"
+import { boxCenter, boxShape, placeAt, signatureRect, textStart, TYPED_PADDING } from "./placing"
 import { SelectionMenu } from "./selection-menu"
 import { cloudPath } from "./shapes"
 import { SnapMark, snapped, useMeasured, type Snapped } from "./snapping"
@@ -372,7 +373,7 @@ export const ToolLayer = memo(function ToolLayer({ tab, page, t, text, focused, 
     }
     if (tool === "note") {
       await addAnnots([{ page, kind: "note", rect: normRect(u, [u[0] + 20, u[1] - 20]), color: style.color, icon: "Comment", contents: "" }], true)
-      setPrefs({ left: "comments" })
+      showPanel("comments")
     } else if (tool === "file") {
       const [file] = await host.pickOpen({ title: "Attach a File" })
       if (file) await addAnnots([{ page, kind: "file", rect: normRect(u, [u[0] + 20, u[1] - 20]), color: style.color, icon: "PushPin", file_path: file }], true)
@@ -507,7 +508,6 @@ const onPage = (x: Sent, shown: number) => x.until != null && shown >= x.until
 let sends = 0
 const given = new Map<number, string[]>()
 const ERASER = 9
-const TYPED_PADDING = 1
 const CLOSE = 10
 const pageHooks = new Map<number, (x: number, y: number) => [number, number] | null>()
 
@@ -549,10 +549,13 @@ async function snapshot(doc: number, page: number, t: PageTransform, turns: numb
   await attempt(async () => {
     const k = 3
     const tile = [b.left, b.top, b.width, b.height].map((v) => Math.round(v * k))
-    const buf = await host.bytes("page.render", { doc, page, scale: t.scale * k, turns, tile })
-    const c = new OffscreenCanvas(1, 1)
-    drawPicture(c, buf)
-    await navigator.clipboard.write([new ClipboardItem({ "image/png": await c.convertToBlob({ type: "image/png" }) })])
+    const area = { doc, page, scale: t.scale * k, turns, tile }
+    if (get().prefs.private && host.kind === "app") await call("page.copy_quietly", area)
+    else {
+      const c = new OffscreenCanvas(1, 1)
+      drawPicture(c, await host.bytes("page.render", area))
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": await c.convertToBlob({ type: "image/png" }) })])
+    }
     toast.success("Snapshot copied to the clipboard")
   })
 }

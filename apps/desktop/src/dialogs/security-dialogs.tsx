@@ -11,6 +11,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { attempt, change, PDF, refresh, setPrefs, work } from "@/lib/docs"
 import { call, host } from "@/lib/host"
+import { showPanel } from "@/lib/sides"
 import { defaultPrefs, get, useStore, type Tab } from "@/lib/store"
 import type { DocState, Identity, Rect, Signature } from "@/lib/types"
 import { fileName, formatDate, plural, stem } from "@/lib/utils"
@@ -72,7 +73,8 @@ function Stamp({ tab, title, action, ending, command, done, children }: { tab: T
       if (!state) return
       await refresh(tab.id, state)
       close()
-      setPrefs({ left: "signatures", ...(get().prefs.timestamp_server && { timestamp_server: url.trim() }) })
+      showPanel("signatures")
+      if (get().prefs.timestamp_server) setPrefs({ timestamp_server: url.trim() })
       await done()
     }}>
       <Row label="Timestamp Server"><TextInput aria-label="Timestamp Server" placeholder="Web Address" value={url} onChange={(e) => setUrl(e.target.value)} /></Row>
@@ -279,7 +281,8 @@ export function SignDialog({ tab, page, rect, field, certify }: { tab: Tab; page
     if (!state) return
     await refresh(tab.id, state)
     close()
-    setPrefs({ left: "signatures", timestamp_server: tsa.trim() })
+    showPanel("signatures")
+    setPrefs({ timestamp_server: tsa.trim() })
     toast.success("Document signed")
   }
   return (

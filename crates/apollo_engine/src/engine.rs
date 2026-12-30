@@ -3,7 +3,7 @@ use crate::ffi::{self, Api, Handle};
 use crate::index::{Index, PackedText, Slot};
 use crate::pool::{self, Lease, Pool};
 use crate::shelf::{Found, Key, Look, Packed, Shelf};
-use crate::text::{PageText, TextRun, WebLink};
+use crate::text::{Glyph, PageText, TextRun, WebLink};
 use parking_lot::Mutex;
 use core_engine::{Error, Result};
 use std::collections::VecDeque;
@@ -705,6 +705,11 @@ impl RenderDoc {
 
     pub fn text_runs(&self, page: usize) -> Result<Vec<TextRun>> {
         self.with_page(page, TextRun::extract)
+    }
+
+    /// How every character of `text` is painted.
+    pub fn glyphs(&self, page: usize) -> Result<Vec<Glyph>> {
+        self.with_page(page, Glyph::extract)
     }
 
     pub fn web_links(&self, page: usize) -> Result<Vec<WebLink>> {

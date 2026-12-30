@@ -99,7 +99,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "apollo_engine"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "atlas_engine",
  "content_engine",
@@ -112,7 +112,7 @@ dependencies = [
 
 [[package]]
 name = "app_engine"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "apollo_engine",
  "argus_engine",
@@ -131,12 +131,13 @@ dependencies = [
  "serde_json",
  "siren_engine",
  "sphinx_engine",
+ "veritas_engine",
  "vulcan_engine",
 ]
 
 [[package]]
 name = "argus_engine"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "core_engine",
  "serde",
@@ -310,7 +311,7 @@ dependencies = [
 
 [[package]]
 name = "atlas_engine"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "core_engine",
  "lopdf",
@@ -624,7 +625,7 @@ dependencies = [
 
 [[package]]
 name = "cerberus_engine"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "aes",
  "atlas_engine",
@@ -776,7 +777,7 @@ dependencies = [
 
 [[package]]
 name = "content_engine"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "atlas_engine",
  "core_engine",
@@ -846,7 +847,7 @@ checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 
 [[package]]
 name = "core_engine"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "serde",
  "thiserror 2.0.24",
@@ -1121,7 +1122,7 @@ dependencies = [
 
 [[package]]
 name = "desktop"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "apollo_engine",
  "app_engine",
@@ -1141,7 +1142,7 @@ dependencies = [
 
 [[package]]
 name = "devserver"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "app_engine",
  "serde_json",
@@ -2547,7 +2548,7 @@ dependencies = [
 
 [[package]]
 name = "lethe_engine"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "apollo_engine",
  "atlas_engine",
@@ -2718,7 +2719,7 @@ dependencies = [
 
 [[package]]
 name = "mercury_engine"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "apollo_engine",
  "argus_engine",
@@ -3334,7 +3335,7 @@ dependencies = [
 
 [[package]]
 name = "phoenix_engine"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "apollo_engine",
  "atlas_engine",
@@ -3409,7 +3410,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "platform_engine"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "core_engine",
  "serde",
@@ -4228,7 +4229,7 @@ dependencies = [
 
 [[package]]
 name = "setup"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "base64 0.22.1",
  "minisign-verify",
@@ -4325,7 +4326,7 @@ checksum = "cec46f711611ccc34f2e73b2c8a1ae785dc993c84467a374c7f9f70cc30acfb5"
 
 [[package]]
 name = "siren_engine"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "apollo_engine",
  "argus_engine",
@@ -4400,7 +4401,7 @@ dependencies = [
 
 [[package]]
 name = "sphinx_engine"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "apollo_engine",
  "atlas_engine",
@@ -5523,6 +5524,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "veritas_engine"
+version = "0.7.1"
+dependencies = [
+ "apollo_engine",
+ "atlas_engine",
+ "content_engine",
+ "core_engine",
+ "regex",
+ "serde",
+]
+
+[[package]]
 name = "version-compare"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5556,7 +5569,7 @@ dependencies = [
 
 [[package]]
 name = "vulcan_engine"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "apollo_engine",
  "atlas_engine",

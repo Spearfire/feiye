@@ -1,6 +1,7 @@
 import { memo, useRef, useState } from "react"
-import { change, setPrefs } from "@/lib/docs"
+import { change } from "@/lib/docs"
 import { boundsOf, normRect, type PageTransform } from "@/lib/geometry"
+import { showPanel } from "@/lib/sides"
 import { get, patchTab, set, tabById, type Tab } from "@/lib/store"
 import type { Annot, Point, Rect } from "@/lib/types"
 import { clamp, cn } from "@/lib/utils"
@@ -55,7 +56,7 @@ export const AnnotLayer = memo(function AnnotLayer({ tab, page, t, interactive, 
     click.current = { id: again ? "" : a.id, time: performance.now() }
     if (again && !add) {
       if (TEXT.includes(a.kind) && a.editable && !a.locked) set({ editing: { page, annot: a.id } })
-      else setPrefs({ left: "comments" })
+      else showPanel("comments")
       return
     }
     const items = list.filter((a) => selected.includes(a.id) && !a.locked && a.editable && !FIXED.includes(a.kind))

@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { openDialog } from "@/lib/actions"
+import { copyText } from "@/lib/clipboard"
 import { attempt, confirm } from "@/lib/docs"
 import type { PageTransform } from "@/lib/geometry"
 import { call } from "@/lib/host"
@@ -37,14 +38,20 @@ export function describeTarget(t: LinkTarget) {
   if ("action" in t) return t.action
   return `Blocked: ${t.blocked}`
 }
-export async function followTarget(t: LinkTarget) {
+export async function followLink({ rect, target }: Link, doc: number, page: number) {
+  if (!("url" in target) || get().prefs.lockdown) return followTarget(target)
+  const trick = await call<string | null>("link.check", { doc, page, rect, url: target.url }).catch(() => null)
+  return followTarget(target, trick)
+}
+export async function followTarget(t: LinkTarget, trick: string | null = null) {
   if ("page" in t) return goTo(t.page, t.y)
   if ("url" in t && get().prefs.lockdown) {
-    const copy = () => void navigator.clipboard.writeText(t.url)
+    const copy = () => void attempt(() => copyText(t.url))
     return void toast.warning("Lockdown is on, so links are not opened.", { description: t.url, action: { label: "Copy", onClick: copy } })
   }
   if ("url" in t) {
-    if (await confirm("Open This Link?", t.url, "Open in Browser")) await attempt(() => call("platform.open_url", { url: t.url }))
+    const sure = trick ? confirm("This Link May Be a Trick", `${trick} The full address is ${t.url}`, "Open Anyway", true) : confirm("Open This Link?", t.url, "Open in Browser")
+    if (await sure) await attempt(() => call("platform.open_url", { url: t.url }))
     return
   }
   if ("action" in t) {
@@ -84,7 +91,7 @@ export const LinkLayer = memo(function LinkLayer({ tab, page, t, active, editing
       onClick={(e) => {
         if (e.detail && Math.hypot(e.clientX - pressed.current[0], e.clientY - pressed.current[1]) > 5) return
         if (editing && !l.id.startsWith("web-")) void openDialog({ kind: "link", page, rect: l.rect, id: l.id })
-        else void followTarget(l.target)
+        else void followLink(l, tab.id, page)
       }}
     />
   ))

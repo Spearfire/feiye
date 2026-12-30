@@ -4,9 +4,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { IconButton } from "@/components/parts"
 import { Thumb } from "@/components/thumb"
 import { Button } from "@/components/ui/button"
-import { toggleRight, openDialog } from "@/lib/actions"
+import { openDialog } from "@/lib/actions"
 import { change } from "@/lib/docs"
 import { deletePages, duplicatePages, pageLabel, rotatePages } from "@/lib/pages"
+import { togglePanel } from "@/lib/sides"
 import type { Tab } from "@/lib/store"
 import { clamp, cn, onEscape, plural } from "@/lib/utils"
 import { goTo } from "@/viewer/api"
@@ -103,7 +104,7 @@ export function OrganizeView({ tab }: { tab: Tab }) {
         <div className="flex justify-end gap-1">
           <IconButton icon={Minus} label="Smaller" disabled={!size} onClick={() => setSize(size - 1)} />
           <IconButton icon={Plus} label="Larger" disabled={size === SIZES.length - 1} onClick={() => setSize(size + 1)} />
-          <Button className="w-words" onClick={() => toggleRight("pages")}>Done</Button>
+          <Button className="w-words" onClick={() => togglePanel("pages")}>Done</Button>
         </div>
         </div>
       </header>
@@ -130,7 +131,7 @@ export function OrganizeView({ tab }: { tab: Tab }) {
             const on = picked.includes(p)
             return (
               <div key={p} role="option" aria-selected={on} aria-label={`Page ${p + 1}`} onClick={(e) => click(p, e)} onPointerDown={(e) => drag(p, e)}
-                onDoubleClick={() => (toggleRight("pages"), goTo(p))}
+                onDoubleClick={() => (togglePanel("pages"), goTo(p))}
                 className={cn("absolute flex flex-col items-center justify-center gap-2 rounded-lg", on ? "bg-primary/15" : "hover:bg-foreground/5")}
                 style={{ left: left + (p % cols) * cell.w + 4, top: 16 + Math.floor(p / cols) * cell.h + 4, width: cell.w - 8, height: cell.h - 8 }}>
                 <span className="flex items-center" style={{ height: box }}>

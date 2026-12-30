@@ -10,9 +10,9 @@ import { leaveReading } from "@/lib/actions"
 import { useStore, useTab } from "@/lib/store"
 import { closeTabs } from "@/lib/docs"
 import { host } from "@/lib/host"
+import { isOpen } from "@/lib/sides"
 import { useDark } from "@/lib/theme"
-import { LeftPanel } from "@/panels/left"
-import { RightPanel } from "@/panels/right"
+import { SidePanel } from "@/panels/side"
 import { LeftRail, RightRail } from "@/shell/rails"
 import { SpeechBar } from "@/shell/speech-bar"
 import { StatusBar } from "@/shell/status-bar"
@@ -43,7 +43,8 @@ function Desk() {
   const left = useStore((s) => s.prefs.left)
   const status = useStore((s) => s.prefs.status_bar)
   const pair = useComparison(tab)
-  const comparing = right === "compare" && !!pair
+  const comparing = useStore((s) => isOpen("compare", s.prefs)) && !!pair
+  const organizing = useStore((s) => isOpen("pages", s.prefs))
   if (!tab) return null
   return (
     <>
@@ -51,12 +52,12 @@ function Desk() {
       <SpeechBar />
       <div className="flex min-h-0 flex-1">
         {!reading && <LeftRail />}
-        {!reading && left && <LeftPanel tab={tab} panel={left} />}
+        {!reading && left && <SidePanel tab={tab} panel={left} side="left" />}
         <main className="relative min-w-0 flex-1">
           {reading && <LeaveReading />}
-          {right === "pages" && !reading ? <OrganizeView tab={tab} /> : comparing && !reading ? <CompareView tab={tab} pair={pair} /> : <Viewer />}
+          {organizing && !reading ? <OrganizeView tab={tab} /> : comparing && !reading ? <CompareView tab={tab} pair={pair} /> : <Viewer />}
         </main>
-        {!reading && right && <RightPanel tab={tab} panel={right} />}
+        {!reading && right && <SidePanel tab={tab} panel={right} side="right" />}
         {!reading && <RightRail />}
       </div>
       {!reading && status && <StatusBar tab={tab} />}

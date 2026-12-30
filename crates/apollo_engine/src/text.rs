@@ -100,6 +100,46 @@ fn with_text_page<T>(api: &Api, page: Handle, f: impl FnOnce(Handle, c_int) -> T
     }
 }
 
+pub struct Glyph {
+    pub color: [u8; 4],
+    pub size: f64,
+    /// False for the rendering mode that paints nothing.
+    pub drawn: bool,
+    /// Painted in `color`, not just outlined.
+    pub filled: bool,
+    /// In degrees, counterclockwise.
+    pub angle: f64,
+}
+
+impl Glyph {
+    pub(crate) fn extract(api: &Api, page: Handle) -> Vec<Glyph> {
+        with_text_page(api, page, |tp, n| {
+            let one = |i| {
+                let (mut c, mut m) = ([0u32; 4], MatrixF::default());
+                // SAFETY: `tp` is open; all out-pointers are valid for the call.
+                let (known, size, mode) = unsafe {
+                    let [r, g, b, a] = &mut c;
+                    let known = (api.FPDFText_GetFillColor)(tp, i, r, g, b, a) != 0;
+                    (api.FPDFText_GetMatrix)(tp, i, &mut m);
+                    let object = (api.FPDFText_GetTextObject)(tp, i);
+                    let mode = if object.is_null() { 0 } else { (api.FPDFTextObj_GetTextRenderMode)(object) };
+                    (known, (api.FPDFText_GetFontSize)(tp, i), mode)
+                };
+                let scale = (m.c as f64).hypot(m.d as f64);
+                Glyph {
+                    color: if known { c.map(|v| v as u8) } else { [0, 0, 0, 255] },
+                    size: size.abs() * if scale > 0.0 { scale } else { 1.0 },
+                    drawn: !matches!(mode, 3 | 7),
+                    filled: known && matches!(mode, 0 | 4),
+                    angle: (m.b as f64).atan2(m.a as f64).to_degrees(),
+                }
+            };
+            (0..n).map(one).collect()
+        })
+        .unwrap_or_default()
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct TextRun {
     pub text: String,

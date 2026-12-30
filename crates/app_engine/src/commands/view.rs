@@ -3,6 +3,7 @@ use crate::{App, Permission, Registry};
 use serde::{Deserialize, Serialize};
 use core_engine::{PageGeometry, Result};
 use atlas_engine::structure as st;
+use platform_engine::guard::{copy_quietly, Copied};
 use apollo_engine::{RenderOptions, SearchHit, SearchQuery, Tile};
 use std::sync::Arc;
 
@@ -47,6 +48,10 @@ struct Text {
     boxes: Vec<f32>,
 }
 #[derive(Deserialize)]
+struct TextArg {
+    text: String,
+}
+#[derive(Deserialize)]
 struct RangeArg {
     doc: u32,
     ranges: Vec<(usize, usize, usize)>,
@@ -58,6 +63,11 @@ pub fn register(r: &mut Registry) {
         app.session(a.doc)?.read(|d| Ok(st::pages(d).into_iter().map(|p| st::geometry(d, p)).collect::<Vec<PageGeometry>>()))
     });
     r.binary("page.render", render);
+    r.json("page.copy_quietly", |app, a: RenderArg| {
+        let b = app.session(a.doc)?.view().render(a.page, &options(&a))?;
+        copy_quietly(Copied::Picture { width: b.width, height: b.height, bgra: &b.data })
+    });
+    r.json("text.copy_quietly", |_, a: TextArg| copy_quietly(Copied::Text(&a.text)));
     r.json("page.text", |app, a: PageArg| {
         let t = app.session(a.doc)?.view().text(a.page)?;
         Ok(Text { text: t.chars.clone(), boxes: t.boxes.iter().flatten().copied().collect() })
@@ -75,15 +85,18 @@ pub fn register(r: &mut Registry) {
     });
 }
 
-fn render(app: &Arc<App>, a: RenderArg) -> Result<Vec<u8>> {
-    let view = app.session(a.doc)?.view();
-    let o = RenderOptions {
+fn options(a: &RenderArg) -> RenderOptions {
+    RenderOptions {
         scale: a.scale.clamp(0.01, 64.0),
         quarter_turns: a.turns,
         tile: a.tile.map(|[x, y, w, h]| Tile { x, y, width: w.max(0) as u32, height: h.max(0) as u32 }),
         annotations: a.annotations,
         grayscale: a.grayscale,
         ..Default::default()
-    };
+    }
+}
+fn render(app: &Arc<App>, a: RenderArg) -> Result<Vec<u8>> {
+    let view = app.session(a.doc)?.view();
+    let o = options(&a);
     if a.packed { view.render_packed(a.page, &o) } else { view.render_block(a.page, &o) }
 }

@@ -280,7 +280,7 @@ try {
     await page.reload()
     await page.waitForFunction(() => window.app)
     for (const f of files) await open(f)
-    await prefs({ right: null, left: "pages" })
+    await prefs({ right: null, left: "thumbnails" })
     await view({ mode: "continuous", fit: "width", page: 0 })
     await settled()
   }

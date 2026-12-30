@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { FieldDescription, FieldSet } from "@/components/ui/field"
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Progress } from "@/components/ui/progress"
+import { copyText } from "@/lib/clipboard"
 import { attempt, runJob, setPrefs } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import { useStore, type Code, type Wanted } from "@/lib/store"
@@ -181,7 +182,7 @@ function Results({ list }: { list: Outcome[] }) {
   const bad = list.filter((o) => o.error).length
   const numbered = list.some((o) => o.bates)
   const copy = () => attempt(async () => {
-    await navigator.clipboard.writeText(["File\tFirst\tLast", ...list.filter((o) => o.bates && !o.error).map((o) => [o.name, ...o.bates!].join("\t"))].join("\n"))
+    await copyText(["File\tFirst\tLast", ...list.filter((o) => o.bates && !o.error).map((o) => [o.name, ...o.bates!].join("\t"))].join("\n"))
     toast.success("List copied")
   })
   return (

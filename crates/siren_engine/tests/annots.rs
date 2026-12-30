@@ -397,6 +397,10 @@ fn typed_text_keeps_its_lines() {
                 assert_eq!((lines(&longer), longer.rect.x0), (1, 80.0), "{family} {size}: longer");
                 let larger = change(&mut w, &a.id, json!({ "font_size": size + 4 }));
                 assert_eq!(lines(&larger), 1, "{family} {size}: larger");
+                let r = larger.rect;
+                let back = change(&mut w, &a.id, json!({ "contents": words, "font_size": size, "rect": [r.x0 + 5.0, r.y0 + 9.0, r.x1 + 5.0, r.y1 + 9.0] }));
+                let near = [(back.rect.x0, 85.0), (back.rect.y1, 709.0), (back.rect.width(), a.rect.width()), (back.rect.height(), a.rect.height())];
+                assert!(near.iter().all(|(a, b)| (a - b).abs() < 0.02), "{family} {size}: moved and as small as before: {near:?}");
             }
         }
     }

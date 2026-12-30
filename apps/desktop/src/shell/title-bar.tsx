@@ -1,4 +1,4 @@
-import { GlobeLock, Minus, Moon, Search, Settings, Square, Sun, X } from "lucide-react"
+import { GlobeLock, HatGlasses, Minus, Moon, Search, Settings, Square, Sun, X } from "lucide-react"
 import { memo, useEffect, useState } from "react"
 import { Logo } from "@/components/logo"
 import { IconButton } from "@/components/parts"
@@ -42,6 +42,7 @@ export const TitleBar = memo(function TitleBar() {
         <Kbd className="max-[1151px]:hidden">Ctrl K</Kbd>
       </Button>}
       <div {...drag} className="flex h-full items-center justify-end gap-1">
+        <PrivateMode />
         <Lockdown />
         {themes && <ThemeToggle />}
         <IconButton icon={Settings} label="Settings" keys={useKey("settings.open")} onClick={() => runAction("settings.open")} />
@@ -75,6 +76,11 @@ function Entry({ a }: { a: Action }) {
 function Lockdown() {
   const on = useStore((s) => s.prefs.lockdown)
   return on && <IconButton icon={GlobeLock} label="Lockdown is on" onClick={() => runAction("settings.lockdown")} />
+}
+
+function PrivateMode() {
+  const on = useStore((s) => s.prefs.private)
+  return on && <IconButton icon={HatGlasses} label="Private Mode is on" onClick={() => runAction("settings.private")} />
 }
 
 function ThemeToggle() {

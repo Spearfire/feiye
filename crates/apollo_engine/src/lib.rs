@@ -14,4 +14,4 @@ pub use engine::{Bitmap, Engine, RenderDoc, RenderOptions, Tile, MAX_PIXELS};
 pub use ffi::library_name;
 pub use search::{SearchHit, SearchQuery};
 pub use skew::skew;
-pub use text::{PageText, TextRun, WebLink};
+pub use text::{Glyph, PageText, TextRun, WebLink};

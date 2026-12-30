@@ -5,7 +5,7 @@ import { FontChoice } from "@/components/font-choice"
 import { Check, Choice, IconButton, NumberInput, Row, TextInput } from "@/components/parts"
 import { Button } from "@/components/ui/button"
 import { FieldDescription } from "@/components/ui/field"
-import { Opacity } from "@/panels/style-editor"
+import { Percent } from "@/panels/style-editor"
 import { attempt, change, IMAGES } from "@/lib/docs"
 import { call, host } from "@/lib/host"
 import type { Tab } from "@/lib/store"
@@ -77,7 +77,7 @@ export function useDecor(what: Decor) {
           {!image && <Row label="Text"><TextInput aria-label="Text" value={text} onChange={(e) => put({ text: e.target.value })} /></Row>}
           {imageRow}
           {image ? <Row label="Size"><NumberInput label="Image Size" unit="%" min={1} max={400} value={scale} onChange={(scale) => put({ scale })} /></Row> : fontRows}
-          <Opacity value={opacity} onChange={(opacity) => put({ opacity })} />
+          <Percent label="Opacity" value={opacity} onChange={(opacity) => put({ opacity })} />
           <Row label="Angle"><NumberInput label="Angle" unit="°" min={-360} max={360} step={15} value={angle} onChange={(angle) => put({ angle })} /></Row>
           <Row label="Position"><Choice label="Position" disabled={tile} value={position} onChange={(position) => put({ position })} options={POSITIONS} /></Row>
           <Check label="Repeat Across the Page" checked={tile} onChange={(tile) => put({ tile })} />
@@ -88,7 +88,7 @@ export function useDecor(what: Decor) {
         <>
           {!image && <Row label="Color"><ColorPicker label="Color" value={color} onChange={(color) => put({ color })} /></Row>}
           {imageRow}
-          <Opacity value={opacity} onChange={(opacity) => put({ opacity })} />
+          <Percent label="Opacity" value={opacity} onChange={(opacity) => put({ opacity })} />
         </>
       )}
       {what === "bates" && (

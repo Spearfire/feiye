@@ -18,6 +18,8 @@ interface Host {
   pickFolder(title: string): Promise<string | null>
   setTitle(t: string): void
   setFullscreen(on: boolean): Promise<void>
+  /** Keeps the window out of screenshots, recordings and shared screens. */
+  hideFromScreen(on: boolean): void
   window: {
     minimize(): void
     toggleMaximize(): void
@@ -64,6 +66,7 @@ async function tauriHost(): Promise<Host> {
     pickFolder: (title) => dialog.open({ title, directory: true }) as Promise<string | null>,
     setTitle: (t) => void win.setTitle(t),
     setFullscreen: (on) => win.setFullscreen(on),
+    hideFromScreen: (on) => void win.setContentProtected(on),
     window: {
       minimize: () => void win.minimize(),
       toggleMaximize: () => void win.toggleMaximize(),
@@ -141,6 +144,7 @@ function browserHost(): Host {
     setFullscreen: async (on) => {
       await (on ? document.documentElement.requestFullscreen() : document.fullscreenElement && document.exitFullscreen())
     },
+    hideFromScreen: () => {},
     window: { minimize() {}, toggleMaximize() {}, close() {}, onMaximized: () => () => {} },
     onClose: () => {},
     onDropFiles: () => {},

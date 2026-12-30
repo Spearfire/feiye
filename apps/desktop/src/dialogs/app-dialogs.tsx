@@ -99,7 +99,7 @@ export function PaletteDialog() {
 }
 const ENGINES = [
   ["Apollo", "Showing Pages and Search"], ["Argus", "Measuring"], ["Atlas", "Files, Undo and Saving"], ["Cerberus", "Passwords and Signatures"], ["Lethe", "Redaction"],
-  ["Mercury", "Converting and Comparing"], ["Phoenix", "Printing"], ["Siren", "Comments and Drawings"], ["Sphinx", "Forms"], ["Vulcan", "Pages, Text and Pictures"],
+  ["Mercury", "Converting and Comparing"], ["Phoenix", "Printing"], ["Siren", "Comments and Drawings"], ["Sphinx", "Forms"], ["Veritas", "Finding Hidden Text"], ["Vulcan", "Pages, Text and Pictures"],
 ] as const
 export function AboutDialog() {
   const [version, setVersion] = useState("")

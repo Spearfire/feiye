@@ -5,7 +5,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import { get, set, useTab, type Tab } from "@/lib/store"
+import { isOpen } from "@/lib/sides"
+import { set, useTab, type Tab } from "@/lib/store"
 import { cn, formatPages, parsePages, plural } from "@/lib/utils"
 import { viewer } from "@/viewer/api"
 import { selectedPages } from "@/tools/page-selection"
@@ -104,7 +105,7 @@ export function Radios<T extends string>({ value, onChange, options, label, row 
 
 export function usePageRange(tab: Tab, start: "all" | "current" | "some" = "all") {
   const picked = selectedPages(tab.id)
-  const [which, setWhich] = useState<"all" | "current" | "some">(picked.length && get().prefs.right === "pages" ? "some" : start)
+  const [which, setWhich] = useState<"all" | "current" | "some">(picked.length && isOpen("pages") ? "some" : start)
   const [text, setText] = useState(() => (picked.length ? formatPages(picked) : ""))
   const n = tab.doc.page_count
   const some = parsePages(text, n)

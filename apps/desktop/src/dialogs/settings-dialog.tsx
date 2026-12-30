@@ -7,9 +7,10 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { byId, runAction } from "@/lib/actions"
-import { attempt, setLockdown, setPrefs, showHistory } from "@/lib/docs"
+import { attempt, setLockdown, setPrefs, setPrivate } from "@/lib/docs"
 import { call } from "@/lib/host"
-import { defaultColors, defaultPrefs, styleFor, useStore, type Prefs, type RightPanel } from "@/lib/store"
+import { resetIcons, showHistory } from "@/lib/sides"
+import { defaultColors, defaultPrefs, styleFor, TOOLS, useStore, type Prefs } from "@/lib/store"
 import { checkForUpdate } from "@/lib/updates"
 import { close, Modal } from "./modal"
 
@@ -41,7 +42,7 @@ function General() {
       <Row label="Units"><Choice label="Units" value={units} onChange={(units) => setPrefs({ units })} options={[["mm", "Millimeters"], ["in", "Inches"], ["pt", "Points"]]} /></Row>
       <Row label="Name on Comments"><TextSetting of="author" label="Name on Comments" placeholder="No Name" /></Row>
       <Separator />
-      <Switch of="restore" label="Return to the Page I Was On" />
+      <Switch of="restore" label="Return to the Page I Was On" disabled={useOne("private")} />
       <Switch of="drag_pages" label="Drag Page Thumbnails to Reorder Pages" />
       <Switch of="sticky" label="Keep the Tool Selected After Use" />
       <Switch of="single_keys" label="Pick Tools with Single Letters" />
@@ -77,8 +78,8 @@ function Appearance() {
   )
 }
 
-const TOOLS: RightPanel[] = ["comment", "sign", "edit", "pages", "form", "redact", "measure", "protect", "export", "compare"]
 function Features() {
+  const moved = JSON.stringify(useOne("sides")) !== JSON.stringify(defaultPrefs.sides)
   const [hidden, history, side] = [useOne("hidden_tools"), useOne("history"), useOne("history_side")]
   return (
     <>
@@ -90,7 +91,10 @@ function Features() {
       <Switch of="history" label="History" />
       <Row label="History Side"><Choice label="History Side" value={side} disabled={!history} onChange={showHistory} options={[["left", "Left"], ["right", "Right"]]} /></Row>
       <Separator />
-      <FieldDescription>Tools in the bar on the right. The Tools menu always has all of them.</FieldDescription>
+      <FieldDescription>Drag an icon at the side of the window to move it, also to the other side.</FieldDescription>
+      <Row label="Side Icons"><Button type="button" variant="outline" className="w-full" disabled={!moved} onClick={resetIcons}>Reset Positions</Button></Row>
+      <Separator />
+      <FieldDescription>Tools at the sides of the window. The Tools menu always has all of them.</FieldDescription>
       <div className="grid grid-cols-2 gap-4">
         {TOOLS.map((t) => <Check key={t} label={byId[`open.${t}`].label} checked={!hidden.includes(t)} onChange={(on) => setPrefs({ hidden_tools: on ? hidden.filter((x) => x !== t) : [...hidden, t] })} />)}
       </div>
@@ -99,7 +103,7 @@ function Features() {
 }
 
 function Privacy() {
-  const lockdown = useOne("lockdown")
+  const [lockdown, traceless] = [useOne("lockdown"), useOne("private")]
   const server = useOne("timestamp_server")
   const managed = useOne("managed")
   return (
@@ -107,6 +111,10 @@ function Privacy() {
       {managed.length > 0 && <FieldDescription>Your organization manages some of these settings, so they cannot be changed here.</FieldDescription>}
       <Check label="Lockdown Mode" checked={lockdown} disabled={managed.includes("lockdown")} onChange={(on) => void setLockdown(on)} />
       <FieldDescription className="-mt-2 pl-6">Feiye makes no connections to the internet at all. Updates, timestamps, long-term proofs and web links are off.</FieldDescription>
+      <Check label="Private Mode" checked={traceless} disabled={managed.includes("private")} onChange={(on) => void setPrivate(on)} />
+      <FieldDescription className="-mt-2 pl-6">Feiye remembers no recent files and keeps no copies of unsaved work. What you copy stays out of the clipboard history of Windows and off your other devices.</FieldDescription>
+      <Switch of="hide_screen" label="Hide from Screen Sharing" />
+      <FieldDescription className="-mt-2 pl-6">Others cannot see Feiye in screenshots, recordings or shared screens.</FieldDescription>
       <Separator />
       <Switch of="update_check" label="Get Updates Automatically" disabled={lockdown} />
       <Row label="Updates"><Button type="button" variant="outline" className="w-full" disabled={lockdown} onClick={() => (close(), void checkForUpdate(true))}>Check for Updates</Button></Row>

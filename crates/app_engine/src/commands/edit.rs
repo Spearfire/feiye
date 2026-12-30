@@ -1,7 +1,7 @@
 use super::document::Doc;
 use super::{finish_for_disk, named};
 use crate::session::State;
-use crate::{write_atomic, App, Origin, Permission, Registry, Session};
+use crate::{write_atomic, write_from, App, Origin, Permission, Registry, Session};
 use serde::{Deserialize, Serialize};
 use content_engine::{Align, Font};
 use core_engine::{Color, Error, Rect, Result};
@@ -527,7 +527,8 @@ fn register_structure(r: &mut Registry) {
     r.json("attach.save", |app, a: AttachSave| {
         let s = app.session(a.doc)?;
         s.require(Copy)?;
-        write_atomic(&a.path, &s.read(|d| attach::data(d, &a.id))?)
+        let source = s.origin.read().path.clone();
+        write_from(source.as_deref(), &a.path, &s.read(|d| attach::data(d, &a.id))?)
     });
     r.json("attach.delete", |app, a: ById| {
         let s = app.session(a.doc)?;

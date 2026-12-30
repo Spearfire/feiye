@@ -10,6 +10,7 @@ export function keepCopies() {
   let busy = false
   setInterval(async () => {
     if (busy) return
+    if (get().prefs.private) return written.clear()
     busy = true
     for (const { id, doc } of get().tabs) {
       if (!doc.dirty || written.get(id) === doc.revision) continue

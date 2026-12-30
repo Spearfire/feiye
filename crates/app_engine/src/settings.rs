@@ -2,6 +2,7 @@ use parking_lot::Mutex;
 use serde::{de::DeserializeOwned, Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value};
 use core_engine::Result;
+use platform_engine::guard;
 use std::path::{Path, PathBuf};
 
 pub type Settings = Map<String, Value>;
@@ -21,16 +22,20 @@ const UNREADABLE: &str = "settings.unreadable.json";
 const RECENT: &str = "recent";
 pub(crate) const PRINTERS: &str = "printers";
 pub(crate) const CERTIFICATES: &str = "certificates";
+/// Nothing about the files that were open is kept.
+const PRIVATE: &str = "private";
+const LOCKDOWN: &str = "lockdown";
 const MAX_RECENT: usize = 50;
 
 const SECTIONS: &[(&str, &[&str])] = &[
-    ("appearance", &["theme", "theme_button", "colors", "palette", "status_bar", "selection_bar", "hidden_tools"]),
+    ("appearance", &["theme", "theme_button", "colors", "palette", "status_bar", "selection_bar", "sides", "hidden_tools"]),
     ("viewing", &["mode", "fit", "paper", "left", "right", "drag_pages", "highlight_fields", "hide_annots", "single_keys", "shortcuts", "voice", "voice_speed"]),
     ("commenting", &["author", "comments", "sticky", "stamps_at_cursor", "styles"]),
-    ("filling", &["snap_fill", "fill_across", "fill_down", "date_format", "center_signature", "details"]),
+    ("filling", &["snap_fill", "fill_across", "fill_down", "fill_height", "date_format", "center_signature", "details"]),
     ("measuring", &["units", "measure", "snap", "counts"]),
     ("history", &["history", "history_side", "history_folded"]),
-    ("internet", &["lockdown", "update_check", "timestamp_server"]),
+    ("privacy", &[PRIVATE, "hide_screen"]),
+    ("internet", &[LOCKDOWN, "update_check", "timestamp_server"]),
     ("files", &["restore", "reopen", "asked_default", RECENT]),
     ("printing", &["print", PRINTERS]),
     ("redacting", &["redact_code"]),
@@ -41,7 +46,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
 const OTHER: &str = "other";
 /// The names of the settings that somebody else has fixed. The interface reads it, nothing stores it.
 const MANAGED: &str = "managed";
-const SWITCHES: [&str; 4] = ["lockdown", "update_check", "restore", "asked_default"];
+const SWITCHES: [&str; 6] = [LOCKDOWN, PRIVATE, "hide_screen", "update_check", "restore", "asked_default"];
 const TEXTS: [&str; 2] = ["timestamp_server", "author"];
 
 /// What the organization that looks after this PC has decided.
@@ -60,14 +65,24 @@ pub struct Store {
 
 impl Store {
     pub(crate) fn load(folder: &Path, fixed: Settings) -> Store {
-        let all = open(folder);
-        let store = Store { file: folder.join(FILE), all: Mutex::new(all), fixed };
-        store.obey(&store.all.lock());
+        let store = Store { file: folder.join(FILE), all: Mutex::new(open(folder)), fixed };
+        let mut all = store.all.lock();
+        if store.obey(&mut all) {
+            let _ = write(&store.file, &all);
+        }
+        drop(all);
         store
     }
-    fn obey(&self, s: &Settings) {
-        let lockdown = self.fixed.get("lockdown").or_else(|| s.get("lockdown"));
-        core_engine::net::set_lockdown(lockdown == Some(&Value::Bool(true)));
+    fn on(&self, s: &Settings, name: &str) -> bool {
+        self.fixed.get(name).or_else(|| s.get(name)) == Some(&Value::Bool(true))
+    }
+    /// Whether something had to be forgotten.
+    fn obey(&self, s: &mut Settings) -> bool {
+        core_engine::net::set_lockdown(self.on(s, LOCKDOWN));
+        self.on(s, PRIVATE) && s.remove(RECENT).is_some()
+    }
+    pub fn private(&self) -> bool {
+        self.on(&self.all.lock(), PRIVATE)
     }
     pub fn settings(&self) -> Settings {
         let mut s = self.all.lock().clone();
@@ -83,7 +98,7 @@ impl Store {
         for (k, v) in patch.into_iter().filter(|(k, _)| k != MANAGED && !self.fixed.contains_key(k)) {
             if v.is_null() { s.remove(&k) } else { s.insert(k, v) };
         }
-        self.obey(&s);
+        self.obey(&mut s);
         write(&self.file, &s)?;
         drop(s);
         Ok(self.settings())
@@ -93,6 +108,9 @@ impl Store {
     }
     pub fn update_recent(&self, f: impl FnOnce(&mut Vec<RecentFile>)) -> Result<()> {
         let mut s = self.all.lock();
+        if self.on(&s, PRIVATE) {
+            return Ok(());
+        }
         let mut r: Vec<RecentFile> = pick(&s, RECENT);
         f(&mut r);
         r.sort_by_key(|x| (!x.pinned, std::cmp::Reverse(x.opened)));
@@ -121,9 +139,10 @@ fn open(folder: &Path) -> Settings {
         return all;
     }
     let _ = std::fs::rename(&file, folder.join(UNREADABLE));
-    // A typing mistake in the file must never switch lockdown off.
-    let locked = String::from_utf8_lossy(&bytes).split_whitespace().collect::<String>().contains("\"lockdown\":true");
-    if locked { Settings::from_iter([("lockdown".into(), true.into())]) } else { Settings::new() }
+    // A typing mistake in the file must never switch these off.
+    let text: String = String::from_utf8_lossy(&bytes).split_whitespace().collect();
+    let kept = [LOCKDOWN, PRIVATE, "hide_screen"].into_iter().filter(|k| text.contains(&format!("\"{k}\":true")));
+    kept.map(|k| (k.to_string(), true.into())).collect()
 }
 
 fn parse(bytes: &[u8]) -> Option<Settings> {
@@ -210,10 +229,21 @@ pub(crate) fn recovery(folder: &Path) -> PathBuf {
 }
 
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    write_marked(path, bytes, None)
+}
+/// Writes what came out of `source`. If Windows is careful with that file, it stays careful with this one, and always with programs.
+pub fn write_from(source: Option<&Path>, path: &Path, bytes: &[u8]) -> Result<()> {
+    let zone = source.and_then(guard::zone).or(guard::runs(path).then_some(guard::INTERNET));
+    write_marked(path, bytes, zone)
+}
+fn write_marked(path: &Path, bytes: &[u8], zone: Option<u8>) -> Result<()> {
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".feiye-tmp");
     let tmp = PathBuf::from(tmp);
-    let result = std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, path));
+    let result = std::fs::write(&tmp, bytes).and_then(|_| {
+        zone.into_iter().for_each(|z| guard::mark(&tmp, z));
+        std::fs::rename(&tmp, path)
+    });
     if result.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }

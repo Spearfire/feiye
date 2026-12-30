@@ -123,7 +123,7 @@ try {
   })
   await test("organize pages: Ctrl+A at once, and every button in a small window", async () => {
     await page.setViewportSize({ width: 940, height: 600 })
-    await prefs({ right: "pages", left: "pages" })
+    await prefs({ right: "pages", left: "thumbnails" })
     await settled()
     await page.keyboard.press("Control+a")
     assert.equal(await page.locator('[role=option][aria-selected=true]').count() > 0, true)

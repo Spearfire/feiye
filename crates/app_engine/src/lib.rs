@@ -7,7 +7,7 @@ mod settings;
 
 pub use registry::{Registry, Reply};
 pub use session::{Origin, Permission, Session};
-pub use settings::{adopt, write_atomic, RecentFile, Settings, Store};
+pub use settings::{adopt, write_atomic, write_from, RecentFile, Settings, Store};
 
 use parking_lot::{Mutex, RwLock};
 use serde_json::Value;

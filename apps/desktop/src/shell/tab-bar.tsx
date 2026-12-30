@@ -6,6 +6,7 @@ import { useKey } from "@/lib/shortcuts"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
+import { copyText } from "@/lib/clipboard"
 import { attempt, closeTabs, openFiles, save } from "@/lib/docs"
 import { call } from "@/lib/host"
 import { set, splitWith, useStore } from "@/lib/store"
@@ -43,7 +44,7 @@ export const TabBar = memo(function TabBar() {
             <ContextMenuItem onSelect={() => void save(t.id)} disabled={!t.dirty && !!t.path}>Save</ContextMenuItem>
             <ContextMenuItem onSelect={() => (active == null && set({ active: t.id }), splitWith(t.id))}>Open in Split View</ContextMenuItem>
             <ContextMenuItem disabled={!t.path} onSelect={() => void attempt(() => call("platform.reveal", { path: t.path }))}>Show in Folder</ContextMenuItem>
-            <ContextMenuItem disabled={!t.path} onSelect={() => void navigator.clipboard.writeText(t.path!)}>Copy Path</ContextMenuItem>
+            <ContextMenuItem disabled={!t.path} onSelect={() => void attempt(() => copyText(t.path!))}>Copy Path</ContextMenuItem>
             <ContextMenuSeparator />
             <ContextMenuItem onSelect={() => void closeTabs([t.id])}>Close</ContextMenuItem>
             <ContextMenuItem disabled={docs.length < 2} onSelect={() => void closeTabs(docs.filter((o) => o.id !== t.id).map((o) => o.id))}>Close Others</ContextMenuItem>

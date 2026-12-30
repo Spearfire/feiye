@@ -1,5 +1,5 @@
 use super::named;
-use crate::{write_atomic, App, Permission, Registry, Session};
+use crate::{write_atomic, write_from, App, Permission, Registry, Session};
 use serde::Deserialize;
 use siren_engine::{self as annot, Annot, ExchangeFormat, Kind, Props, Sort, Status, SummaryFormat, SummaryOptions};
 use core_engine::{Color, Point, Rect, Result};
@@ -212,8 +212,10 @@ pub fn register(r: &mut Registry) {
         serde_json::json!({ "id": s.id, "label": s.label, "category": s.category, "color": s.color, "svg": annot::stamp_svg(s) })
     }).collect::<Vec<_>>()));
     r.json("annot.save_attachment", |app, a: SaveAttachment| {
-        let (_, bytes) = app.session(a.doc)?.read(|d| annot::attachment(d, &a.id))?;
-        write_atomic(&a.path, &bytes)
+        let s = app.session(a.doc)?;
+        let (_, bytes) = s.read(|d| annot::attachment(d, &a.id))?;
+        let source = s.origin.read().path.clone();
+        write_from(source.as_deref(), &a.path, &bytes)
     });
 }
 

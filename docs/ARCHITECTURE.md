@@ -7,7 +7,7 @@ apps/setup        Small installer, fetches the newest version (shares only the u
         |
 crates/app_engine Sessions, settings, command table  (docs/COMMANDS.md)
         |
-  siren_engine   sphinx_engine   vulcan_engine   cerberus_engine   lethe_engine   mercury_engine   phoenix_engine
+  siren_engine   sphinx_engine   vulcan_engine   cerberus_engine   lethe_engine   veritas_engine   mercury_engine   phoenix_engine
         |
   content_engine (drawing, fonts)   apollo_engine (PDFium)   atlas_engine (editing, undo)
         |

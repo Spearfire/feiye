@@ -7,7 +7,7 @@ import { installShortcuts } from "./lib/shortcuts"
 import { closeTabs, loadPrefs, offerDefault, openFiles, refresh, watchJobs } from "./lib/docs"
 import { call, host, initHost } from "./lib/host"
 import { keepCopies, offerRecovery } from "./lib/recovery"
-import { get, patchView, set } from "./lib/store"
+import { get, patchView, set, useStore } from "./lib/store"
 import { watchPixels } from "./lib/pixels"
 import { isDark } from "./lib/theme"
 import { checkForUpdate, openAgain, watchUpdates } from "./lib/updates"
@@ -15,6 +15,7 @@ import { checkForUpdate, openAgain, watchUpdates } from "./lib/updates"
 async function start() {
   watchPixels()
   await initHost()
+  useStore.subscribe(({ prefs }, was) => prefs.hide_screen !== was.prefs.hide_screen && host.hideFromScreen(prefs.hide_screen))
   await loadPrefs().catch(() => {})
   document.documentElement.classList.toggle("dark", isDark(get().prefs.theme))
   watchJobs()

@@ -15,7 +15,7 @@ mod interpret;
 mod layout;
 pub mod optimize;
 mod outline;
-mod parallel;
+pub mod parallel;
 mod pdfa;
 mod pdf_out;
 mod picture;

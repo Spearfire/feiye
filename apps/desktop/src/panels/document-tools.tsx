@@ -13,6 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { byId, isEnabled, openDialog, runAction } from "@/lib/actions"
 import { attempt, change, confirm, IMAGES, runJob, setPrefs, work } from "@/lib/docs"
 import { call, host } from "@/lib/host"
+import { showPanel } from "@/lib/sides"
 import { patchTab, set, useStore, type Code, type Tab } from "@/lib/store"
 import type { SearchHit } from "@/lib/types"
 import { plural, stem } from "@/lib/utils"
@@ -20,10 +21,11 @@ import { imageAspect } from "@/tools/signatures"
 import { reveal } from "@/viewer/api"
 import { removeProtection } from "@/dialogs/security-dialogs"
 import { useDocData } from "./document-parts"
+import { HiddenText } from "./hidden-text"
 import { ToolGrid } from "./markup-tools"
 import { markMatches, Matches, type Match } from "./matches"
 import { CodeFields, codeOf, nothingWanted, redactLook, WantedFields, wantedArgs, wantsAnything } from "./redaction"
-import { Opacity, StyleEditor } from "./style-editor"
+import { Percent, StyleEditor } from "./style-editor"
 
 function Command({ icon: Icon, children, onClick, id, disabled }: { icon: LucideIcon; children: React.ReactNode; onClick?: () => unknown; id?: string; disabled?: boolean }) {
   useStore((s) => s.prefs.lockdown)
@@ -190,7 +192,7 @@ export function RedactTools({ tab }: { tab: Tab }) {
       </Section>
       <Section title="Blur and Pixelate">
         <ToolGrid items={[["blur", "Blur", Droplets], ["pixelate", "Pixelate", Grid2x2]]} />
-        <Opacity label="Strength" value={strength} onChange={(opacity) => setPrefs({ styles: { ...useStore.getState().prefs.styles, blur: { opacity } } })} />
+        <Percent label="Strength" value={strength} onChange={(opacity) => setPrefs({ styles: { ...useStore.getState().prefs.styles, blur: { opacity } } })} />
         <FieldDescription>The original content is removed, but blurred text can sometimes be guessed. Use redaction for secrets.</FieldDescription>
       </Section>
       <Section title="Metadata"><Command icon={EyeOff} id="doc.sanitize">Find and Remove</Command></Section>
@@ -227,12 +229,13 @@ export function ProtectTools({ tab }: { tab: Tab }) {
           <Command icon={Clock} id="doc.timestamp">Add a Timestamp</Command>
           <Command icon={Archive} id="doc.preserve">Keep Signatures Checkable</Command>
           <Command icon={IdCard} id="doc.share_certificate">Share My Certificate</Command>
-          <Command icon={ListChecks} disabled={tab.facts?.signed === false} onClick={() => setPrefs({ left: "signatures" })}>Check Signatures</Command>
+          <Command icon={ListChecks} disabled={tab.facts?.signed === false} onClick={() => showPanel("signatures")}>Check Signatures</Command>
         </div>
       </Section>
+      <HiddenText tab={tab} />
       <Section title="Privacy">
         <div className="grid">
-          <Command icon={SquareDashed} onClick={() => setPrefs({ right: "redact" })}>Redact Content</Command>
+          <Command icon={SquareDashed} onClick={() => showPanel("redact")}>Redact Content</Command>
           <Command icon={EyeOff} id="doc.sanitize">Remove Metadata</Command>
           <Command icon={FileDown} id="doc.flatten">Flatten Comments and Fields</Command>
         </div>

@@ -1,9 +1,10 @@
 import { toast } from "sonner"
 import { selectedPages, useSelectedPages } from "@/tools/page-selection"
 import { selectedText } from "@/viewer/api"
-import { change, confirm, setPrefs } from "./docs"
+import { change, confirm } from "./docs"
+import { isOpen, showPanel } from "./sides"
 import { call } from "./host"
-import { activeTab, get, type Tab } from "./store"
+import { activeTab, type Tab } from "./store"
 import type { OutlineItem } from "./types"
 import { plural } from "./utils"
 
@@ -12,7 +13,7 @@ export const PAPERS = { a4: ["A4", 595.28, 841.89], letter: ["Letter", 612, 792]
 function targetPages(): number[] {
   const t = activeTab()
   if (!t) return []
-  const picked = get().prefs.right === "pages" ? selectedPages(t.id) : []
+  const picked = isOpen("pages") ? selectedPages(t.id) : []
   return picked.length ? picked : [t.view.page]
 }
 export const rotatePages = (degrees: number, pages = targetPages()) => change("page.rotate", { pages, degrees })
@@ -20,7 +21,7 @@ export const duplicatePages = (pages = targetPages()) => change("page.duplicate"
 export async function straightenPages() {
   const t = activeTab()
   if (!t) return
-  const picked = get().prefs.right === "pages" ? selectedPages(t.id) : []
+  const picked = isOpen("pages") ? selectedPages(t.id) : []
   const n = await change<number>("page.straighten", { pages: picked.length ? picked : null })
   if (n === undefined) return
   if (n) toast.success(`${plural(n, "page")} straightened`)
@@ -40,7 +41,7 @@ export async function addBookmark(page?: number) {
   const at = page ?? t.view.page
   const title = await bookmarkTitle(t, at)
   const items = await call<OutlineItem[]>("outline.get", { doc: t.id }).catch(() => [])
-  if ((await change("outline.set", { items: [...items, { title, page: at, children: [] }] })) !== undefined) setPrefs({ left: "outline" })
+  if ((await change("outline.set", { items: [...items, { title, page: at, children: [] }] })) !== undefined) showPanel("outline")
 }
 export async function bookmarksFromHeadings() {
   const t = activeTab()
@@ -49,7 +50,7 @@ export async function bookmarksFromHeadings() {
   if (old.length && !(await confirm("Replace the Bookmarks?", "The bookmarks of this document make way for new ones. You can undo this.", "Replace"))) return
   const n = await change<number>("outline.from_headings")
   if (n === undefined) return
-  setPrefs({ left: "outline" })
+  showPanel("outline")
   toast.success(`${plural(n, "bookmark")} made`)
 }
 

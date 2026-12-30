@@ -11,6 +11,7 @@ mod edit;
 mod fill;
 mod folder;
 mod headings;
+mod hidden;
 mod inks;
 mod lift;
 mod measure;
@@ -30,6 +31,7 @@ pub(crate) fn register(r: &mut Registry) {
     fill::register(r);
     folder::register(r);
     headings::register(r);
+    hidden::register(r);
     inks::register(r);
     form::register(r);
     edit::register(r);

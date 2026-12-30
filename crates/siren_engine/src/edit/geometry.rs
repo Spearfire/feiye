@@ -162,7 +162,7 @@ fn mapping(from: &Rect, to: &Rect) -> Matrix {
     Matrix([sx, 0.0, 0.0, sy, b[0] - a[0] * sx, b[1] - a[1] * sy])
 }
 
-fn same_size(a: &Rect, b: &Rect) -> bool {
+pub(super) fn same_size(a: &Rect, b: &Rect) -> bool {
     (a.width() - b.width()).abs() < 0.01 && (a.height() - b.height()).abs() < 0.01
 }
 
@@ -246,17 +246,21 @@ pub fn change(
     Ok(true)
 }
 
-/// Whether a line of typed text has a box that only holds what was typed.
-pub fn hugs(tx: &Tx, d: &Dictionary, kind: Kind, geo: &PageGeometry) -> bool {
+/// The smallest box that typed text may get when it changes, if its box holds every line as it was typed.
+/// A box that somebody made larger does not shrink.
+pub fn hugs(tx: &Tx, d: &Dictionary, kind: Kind, geo: &PageGeometry) -> Option<(f64, f64)> {
     if kind != Kind::Typewriter {
-        return false;
+        return None;
     }
     let f = Frame::new(&st::rect(tx, d, "Rect").unwrap_or_default(), ap::text_angle(tx, d).unwrap_or(geo.rotate as f64));
-    ap::unbroken(kind, &x::text_style(tx, d), &st::text(tx, d, "Contents").unwrap_or_default(), f.w)
+    let (style, words) = (x::text_style(tx, d), st::text(tx, d, "Contents").unwrap_or_default());
+    let (w, h) = ap::text_box_size(kind, &style, 0.0, &words, geo.width.max(geo.height) * 2.0);
+    let tight = (f.w - w).abs() < 0.1 && (f.h - h).abs() < 0.1;
+    ap::unbroken(kind, &style, &words, f.w).then_some(if tight { (0.0, 0.0) } else { (f.w, f.h) })
 }
 
-/// `follow` lets the box of typed text grow with it instead of breaking its lines.
-pub fn settle(tx: &Tx, d: &mut Dictionary, kind: Kind, geo: &PageGeometry, follow: bool) {
+/// `follow`, the smallest box, lets the box of typed text follow it instead of breaking its lines.
+pub fn settle(tx: &Tx, d: &mut Dictionary, kind: Kind, geo: &PageGeometry, follow: Option<(f64, f64)>) {
     if kind == Kind::Typewriter {
         let style = x::text_style(tx, d);
         let rect = st::rect(tx, d, "Rect").unwrap_or_default();
@@ -264,9 +268,9 @@ pub fn settle(tx: &Tx, d: &mut Dictionary, kind: Kind, geo: &PageGeometry, follo
         let words = st::text(tx, d, "Contents").unwrap_or_default();
         let left = geo.to_display().apply_rect(&rect).x0;
         let room = (geo.width - left - 6.0).max(f.w);
-        let wide = if follow { ap::text_box_size(kind, &style, 0.0, &words, room).0.max(f.w) } else { f.w };
-        let need = ap::text_box_height(kind, &style, 0.0, &words, wide).max(f.h);
-        if need > f.h + 0.01 || wide > f.w + 0.01 {
+        let wide = follow.map_or(f.w, |(least, _)| ap::text_box_size(kind, &style, 0.0, &words, room).0.max(least));
+        let need = ap::text_box_height(kind, &style, 0.0, &words, wide).max(follow.map_or(f.h, |(_, least)| least));
+        if (need - f.h).abs() > 0.01 || (wide - f.w).abs() > 0.01 {
             let x0 = (f.w - wide) * style.align.before();
             d.set("Rect", st::rect_object(&f.m.apply_rect(&Rect::new(x0, f.h - need, x0 + wide, f.h))));
         }

@@ -15,6 +15,7 @@ platform_engine.workspace = true
 phoenix_engine.workspace = true
 mercury_engine.workspace = true
 lethe_engine.workspace = true
+veritas_engine.workspace = true
 cerberus_engine.workspace = true
 vulcan_engine.workspace = true
 sphinx_engine.workspace = true
