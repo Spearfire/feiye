@@ -94,7 +94,7 @@ function Results({ found, asked, busy }: { found: Found | null; asked: Query | n
       {!found.files.length && <EmptyNote>Nothing found for “{asked.text}”.</EmptyNote>}
       {found.files.slice(0, limit).map((f) => (
         <section key={f.path} aria-label={f.name}>
-          <h3 className="flex items-center gap-2 px-3 pt-3 pb-1 text-xs font-medium" title={f.path}>
+          <h3 className="flex items-center gap-2 px-3 pt-3 pb-2 text-xs font-medium" title={f.path}>
             <FileText className="text-muted-foreground size-3.5 shrink-0" />
             <span className="truncate">{f.name}</span>
             {f.folder && <span className="text-muted-foreground min-w-0 flex-1 truncate font-normal">{f.folder}</span>}
@@ -118,7 +118,7 @@ function Results({ found, asked, busy }: { found: Found | null; asked: Query | n
       {found.files.length > limit && <Button type="button" variant="ghost" className="w-full" onClick={() => setLimit(limit + FILES)}>Show More Files</Button>}
       {found.unread.length > 0 && (
         <section aria-label="Not Searched">
-          <h3 className="px-3 pt-3 pb-1 text-xs font-medium">{plural(found.unread.length, "file")} could not be searched</h3>
+          <h3 className="px-3 pt-3 pb-2 text-xs font-medium">{plural(found.unread.length, "file")} could not be searched</h3>
           {found.unread.map((u) => (
             <Item key={u.path} size="xs" className="border-0" title={u.path}>
               <ItemMedia variant="icon"><TriangleAlert /></ItemMedia>

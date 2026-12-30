@@ -123,6 +123,35 @@ function measure() {
     const [icon, words] = [message.querySelector("[data-icon] svg"), message.querySelector("[data-content]")]
     if (icon && words && Math.abs(rect(icon).cy - rect(words).cy) > 0.5 + EPS) say("line", message, Math.abs(rect(icon).cy - rect(words).cy))
   }
+  const whole = (e, b) => { for (let p = e.parentElement; p; p = p.parentElement) if (getComputedStyle(p).overflowY !== "visible") { const c = p.getBoundingClientRect(); if (b.top < c.top - 0.5 || b.bottom > c.bottom + 0.5) return false } return true }
+  const group = (e) => e.closest("section, header, footer, form, [data-sonner-toast], [data-panel], [role=dialog]")
+  const scroller = (e) => { for (let p = e.parentElement; p; p = p.parentElement) if (p.scrollTop) return p; return null }
+  const lines = []
+  const walk = document.createTreeWalker(root === document ? document.body : root, NodeFilter.SHOW_TEXT)
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const e = n.parentElement
+    if (!n.data.trim() || e.closest("button, script, style, [data-page], .sr-only, [data-loose]") || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
+    const range = document.createRange(); range.selectNodeContents(n)
+    const b = range.getBoundingClientRect()
+    if (b.width && whole(e, b)) lines.push({ in: group(e), moving: scroller(e), l: b.left, r: b.right, t: b.top, b: b.bottom })
+  }
+  const controls = "button, input:not([type=hidden], [aria-hidden]), textarea, [data-slot=slider]"
+  for (const c of [...all(controls, root), ...(message?.querySelectorAll(controls) ?? [])]) {
+    const b = c.getBoundingClientRect()
+    if (!whole(c, b)) continue
+    for (const x of lines) {
+      if (x.in !== group(c) || (x.moving && !x.moving.contains(c))) continue
+      if (Math.min(b.right, x.r) - Math.max(b.left, x.l) < 1) continue
+      const gap = b.top >= x.b ? b.top - x.b : x.t >= b.bottom ? x.t - b.bottom : null
+      if (gap !== null && gap < 8) say("cramped", c, gap)
+    }
+  }
+  if (message) {
+    const r = rect(message), buttons = [...message.querySelectorAll("[data-button], [data-slot=checkbox]")].map(rect)
+    const last = Math.max(...buttons.map((b) => b.b))
+    for (const b of buttons) if (last - b.b < b.h && Math.abs(b.cy - buttons.at(-1).cy) > EPS) say("line", message, Math.abs(b.cy - buttons.at(-1).cy))
+    if (buttons.length && Math.abs(r.b - last - (r.r - Math.max(...buttons.map((b) => b.r)))) > EPS && buttons.length > 1) say("mirror", message, r.b - last)
+  }
   for (const e of all("[data-centred]", root)) {
     const t = document.createRange(); t.selectNodeContents(e)
     const b = t.getBoundingClientRect(), r = rect(e.closest("button, [data-field]") ?? e)
@@ -296,6 +325,15 @@ async function measurePanels({ page, scale, sizes, size, everySize, prefs, view,
   await page.getByRole("button", { name: "Check for Hidden Text" }).click()
   await page.getByRole("list", { name: "Hidden Text" }).scrollIntoViewIfNeeded()
   await everySize("hidden text")
+  await prefs({ right: "redact" })
+  await page.locator("#find").fill("555-010-4477")
+  await page.locator("#find").press("Enter")
+  await page.locator("[data-panel=left] mark").first().waitFor()
+  await page.getByLabel("Words to Find").fill("555-010-4477")
+  await page.getByRole("button", { name: "Mark Matches" }).click()
+  await page.getByRole("list", { name: "Matches" }).waitFor()
+  await page.waitForTimeout(400)
+  await everySize("results")
   await prefs({ right: "measure" })
   await set({ tool: "count", counting: "Doors", replacing: false })
   await everySize("counting")
@@ -367,6 +405,17 @@ async function measureDialogs({ page, everySize, set }, half) {
       await page.getByRole("combobox", { name: "Press Profile" }).filter({ hasText: long.name }).waitFor()
       await everySize("inks with a long name")
       await page.unroute("**/cmd/inks.profiles")
+    }
+    if (kind === "folder") {
+      const hit = { page: 0, start: 0, end: 5, rects: [], before: "Words before the ", text: "match", after: " and after it, long enough for a second line. ".repeat(4) }
+      const files = ["one.pdf", "two.pdf"].map((name) => ({ path: name, name, folder: "Inside", hits: Array(7).fill(hit), more: false }))
+      await page.route("**/cmd/search.folder", (r) => r.fulfill({ json: { files, unread: [{ path: "three.pdf", name: "three.pdf", reason: "It has a password." }], searched: 3, total: 3, stopped: false } }))
+      await page.evaluate(() => void (app.host.pickFolder = async () => "Documents"))
+      await page.getByRole("button", { name: "Choose a Folder" }).click()
+      await page.getByLabel("Find in Folder").fill("match")
+      await page.getByRole("button", { name: "Search", exact: true }).click()
+      await page.getByRole("region", { name: "two.pdf" }).waitFor()
+      await everySize("folder results")
     }
     if (kind === "settings") for (const part of ["Appearance", "Features", "Privacy and Updates"]) {
       await page.getByRole("tab", { name: part }).click()

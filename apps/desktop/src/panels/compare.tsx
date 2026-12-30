@@ -96,7 +96,7 @@ function Differences({ tab, pair: { result, a, b } }: { tab: Tab; pair: NonNulla
                 const p = pages[d.pair]
                 return (
                   <li key={i}>
-                    {first && <h4 className="text-muted-foreground px-2 pt-2 pb-1 text-xs font-medium">{pageName(p.a, p.b)}</h4>}
+                    {first && <h4 className="text-muted-foreground p-2 text-xs font-medium">{pageName(p.a, p.b)}</h4>}
                     <Item asChild size="xs" className={cn("hover:bg-muted flex-nowrap items-start border-0 px-2 py-1.5", i === current && "bg-background ring-border ring-1")}>
                       <button ref={i === current ? chosen : undefined} type="button" aria-current={i === current} onClick={() => goToDifference(i)}>
                         <span className="mt-1.5 size-2 shrink-0 rounded-full" style={{ background: TINT[d.kind] }} aria-hidden />

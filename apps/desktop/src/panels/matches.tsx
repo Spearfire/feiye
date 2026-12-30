@@ -60,7 +60,7 @@ export function Matches({ tab, list, onChange }: { tab: Tab; list: Match[]; onCh
           page = m.hit.page
           return (
             <li key={i}>
-              {first && <h4 className="text-muted-foreground px-2 py-1 text-xs font-medium">Page {page + 1}</h4>}
+              {first && <h4 className="text-muted-foreground p-2 text-xs font-medium">Page {page + 1}</h4>}
               <div className="flex items-start gap-1 pl-2">
                 <Checkbox className="mt-2" aria-label={`Mark ${m.hit.text}`} checked={marked(m)} onCheckedChange={(v) => void toggle(m, v === true)} />
                 <Item asChild size="xs" className="hover:bg-muted min-w-0 flex-1 border-0 px-2 py-1.5">

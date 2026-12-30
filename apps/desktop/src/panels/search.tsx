@@ -102,7 +102,7 @@ export function SearchPanel({ tab }: { tab: Tab }) {
           page = h.page
           return (
             <div key={i}>
-              {header && <h3 className="text-muted-foreground px-3 pt-3 pb-1 text-xs font-medium">Page {h.page + 1}</h3>}
+              {header && <h3 className="text-muted-foreground px-3 pt-3 pb-2 text-xs font-medium">Page {h.page + 1}</h3>}
               <Item asChild size="xs" className={cn("hover:bg-muted border-0", i === s.current && "bg-background ring-border ring-1")}>
               <button onClick={() => show(i)} aria-current={i === s.current}>
                 <span className="min-w-0 text-left leading-snug break-words">

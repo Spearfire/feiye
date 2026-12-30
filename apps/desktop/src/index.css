@@ -273,6 +273,23 @@ body [data-sonner-toast][data-styled="true"]:has([data-button]):not(:has([data-d
 body [data-sonner-toast][data-styled="true"] [data-button] + [data-button] {
   margin-left: 0;
 }
+body [data-sonner-toast][data-styled="true"]:has([data-description] [data-slot="checkbox"]) {
+  align-items: center;
+  row-gap: 12px;
+
+  [data-content] {
+    display: contents;
+  }
+  [data-title] {
+    flex-basis: 100%;
+  }
+  [data-description] {
+    flex: 1;
+  }
+  [data-button] {
+    margin: 0;
+  }
+}
 
 [data-slot="progress"][data-waiting] > * {
   flex: none;

@@ -43,7 +43,7 @@ export function HiddenText({ tab }: { tab: Tab }) {
                 last = s.page
                 return (
                   <li key={i}>
-                    {first && <h4 className="text-muted-foreground px-2 py-1 text-xs font-medium">{s.page === null ? "Not on a Page" : `Page ${s.page + 1}`}</h4>}
+                    {first && <h4 className="text-muted-foreground p-2 text-xs font-medium">{s.page === null ? "Not on a Page" : `Page ${s.page + 1}`}</h4>}
                     <Item asChild size="xs" className="hover:bg-muted border-0 px-2 py-1.5">
                       <button type="button" disabled={s.page === null} onClick={() => show(s)}>
                         <span className="grid min-w-0 gap-1 text-left leading-snug break-words">
