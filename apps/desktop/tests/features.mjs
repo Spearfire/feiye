@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { start } from "./harness.mjs"
 
 const t = await start(["report", "form", "rotated"])
-const { page, test, open, state, command, settled, mouse, shot } = t
+const { page, test, open, state, command, settled, mouse, shot, shut } = t
 const near = (a, b, what, by = 1) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a} and ${b}`)
 const prefs = (p) => page.evaluate((p) => app.set({ tool: "select", prefs: { ...app.get().prefs, ...p } }), p)
 const pane = (side) => page.getByRole("region", { name: `${side} pane` })
@@ -343,7 +343,7 @@ try {
     const csv = readFileSync(t.at("answers.csv"), "utf8")
     assert.ok(csv.includes("last_name") && csv.includes("form.pdf") && csv.includes("Lovelace"), csv)
     await prefs({ details: {} })
-    await page.evaluate((id) => app.call("doc.close", { doc: id }).then(() => app.set((s) => ({ tabs: s.tabs.filter((t) => t.id !== id), active: s.tabs.find((t) => t.id !== id)?.id ?? null }))), doc)
+    await shut(doc)
   })
   await test("find and replace, one by one and all at once", async () => {
     await open("report.pdf")
@@ -361,6 +361,7 @@ try {
     assert.deepEqual([await count("reader"), await count("program"), (await state()).search.hits.length], [before - 1, 1, all - 1])
     await shot("replace")
     await panel.getByRole("button", { name: "Replace All" }).click()
+    await page.getByText(`${all - 1} matches replaced`).waitFor()
     await settled()
     assert.equal(await count("reader"), 0)
     assert.deepEqual([(await state()).search.hits.length, await page.getByText(`${all - 1} matches replaced`).count()], [0, 1])
@@ -399,7 +400,7 @@ try {
     assert.deepEqual([s.view.page, s.doc.page_count], [0, 7])
     const links = await t.call("link.list", { doc, page: 0 })
     assert.deepEqual(links.map((l) => l.target.page), [1, 2, 3, 4, 5, 6])
-    await page.evaluate((id) => app.call("doc.close", { doc: id }).then(() => app.set((s) => ({ tabs: s.tabs.filter((t) => t.id !== id), active: s.tabs.find((t) => t.id !== id)?.id ?? null }))), doc)
+    await shut(doc)
   })
   await test("things on a plan are counted by kind", async () => {
     await open("report.pdf")
@@ -452,6 +453,7 @@ try {
     await page.keyboard.press("Control+Shift+U")
     const bar = page.getByRole("toolbar", { name: "Read Aloud" })
     await bar.waitFor()
+    await bar.getByRole("combobox", { name: "Voice" }).filter({ hasText: "Near" }).waitFor()
     await settled()
     assert.deepEqual(await last(), ["Section 1", "near", 1])
     await next()
@@ -505,7 +507,7 @@ try {
     await page.getByText("No crooked pages found").waitFor()
     assert.equal((await t.call("doc.history", { doc })).steps.length, 1)
     await prefs({ right: null })
-    await page.evaluate((id) => app.call("doc.close", { doc: id }).then(() => app.set((s) => ({ tabs: s.tabs.filter((t) => t.id !== id), active: s.tabs.find((t) => t.id !== id)?.id ?? null }))), doc)
+    await shut(doc)
   })
   await test("a document locked to certain people opens with their certificate only", async () => {
     const make = (name, file) => t.call("sign.create_identity", { name, path: t.at(file), password: "certificate-pass" })
@@ -532,11 +534,6 @@ try {
     await page.locator("[data-panel=right]").getByText("For 2 People").waitFor()
     await shot("locked")
     assert.ok(readFileSync(path).includes("/Adobe.PubSec"))
-    const shut = async (id) => {
-      await page.evaluate((id) => app.set((s) => ({ tabs: s.tabs.filter((t) => t.id !== id), active: s.tabs.find((t) => t.id !== id)?.id ?? null })), id)
-      await settled()
-      await t.call("doc.close", { doc: id })
-    }
     await shut(doc)
 
     const reopen = async () => {
@@ -654,6 +651,38 @@ try {
       await page.keyboard.press("Escape")
     }
     await dialog.waitFor({ state: "detached" })
+  })
+  await test("inks: a document made for a press brings its own profile along", async () => {
+    const name = Buffer.from("Test Press\0")
+    const icc = Buffer.alloc(156)
+    icc.write("prtrCMYK", 12)
+    icc.write("acsp", 36)
+    icc.writeUInt32BE(1, 128)
+    icc.write("desc", 132)
+    icc.writeUInt32BE(144, 136)
+    icc.writeUInt32BE(12 + name.length, 140)
+    icc.write("desc", 144)
+    icc.writeUInt32BE(name.length, 152)
+    writeFileSync(t.at("press.icc"), Buffer.concat([icc, name]))
+    await page.screenshot({ path: t.at("flyer.png") })
+    const { id } = await t.call("create.from_images", { paths: [t.at("flyer.png")] })
+    await t.call("export.file", { doc: id, path: t.at("flyer.pdf"), format: "pdfx4", options: { profile: t.at("press.icc") } })
+    await t.call("doc.close", { doc: id })
+    await open("flyer.pdf")
+    await page.evaluate(() => app.dialog({ kind: "inks" }))
+    const dialog = page.getByRole("dialog")
+    const box = dialog.getByRole("combobox", { name: "Press Profile" })
+    await box.filter({ hasText: "Test Press" }).waitFor()
+    await dialog.getByRole("checkbox", { name: "Black", exact: true }).waitFor()
+    await t.pick(box, { name: "Test Press" })
+    await page.evaluate((path) => { app.host.pickOpen = async () => [path] }, t.at("flyer.png"))
+    await dialog.getByRole("button", { name: "Choose a Profile File" }).click()
+    await page.getByText("That is not a color profile.").waitFor()
+    assert.ok(t.problems.every((p) => p.startsWith("inks.profile:")), t.problems.join())
+    t.problems.length = 0
+    await page.keyboard.press("Escape")
+    await dialog.waitFor({ state: "detached" })
+    await shut((await state()).active)
   })
   await test("calibration: a line of known length sets the scale", async () => {
     await open("report.pdf")

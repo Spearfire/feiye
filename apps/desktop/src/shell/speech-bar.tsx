@@ -9,14 +9,16 @@ const SPEEDS = [[0.75, "Slow"], [1, "Normal"], [1.25, "Faster"], [1.5, "Fast"], 
 
 export function SpeechBar() {
   const now = useSpeech((s) => s.now)
+  const reading = !!now
   const open = useStore((s) => s.tabs.some((t) => t.id === now?.doc))
   const { voice, voice_speed } = useStore((s) => s.prefs)
   const [list, setList] = useState(voices)
   useEffect(() => {
     const load = () => setList(voices())
+    load()
     speechSynthesis.addEventListener("voiceschanged", load)
     return () => speechSynthesis.removeEventListener("voiceschanged", load)
-  }, [])
+  }, [reading])
   useEffect(() => {
     if (now && !open) stopReading()
   }, [now, open])

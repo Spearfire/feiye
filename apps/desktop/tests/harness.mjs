@@ -69,6 +69,12 @@ export async function start(files, port = process.env.PORT ?? "4397") {
       await page.locator("main canvas").first().waitFor()
       await settled()
     },
+    /** Takes the tab away first, so that nobody asks for a document that is already closed. */
+    async shut(id) {
+      await page.evaluate((id) => app.set((s) => ({ tabs: s.tabs.filter((t) => t.id !== id), active: s.tabs.find((t) => t.id !== id)?.id ?? null })), id)
+      await settled()
+      await page.evaluate((id) => app.call("doc.close", { doc: id }), id)
+    },
     async mouse(points) {
       await page.mouse.move(...points[0])
       await page.mouse.down()

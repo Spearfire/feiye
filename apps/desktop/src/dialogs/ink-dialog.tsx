@@ -20,7 +20,7 @@ interface Plates {
   complete: boolean
   data: Uint8Array
 }
-const OWN = ""
+const OWN = "own"
 const ROOM = { width: 400, height: 480 }
 const TOO_MUCH = [0, 200, 83]
 
@@ -42,11 +42,11 @@ export function usePress(tab: Tab, wanted = true) {
   return {
     ready: !!known,
     exact: !none,
-    path: value || null,
+    path: value === OWN ? null : value,
     ui: (
       <div className="flex w-full min-w-0 items-center gap-2">
         <Choice label="Press Profile" className="min-w-0 flex-1" value={value} onChange={setChosen} options={[
-          ...(known?.own || none ? [[OWN, known.own ?? "None, Approximate Colors"] as const] : []),
+          ...(known?.own || none ? [[OWN, known.own ?? "Approximate Colors"] as const] : []),
           ...list.map((p) => [p.path, p.name] as const),
         ]} />
         <IconButton type="button" variant="outline" icon={FolderOpen} label="Choose a Profile File" onClick={() => void pick()} />
@@ -161,7 +161,7 @@ export function InkDialog({ tab }: { tab: Tab }) {
             </div>
           )}
         </div>
-        <div className="grid min-w-0 content-start gap-4">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-4">
           <div className="grid gap-3" role="group" aria-label="Inks">
             {plates?.inks.map((ink, i) => (
               <div key={ink.name} className="flex items-center gap-2">

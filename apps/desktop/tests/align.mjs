@@ -332,13 +332,28 @@ async function measureDialogs({ page, everySize, set }, half) {
     await page.evaluate((d) => app.dialog(d), plain)
     await page.getByRole("dialog").waitFor()
     await page.waitForTimeout(200)
-    const loaded = { print: "Paper", ocr: "Language" }[kind]
+    const loaded = { print: "Paper", ocr: "Language", inks: "Press Profile" }[kind]
     if (loaded) await page.getByRole("combobox", { name: loaded }).filter({ hasText: /\S/ }).waitFor()
     await everySize(`dialog ${kind}`)
     if (kind === "inks") {
       await page.locator("canvas:not([data-busy])[aria-label^=Inks]").waitFor()
       await page.getByRole("checkbox", { name: "Mark Too Much Ink" }).click()
       await everySize("ink limit")
+      await set({ dialog: null })
+      await page.getByRole("dialog").waitFor({ state: "detached" })
+      await page.route("**/cmd/inks.profiles", (r) => r.fulfill({ json: { own: null, installed: [] } }))
+      await page.evaluate((d) => app.dialog(d), plain)
+      await page.getByRole("combobox", { name: "Press Profile" }).filter({ hasText: "Approximate Colors" }).waitFor()
+      await everySize("inks without a profile")
+      await set({ dialog: null })
+      await page.getByRole("dialog").waitFor({ state: "detached" })
+      await page.unroute("**/cmd/inks.profiles")
+      const long = { name: "A Press Profile with a Name That Is Longer than Its Box", path: "long.icc" }
+      await page.route("**/cmd/inks.profiles", (r) => r.fulfill({ json: { own: long.name, installed: [long] } }))
+      await page.evaluate((d) => app.dialog(d), plain)
+      await page.getByRole("combobox", { name: "Press Profile" }).filter({ hasText: long.name }).waitFor()
+      await everySize("inks with a long name")
+      await page.unroute("**/cmd/inks.profiles")
     }
     if (kind === "settings") for (const part of ["Appearance", "Features", "Privacy and Updates"]) {
       await page.getByRole("tab", { name: part }).click()
