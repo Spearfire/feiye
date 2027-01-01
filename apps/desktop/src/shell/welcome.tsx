@@ -24,7 +24,7 @@ export function Welcome() {
     <main className="bg-background min-h-0 flex-1 overflow-y-auto" style={{ scrollbarGutter: "stable both-edges" }}>
       <div ref={middle} data-center className="flex w-[624px] flex-col gap-10">
         <div className="flex flex-col items-center gap-4 text-center">
-          <h1><Logo className="size-20" /></h1>
+          <h1><Logo size={80} /></h1>
         </div>
         <div className="grid grid-cols-4 gap-4">
           {([

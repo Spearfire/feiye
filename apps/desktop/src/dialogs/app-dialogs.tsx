@@ -107,7 +107,7 @@ export function AboutDialog() {
   return (
     <Modal title="About" width={400}>
       <div className="grid justify-items-center gap-3 pb-2 text-center">
-        <Logo className="mt-2 size-16" />
+        <Logo size={64} className="mt-2" />
         <div><div className="text-sm">Feiye</div><div className="text-muted-foreground text-xs/relaxed">Version {version}</div></div>
         <p className="text-muted-foreground max-w-72 text-xs/relaxed text-pretty">Your documents stay on this computer. There are no accounts and nothing is tracked. The app goes online only to get updates, and when you ask for a timestamp or for long-term proofs of a signature. In Lockdown Mode it never does.</p>
         <Button type="button" variant="outline" className="w-words" onClick={() => (close(), void checkForUpdate(true))}>Check for Updates</Button>
