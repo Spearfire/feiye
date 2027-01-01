@@ -24,7 +24,7 @@ export const TitleBar = memo(function TitleBar() {
   return (
     <header {...drag} className="bg-sidebar centre-line h-[var(--bar)] shrink-0 border-b [--mid:28px] min-[1152px]:[--mid:192px] xl:[--mid:288px]" data-bar="title">
       <div {...drag} className="flex min-w-0 items-center">
-        <span {...drag} className="flex w-11 shrink-0 justify-center"><Logo className="pointer-events-none size-5" /></span>
+        <span {...drag} className="flex w-11 shrink-0 justify-center"><Logo size={24} className="pointer-events-none" /></span>
         <Menubar className="h-7 gap-0 border-0 bg-transparent p-0">
           {GROUPS.map((g) => (
             <MenubarMenu key={g}>
