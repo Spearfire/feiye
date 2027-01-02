@@ -1,0 +1,15 @@
+{
+  "version": "0.7.2",
+  "notes": "- New logo: an F made from the two halves of a quill, in the color of the window\n- Even spacing in the update message and in lists of results",
+  "pub_date": "2027-01-02T02:12:32.349Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRRXZlTmVpSzhCV1NsNU5COFhUdE9nS3dqdmxxcW9JeEdPcWtjeE8yTmhtbk1JR1h0Si9BYWMvc0dTdEU4dUNYTTRrSFBOZTVzemtYeWx1L0VJMHRVRGMrRzhyaDFHY3drPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODU1OTMzCWZpbGU6RmVpeWVfMC43LjJfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuNy4yCmQ3YjZrVmFuR2VOanYwamRYN1JIVGNPY0ZWWW14eWFwdVBXOUFlckh0UEpXVWNGV3BkVTJsVHNOSForT3pKaTZUN05UVWJZNFh1SUVPNnFsWThNR0NBPT0K",
+      "url": "https://raw.githubusercontent.com/Spearfire/feiye/59f9eb1238b87a72537fbf9da19c75bad49e1df2/feiye-0.7.2.update"
+    },
+    "windows-x86_64-nsis": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRRXZlTmVpSzhCV1NsNU5COFhUdE9nS3dqdmxxcW9JeEdPcWtjeE8yTmhtbk1JR1h0Si9BYWMvc0dTdEU4dUNYTTRrSFBOZTVzemtYeWx1L0VJMHRVRGMrRzhyaDFHY3drPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODU1OTMzCWZpbGU6RmVpeWVfMC43LjJfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuNy4yCmQ3YjZrVmFuR2VOanYwamRYN1JIVGNPY0ZWWW14eWFwdVBXOUFlckh0UEpXVWNGV3BkVTJsVHNOSForT3pKaTZUN05UVWJZNFh1SUVPNnFsWThNR0NBPT0K",
+      "url": "https://raw.githubusercontent.com/Spearfire/feiye/59f9eb1238b87a72537fbf9da19c75bad49e1df2/feiye-0.7.2.update"
+    }
+  }
+}
